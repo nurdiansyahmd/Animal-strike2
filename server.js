@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+/* =====================================================================
+   ANIMAL STRIKE — multiplayer & matchmaking server
+   Zero dependencies (only built-in Node.js modules). Node 16+.
+   - Serves AnimalStrike.html at  http://HOST:PORT/  (+ static assets: .js .glb .png ...)
+   - WebSocket endpoint at        ws://HOST:PORT/ws
+   - Quick-match matchmaking, public room browser, private rooms (5-letter code)
+   - Relays game traffic between the room host (authoritative) and players
+   Run:  node server.js            (PORT env var to change port, default 8080)
+   ===================================================================== */
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
+
+const PORT = +process.env.PORT || 8080;
+const HTML = path.join(__dirname, 'AnimalStrike.html');
+const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie'], MAP_COUNT = 5;
+const ANIMALS = ['cow', 'chicken', 'pig', 'horse', 'sheep'];
+
+const clients = new Map();   // id -> client
+const rooms = new Map();     // code -> room
+let nextId = 1;
+
+/* ---------------- HTTP (game page + static assets) ---------------- */
+const ROOT = __dirname;
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav'
+};
+// never serve server code / config / hidden files
+const BLOCKED = new Set(['server.js', 'package.json', 'package-lock.json', 'start-server.bat']);
+const zlib = require('zlib');
+const GZIP = new Set(['.html', '.js', '.mjs', '.json', '.css', '.svg', '.gltf']);
+function sendFile(req, res, file, cache) {
+  fs.stat(file, (e, st) => {
+    if (e || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    const ext = path.extname(file).toLowerCase(), lm = st.mtime.toUTCString(), etag = '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"';
+    const head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache, 'Last-Modified': lm, 'ETag': etag, 'Vary': 'Accept-Encoding' };
+    // unchanged file -> 304 (no re-download)
+    if (req.headers['if-none-match'] === etag || (!req.headers['if-none-match'] && req.headers['if-modified-since'] === lm)) { res.writeHead(304, head); return res.end(); }
+    const gz = GZIP.has(ext) && st.size > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (gz) head['Content-Encoding'] = 'gzip'; else head['Content-Length'] = st.size;
+    res.writeHead(200, head);
+    if (req.method === 'HEAD') return res.end();
+    const rs = fs.createReadStream(file); rs.on('error', () => res.destroy());
+    gz ? rs.pipe(zlib.createGzip({ level: 6 })).pipe(res) : rs.pipe(res);
+  });
+}
+const server = http.createServer((req, res) => {
+  let u; try { u = decodeURIComponent(req.url.split('?')[0]); } catch (e) { res.writeHead(400); return res.end('Bad request'); }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+  if (u === '/' || u === '/index.html' || u === '/AnimalStrike.html') return sendFile(req, res, HTML, 'no-cache');
+  if (u === '/status') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    return res.end(JSON.stringify({ ok: true, players: clients.size, rooms: rooms.size }));
+  }
+  const file = path.normalize(path.join(ROOT, u));
+  const rel = path.relative(ROOT, file);
+  const parts = rel.split(path.sep);
+  if (rel.startsWith('..') || path.isAbsolute(rel) || parts.some(p => p.startsWith('.') || p === 'node_modules') ||
+      BLOCKED.has(rel.toLowerCase()) || !MIME[path.extname(file).toLowerCase()]) {
+    res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found');
+  }
+  // assets (models/textures) cache 7 days; code always revalidated
+  const ext = path.extname(file).toLowerCase();
+  // vendor libraries (three.js) + models/textures: cache 7 days; game code always revalidated (cheap 304)
+  const cache = rel.split(path.sep)[0] === 'vendor' || !['.html', '.js', '.mjs', '.json', '.css'].includes(ext) ? 'public, max-age=604800' : 'no-cache';
+  sendFile(req, res, file, cache);
+});
+
+/* ---------------- Minimal RFC6455 WebSocket ---------------- */
+class Sock {
+  constructor(socket) {
+    this.s = socket; this.buf = Buffer.alloc(0); this.frag = null; this.alive = true; this.open = true; this.dead = false;
+    this.onmsg = null; this.onclose = null;
+    socket.setNoDelay(true);
+    socket.on('data', d => this.data(d));
+    socket.on('close', () => this.closed());
+    socket.on('error', () => this.closed());
+  }
+  data(d) {
+    this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
+    for (;;) {
+      if (this.buf.length < 2) return;
+      const b0 = this.buf[0], b1 = this.buf[1], fin = b0 & 0x80, op = b0 & 0x0f, masked = b1 & 0x80;
+      let len = b1 & 0x7f, off = 2;
+      if (len === 126) { if (this.buf.length < 4) return; len = this.buf.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (this.buf.length < 10) return; if (this.buf.readUInt32BE(2)) return this.close(1009); len = this.buf.readUInt32BE(6); off = 10; }
+      if (len > MAX_MSG) return this.close(1009);
+      const need = off + (masked ? 4 : 0) + len; if (this.buf.length < need) return;
+      let payload = Buffer.from(this.buf.subarray(off + (masked ? 4 : 0), need));
+      if (masked) { const m = this.buf.subarray(off, off + 4); for (let i = 0; i < payload.length; i++) payload[i] ^= m[i & 3]; }
+      this.buf = this.buf.subarray(need);
+      if (op === 8) { this.close(1000); return; }
+      if (op === 9) { this.frame(10, payload); continue; }
+      if (op === 10) { this.alive = true; continue; }
+      if (op === 1 || op === 2) { if (fin) this.msg(payload); else this.frag = [payload]; }
+      else if (op === 0 && this.frag) { this.frag.push(payload); if (fin) { const p = Buffer.concat(this.frag); this.frag = null; this.msg(p); } }
+    }
+  }
+  msg(p) { this.alive = true; if (this.onmsg) { try { this.onmsg(p.toString('utf8')); } catch (e) { console.error(e); } } }
+  frame(op, payload) {
+    if (!this.open) return;
+    if (this.s.writableLength > 4 * 1024 * 1024) return this.close(1008); // too slow, drop
+    const len = payload.length; let h;
+    if (len < 126) h = Buffer.from([0x80 | op, len]);
+    else if (len < 65536) { h = Buffer.alloc(4); h[0] = 0x80 | op; h[1] = 126; h.writeUInt16BE(len, 2); }
+    else { h = Buffer.alloc(10); h[0] = 0x80 | op; h[1] = 127; h.writeUInt32BE(0, 2); h.writeUInt32BE(len, 6); }
+    try { this.s.write(Buffer.concat([h, payload])); } catch (e) { }
+  }
+  send(str) { this.frame(1, Buffer.from(str, 'utf8')); }
+  close(code) {
+    if (!this.open) return; const b = Buffer.alloc(2); b.writeUInt16BE(code || 1000);
+    this.frame(8, b); this.open = false; try { this.s.end(); } catch (e) { } this.closed();
+  }
+  closed() { if (this.dead) return; this.dead = true; this.open = false; try { this.s.destroy(); } catch (e) { } if (this.onclose) this.onclose(); }
+}
+
+server.on('upgrade', (req, socket) => {
+  if (req.url.split('?')[0] !== '/ws' || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
+  const key = req.headers['sec-websocket-key']; if (!key) { socket.destroy(); return; }
+  const acc = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n');
+  onConnect(new Sock(socket));
+});
+
+/* ---------------- Rooms & matchmaking ---------------- */
+const clean = s => String(s || '').replace(/[<>&"'`]/g, '').trim().slice(0, 16) || 'Player';
+const send = (c, o) => c.ws.send(JSON.stringify(o));
+function newCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do { c = ''; for (let i = 0; i < 5; i++) c += A[(Math.random() * A.length) | 0]; } while (rooms.has(c)); return c; }
+function roomInfo(r) {
+  return { code: r.code, mode: r.mode, map: r.map, public: r.public, hostId: r.hostId, state: r.state,
+    players: [...r.players].map(id => { const c = clients.get(id); return { id, name: c.name, animal: c.animal, team: c.team }; }) };
+}
+function broadcastRoom(r, ev) { const s = JSON.stringify({ t: 'room', room: roomInfo(r), ev: ev || {} }); for (const id of r.players) clients.get(id).ws.send(s); }
+function roomList() { return [...rooms.values()].filter(r => r.public).map(r => ({ code: r.code, mode: r.mode, map: r.map, n: r.players.size, max: MAX_PLAYERS, state: r.state })); }
+function createRoom(c, mode, map, pub) {
+  const r = { code: newCode(), mode: MODES.includes(mode) ? mode : 'tdm', map: (map >= 0 && map < MAP_COUNT) ? map | 0 : (Math.random() * MAP_COUNT) | 0,
+    public: !!pub, hostId: c.id, state: 'lobby', players: new Set(), created: Date.now() };
+  rooms.set(r.code, r); return r;
+}
+function joinRoom(c, r) {
+  if (c.room === r.code) return broadcastRoom(r, {});
+  leaveRoom(c); r.players.add(c.id); c.room = r.code; c.team = null;
+  broadcastRoom(r, { joined: c.id });
+}
+function leaveRoom(c) {
+  const r = c.room && rooms.get(c.room); c.room = null; if (!r) return;
+  r.players.delete(c.id);
+  if (!r.players.size) { rooms.delete(r.code); return; }
+  let hostChanged = false;
+  if (r.hostId === c.id) { r.hostId = r.players.values().next().value; hostChanged = true; }
+  broadcastRoom(r, { left: c.id, leftName: c.name, hostChanged });
+}
+function relay(c, to, d) {
+  const r = c.room && rooms.get(c.room); if (!r) return;
+  const s = JSON.stringify({ t: 'msg', from: c.id, d });
+  if (to === 'all') { for (const id of r.players) if (id !== c.id) clients.get(id).ws.send(s); }
+  else { const id = to === 'host' ? r.hostId : to; if (id !== c.id && r.players.has(id)) clients.get(id).ws.send(s); }
+}
+
+function handle(c, m) {
+  const r = c.room && rooms.get(c.room);
+  switch (m.t) {
+    case 'relay': return relay(c, m.to, m.d);
+    case 'ping': return send(c, { t: 'pong', c: m.c });
+    case 'hello':
+      c.name = clean(m.name); if (ANIMALS.includes(m.animal)) c.animal = m.animal;
+      if (r) broadcastRoom(r, {}); return;
+    case 'list': return send(c, { t: 'rooms', list: roomList() });
+    case 'quick': {
+      const mode = MODES.includes(m.mode) ? m.mode : 'tdm';
+      const cand = [...rooms.values()].filter(x => x.public && x.mode === mode && x.players.size < MAX_PLAYERS && x.code !== c.room)
+        .sort((a, b) => b.players.size - a.players.size);
+      return joinRoom(c, cand[0] || createRoom(c, mode, m.map, true));
+    }
+    case 'create': return joinRoom(c, createRoom(c, m.mode, m.map, m.pub));
+    case 'join': {
+      const t = rooms.get(String(m.code || '').toUpperCase().trim());
+      if (!t) return send(c, { t: 'error', msg: 'Room not found' });
+      if (t.players.size >= MAX_PLAYERS) return send(c, { t: 'error', msg: 'Room is full' });
+      return joinRoom(c, t);
+    }
+    case 'leave': leaveRoom(c); return send(c, { t: 'left' });
+    case 'set':
+      if (m.name) c.name = clean(m.name);
+      if (ANIMALS.includes(m.animal)) c.animal = m.animal;
+      if (m.team === 'T' || m.team === 'CT' || m.team === null) c.team = m.team;
+      if (r) broadcastRoom(r, {}); return;
+    case 'cfg':
+      if (!r || r.hostId !== c.id) return;
+      if (MODES.includes(m.mode)) r.mode = m.mode;
+      if (m.map >= 0 && m.map < MAP_COUNT) r.map = m.map | 0;
+      if (typeof m.pub === 'boolean') r.public = m.pub;
+      return broadcastRoom(r, {});
+    case 'state':
+      if (!r || r.hostId !== c.id || !['lobby', 'playing'].includes(m.state)) return;
+      if (r.state !== m.state) { r.state = m.state; broadcastRoom(r, {}); } return;
+  }
+}
+
+function onConnect(ws) {
+  const c = { id: nextId++, ws, name: 'Player', animal: 'cow', team: null, room: null, n: 0, win: Date.now() };
+  clients.set(c.id, c);
+  ws.onmsg = s => {
+    const now = Date.now(); if (now - c.win > 1000) { c.win = now; c.n = 0; }
+    if (++c.n > 400) return; // flood guard
+    let m; try { m = JSON.parse(s); } catch (e) { return; }
+    if (m && typeof m.t === 'string') handle(c, m);
+  };
+  ws.onclose = () => { leaveRoom(c); clients.delete(c.id); };
+  send(c, { t: 'welcome', id: c.id, version: 1 });
+}
+
+// keep-alive: drop dead connections
+setInterval(() => { for (const c of clients.values()) { if (!c.ws.alive) { c.ws.close(1001); continue; } c.ws.alive = false; c.ws.frame(9, Buffer.alloc(0)); } }, 15000);
+
+server.listen(PORT, () => {
+  const ips = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
+  console.log('\n  🐮 ANIMAL STRIKE server running\n');
+  console.log('  This PC:        http://localhost:' + PORT);
+  for (const ip of ips) console.log('  Same network:   http://' + ip + ':' + PORT);
+  console.log('\n  Everyone opens one of the links above in Chrome/Edge, then clicks "PLAY ONLINE".');
+  console.log('  For players over the internet, forward port ' + PORT + ' or host this on a Node.js server.\n');
+});
