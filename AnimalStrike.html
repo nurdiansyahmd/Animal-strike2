@@ -790,7 +790,7 @@
       }
       #animals,
       #lAnimals {
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(6, 1fr);
       }
       #teams {
         grid-template-columns: repeat(2, 1fr);
@@ -1122,6 +1122,23 @@
           grid-template-columns: 1fr 1fr 1fr;
         }
       }
+      /* v2.2 */
+      #mk { position: absolute; top: 33%; left: 50%; transform: translateX(-50%) scale(0.7); font-weight: 900; letter-spacing: 4px; font-size: 32px; opacity: 0; transition: opacity 0.25s, transform 0.25s; text-shadow: 0 3px 10px rgba(0, 0, 0, 0.8); white-space: nowrap; }
+      #mk.show { opacity: 1; transform: translateX(-50%) scale(1); }
+      #mk.mk1 { color: #fff; font-size: 22px; }
+      #mk.mk2 { color: #ffd23f; font-size: 32px; }
+      #mk.mk3 { color: #ff8a3d; font-size: 40px; }
+      #mk.mk4 { color: #ff3b3b; font-size: 48px; text-shadow: 0 0 18px rgba(255, 60, 60, 0.7), 0 3px 10px #000; }
+      .kwa { color: #ccc; font-size: 12px; }
+      #zup { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); width: 430px !important; display: none; width: 360px; background: rgba(10, 12, 18, 0.88); border: 1px solid rgba(140, 255, 90, 0.4); border-radius: 12px; padding: 10px 12px; font-size: 12px; }
+      #zup.show { display: block; }
+      #zup .zh { margin-bottom: 6px; color: #8cff5a; }
+      #zup .zr { display: grid; grid-template-columns: 22px 74px 1fr 66px; gap: 2px 6px; align-items: center; padding: 5px 4px; border-radius: 6px; opacity: 0.6; }
+      #zup .zr.ok { opacity: 1; background: rgba(140, 255, 90, 0.08); }
+      #zup .zr.max { opacity: 0.85; }
+      #zup .zr small { grid-column: 2 / 5; opacity: 0.75; font-size: 10px; }
+      #zup .st { color: #ffd23f; letter-spacing: 1px; }
+      #zup .c { text-align: right; font-weight: 800; white-space: nowrap; }
     </style>
   </head>
   <body>
@@ -1154,6 +1171,8 @@
       </div>
       <div id="skill"></div>
       <div id="qsel"></div>
+      <div id="zup"></div>
+      <div id="mk"></div>
       <div id="bl">
         <div id="animal"></div>
         <div class="vit">
@@ -1238,8 +1257,8 @@
           <kbd>2</kbd> secondary · <kbd>3</kbd> melee · <kbd>4</kbd> grenade ·
           <kbd>5</kbd> smoke/flash · <kbd>Q</kbd> last weapon ·
           <kbd>Space</kbd> jump · <kbd>Shift</kbd> walk · <kbd>C</kbd> crouch ·
-          <kbd>R</kbd> reload · <kbd>F</kbd> character skill ·
-          <kbd>E</kbd> plant/defuse · <kbd>Tab</kbd> scores ·
+          <kbd>R</kbd> reload · <kbd>G</kbd> use item / place defense (zombie) · <kbd>U</kbd> upgrades (zombie) ·
+          <kbd>E</kbd> plant/defuse · use / refill defense · <kbd>Tab</kbd> scores ·
           <kbd>Esc</kbd> pause<br />
           Primary: AK17 · M4A1 · AWM · SHOTGUN · BAZOOKA — Secondary: GLOCK-18 ·
           DUAL BERETTAS · TEC-9 · DESERT EAGLE · R8 REVOLVER — Melee: KNIFE ·
@@ -1875,7 +1894,8 @@ out vec3 vNor; out vec3 vWorld; out vec4 vCol; out vec3 vLocal; out vec3 vScale;
 void main(){
   mat4 M = mat4(iM0,iM1,iM2,iM3);
   vec4 w = M*vec4(position,1.0);
-  vWorld = w.xyz; vNor = normalize(mat3(M)*normal); vCol = iCol; vLocal = position; vLN = normal;
+  vWorld = w.xyz; vCol = iCol; vLocal = position; vLN = normal;
+  vNor = iCol.a > 4.5 ? normalize(transpose(inverse(mat3(M)))*normal) : normalize(mat3(M)*normal);   // smooth shapes: correct normals under non-uniform scale
   vScale = vec3(length(iM0.xyz), length(iM1.xyz), length(iM2.xyz));
   gl_Position = uVP*w;
 }`;
@@ -1904,8 +1924,9 @@ float shadowF(vec3 n, float ndl){
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
-  if(m > 3.5){ o = vec4(tone(c)*uBright,1.0); return; }
+  if(m > 3.5 && m < 4.5){ o = vec4(tone(c)*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(tone(mix(c*1.12,uFog,f*0.55))*uBright,1.0); return; }
+  bool smoothM = m > 4.5;
   vec3 n = normalize(vNor);
   if(m > 1.5 && m < 2.5){
     vec2 uv = abs(n.y)>0.5 ? vWorld.xz : (abs(n.x)>0.5 ? vWorld.zy : vWorld.xy);
@@ -1924,13 +1945,14 @@ void main(){
   }
   vec3 d = (0.5-abs(vLocal))*vScale; vec3 an = abs(vLN);
   float e = 1e3; if(an.x<0.5) e=min(e,d.x); if(an.y<0.5) e=min(e,d.y); if(an.z<0.5) e=min(e,d.z);
-  c *= mix(0.72,1.0,smoothstep(0.0,0.045,e));
-  float ndl = max(dot(n,uLight),0.0);
+  if(!smoothM) c *= mix(0.72,1.0,smoothstep(0.0,0.045,e));
+  float ndl = smoothM ? max((dot(n,uLight)+0.18)/1.18,0.0) : max(dot(n,uLight),0.0);
   float sh = (uShadowOn > 0.5 && ndl > 0.0) ? shadowF(n, ndl) : 1.0;
   vec3 amb = mix(uGround,uAmb,n.y*0.5+0.5)*1.08;                         // slightly brighter fill = clean look
   vec3 lit = c*(uLightCol*ndl*sh + amb) + c*uFlash;
   vec3 V = normalize(uCam-vWorld); vec3 H = normalize(uLight+V);
   lit += uLightCol*pow(max(dot(n,H),0.0),40.0)*uSpec*sh*ndl;            // subtle sheen
+  if(smoothM) lit += c*uAmb*0.35*pow(1.0-max(dot(n,V),0.0),2.5);         // soft rim light on rounded models
   for(int i=0;i<8;i++){
     if(i >= uNL) break;
     vec3 L = uPL[i].xyz - vWorld; float dl = length(L) + 1e-4; float a = clamp(1.0 - dl/uPL[i].w, 0.0, 1.0); a *= a;
@@ -1944,7 +1966,7 @@ uniform mat4 uLVP; out float vM;
 void main(){ vM = iCol.a; gl_Position = uLVP*(mat4(iM0,iM1,iM2,iM3)*vec4(position,1.0)); }`;
         const DEPTH_FS = `
 precision highp float; in float vM; out vec4 o;
-void main(){ if((vM > 0.5 && vM < 1.5) || vM > 3.5) discard; o = vec4(1.0); }`; // glow / unlit (particles, neon, sky) cast no shadow
+void main(){ if((vM > 0.5 && vM < 1.5) || (vM > 3.5 && vM < 4.5)) discard; o = vec4(1.0); }`; // glow / unlit (particles, neon, sky) cast no shadow
         const SKY_VS = `
 in vec3 position; out vec2 vN;
 void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
@@ -1968,7 +1990,7 @@ uniform vec3 uCam; uniform float uFogD;
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a; vec3 e = vec3(0.0);
   if(m > 0.5 && m < 1.2) e = c;                                                        // glow parts (1.25 = glow, no bloom)
-  else if(m > 3.5){ float sat = max(c.r,max(c.g,c.b)) - min(c.r,min(c.g,c.b)); e = c*smoothstep(0.25, 0.6, sat); }   // fire yes, white clouds/snow no
+  else if(m > 3.5 && m < 4.5){ float sat = max(c.r,max(c.g,c.b)) - min(c.r,min(c.g,c.b)); e = c*smoothstep(0.25, 0.6, sat); }   // fire yes, white clouds/snow no
   float f = clamp(1.0-exp(-pow(length(vWorld-uCam)*uFogD, 1.35)), 0.0, 1.0);
   o = vec4(e*(1.0-f), 1.0);                                                            // everything else is black = occluder
 }`;
@@ -2087,7 +2109,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           matSky = null,
           cubeBuf = null;
         class TLayer {
-          constructor(cap, scene, order) {
+          constructor(cap, scene, order, src) {
+            this.src = src || null;
             this.cap = cap;
             this.data = new Float32Array(cap * 20);
             this.n = 0;
@@ -2131,14 +2154,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             const ib = new THREE.InstancedInterleavedBuffer(this.data, 20);
             ib.setUsage(THREE.DynamicDrawUsage);
             const g = new THREE.InstancedBufferGeometry();
-            g.setAttribute(
-              "position",
-              new THREE.InterleavedBufferAttribute(cubeBuf, 3, 0),
-            );
-            g.setAttribute(
-              "normal",
-              new THREE.InterleavedBufferAttribute(cubeBuf, 3, 3),
-            );
+            if (this.src) {
+              g.setIndex(this.src.index);
+              g.setAttribute("position", this.src.attributes.position);
+              g.setAttribute("normal", this.src.attributes.normal);
+            } else {
+              g.setAttribute("position", new THREE.InterleavedBufferAttribute(cubeBuf, 3, 0));
+              g.setAttribute("normal", new THREE.InterleavedBufferAttribute(cubeBuf, 3, 3));
+            }
             for (let i = 0; i < 4; i++)
               g.setAttribute(
                 "iM" + i,
@@ -2175,6 +2198,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           dynamic: new TLayer(8192, world, 1),
           viewmodel: new TLayer(256, vmScene, 0),
         };
+        // rounded primitives for smooth character models (all unit size, centred on the origin)
+        const shapeLayers = {
+          sphere: new TLayer(1024, world, 1, new THREE.SphereGeometry(0.5, 16, 12)),
+          cyl: new TLayer(1024, world, 1, new THREE.CylinderGeometry(0.5, 0.5, 1, 14)),
+          cone: new TLayer(256, world, 1, new THREE.ConeGeometry(0.5, 1, 12)),
+        };
+        layers.dynamic.shape = (kind, M, r, g, b, mode) => shapeLayers[kind].pushM(M, r, g, b, mode);
+        {
+          const dr = layers.dynamic.reset.bind(layers.dynamic);
+          layers.dynamic.reset = () => {
+            dr();
+            for (const k in shapeLayers) shapeLayers[k].reset();
+          };
+        }
         function makeShadowRT(size) {
           if (shadowRT) shadowRT.dispose();
           shadowRT = new THREE.WebGLRenderTarget(size, size, {
@@ -2380,6 +2417,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             layers.dynamic.mat = matDyn;
             layers.viewmodel.mat = matVM;
             for (const k in layers) layers[k].build();
+            for (const k in shapeLayers) {
+              shapeLayers[k].mat = matDyn;
+              shapeLayers[k].build();
+              shapeLayers[k].n = 1;
+              shapeLayers[k].sync();
+            }
             makeShadowRT(Math.min(1024, maxTex));
             // compile everything now so a broken driver falls back to the classic renderer instead of a black screen
             layers.static.n = 1;
@@ -2399,6 +2442,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               renderer.compile(fsScene, cam);
             }
             layers.static.n = layers.viewmodel.n = 0;
+            for (const k in shapeLayers) {
+              shapeLayers[k].n = 0;
+              shapeLayers[k].sync();
+            }
             layers.static.sync();
             layers.viewmodel.sync();
             if (failed) {
@@ -2446,6 +2493,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             cam.updateMatrixWorld(true);
             VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
             layers.dynamic.sync();
+            for (const k in shapeLayers) shapeLayers[k].sync();
             // ---- 1. sun shadow map ----
             const want = Math.min(SHADOW_SIZE[q.shadows] || 0, maxTex),
               shadowsOn = want > 0 && !!wb;
@@ -2555,7 +2603,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           },
           stats() {
             return {
-              objects: layers.static.n + layers.dynamic.n + layers.viewmodel.n,
+              objects: layers.static.n + layers.dynamic.n + layers.viewmodel.n + shapeLayers.sphere.n + shapeLayers.cyl.n + shapeLayers.cone.n,
               calls: renderer ? renderer.info.render.calls : 0,
               width,
               height,
@@ -2648,6 +2696,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         textures: true,
         dynLights: true,
         bloom: "high",
+        charModel: "smooth",
         bots: true,
         onlineBots: true,
       };
@@ -2659,7 +2708,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "2.1";
+      const GAME_VERSION = "2.3";
       const DEF_LOADOUT = {
         primary: "ak17",
         secondary: "glock18",
@@ -4481,6 +4530,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           snout: [0.32, 0.28, 0.26],
           hoof: [0.12, 0.1, 0.1],
         },
+        monkey: {
+          name: "Monkey",
+          emoji: "🐒",
+          skin: [0.46, 0.3, 0.17],
+          dark: [0.27, 0.16, 0.08],
+          snout: [0.93, 0.78, 0.6],
+          hoof: [0.33, 0.21, 0.12],
+        },
       };
       const ANIMAL_KEYS = Object.keys(ANIMALS);
       const TEAM_COL = {
@@ -5070,6 +5127,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                         ? "Melee"
                         : "Throwable";
       }
+      /* ---- v2.2: mounted guns + defense names (zombie mode, not in the loadout) ---- */
+      Object.assign(WEAPONS, {
+        gatling: { name: "GATLING GUN", type: "auto", dmg: 20, armorPen: 0.8, rpm: 900, mag: 400, reserve: 0, reload: 1, spread: 0.012, moveSpread: 0, airSpread: 0, spray: 0.0005, range: 150, headMul: 2, falloff: 0.995, rv: 0.004, rh: 0.004, speed: 0.5, snd: "m4a1", mounted: true, adsZoom: 0.9, adsY: -0.12, fireMode: "Mounted", accuracy: 0.8, recoil: 0.1,
+          parts: [[0, 0.02, -0.1, 0.17, 0.17, 0.42, C_DARK], [0.045, 0.05, -0.58, 0.035, 0.035, 0.62, C_METAL], [-0.045, 0.05, -0.58, 0.035, 0.035, 0.62, C_METAL], [0, 0.095, -0.58, 0.035, 0.035, 0.62, C_METAL], [0, 0.005, -0.58, 0.035, 0.035, 0.62, C_METAL], [0, -0.09, 0.1, 0.05, 0.15, 0.06, C_DARK]], lh: -0.3 },
+        mortar: { name: "MORTAR", type: "rocket", dmg: 140, splash: 6, rpm: 45, mag: 20, reserve: 0, reload: 1, spread: 0.01, moveSpread: 0, airSpread: 0, spray: 0, range: 60, headMul: 1, falloff: 1, rv: 0.09, rh: 0.01, speed: 0.5, snd: "bazooka", mounted: true, adsZoom: 0.9, adsY: -0.12, fireMode: "Mounted", accuracy: 0.7, recoil: 0.6,
+          parts: [[0, 0.12, -0.25, 0.18, 0.18, 0.9, C_OLIVE], [0, 0.12, -0.72, 0.21, 0.21, 0.06, C_DARK], [0, -0.1, 0.05, 0.4, 0.04, 0.3, C_DARK]], lh: null },
+        sentry: { name: "SENTRY GUN", type: "turret", parts: [], lh: null },
+        laserturret: { name: "LASER TURRET", type: "turret", parts: [], lh: null },
+        flameturret: { name: "FLAME TURRET", type: "turret", parts: [], lh: null },
+        spiketrap: { name: "SPIKE TRAP", type: "turret", parts: [], lh: null },
+        beartrap: { name: "BEAR TRAP", type: "turret", parts: [], lh: null },
+        efence: { name: "ELECTRIC FENCE", type: "turret", parts: [], lh: null },
+      });
+      WEAPONS.awm.fullRange = 300; // v2.2: AWM keeps full damage up to 300 m
+      WEAPONS.bazooka.range = 400; // v2.2: rockets fly up to 400 m
       const CATS = {
         primary: ["ak17", "m4a1", "awm", "shotgun", "bazooka"],
         secondary: ["glock18", "dualberettas", "tec9", "deagle", "r8"],
@@ -5597,7 +5669,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (hit) {
           const dmg =
             w.dmg *
-            Math.pow(w.falloff, ht / 10) *
+            Math.pow(w.falloff, Math.max(0, ht - (w.fullRange || 0)) / 10) *
             (hh ? (hit.zombie ? 2.5 : w.headMul) : 1);
           applyHit(hit, dmg, a, a.cur, hh, dx, dz, false);
           burst(
@@ -5690,7 +5762,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             z: oz,
             d,
             owner: a,
-            life: 5,
+            life: 400 / 34, // 400 m
             speed: 34,
           });
         burst(m[0], m[1], m[2], 8, [0.8, 0.8, 0.8], 1.5, 0.2, 0, -1, 0.6);
@@ -6346,7 +6418,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (attacker.isPlayer) Snd.play("kill");
         }
         UI.killfeed(attacker, t, wkey, head);
-        netEv(["k", attacker ? attacker.id : -1, t.id, wkey, head ? 1 : 0]);
+        netEv(["k", attacker ? attacker.id : -1, t.id, wkey, head ? 1 : 0, KA.cur ? KA.cur.id : -1]);
         burst(
           t.x,
           t.y + 1,
@@ -6580,7 +6652,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             const c = makeActor({
               name: a.name.replace(/ \(bot\)$/, "") + " clone",
               team: a.team,
-              animal: "cow",
+              animal: a.animal,
               ai: newAI(),
               maxHp: d.cloneHp,
             });
@@ -6689,12 +6761,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           FX.beams.length = 0;
           const d = SKILLS.horse;
           for (const a of G.actors) {
-            if (a.animal !== "horse" || !(a.skillT > 0) || a.zombie || a.clone)
-              continue;
+            if (!(a.laserT > 0) || a.zombie || a.clone) continue;
             if (!a.alive || G.roundOver) {
-              a.skillT = 0;
+              a.laserT = 0;
               continue;
             }
+            a.laserT -= dt;
             const g = this.beamGeom(a);
             FX.beams.push({
               id: a.id,
@@ -6790,7 +6862,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               const r = rayVsActor(s.x, s.y, s.z, dx, dy, dz, t, step + 0.15);
               if (r && (hitT < 0 || r.t < hitT)) hitT = r.t;
             }
-            if (hitT >= 0 || s.age > 3 || s.y < -5) {
+            if (hitT >= 0 || s.age > (s.type === "mortar" ? 10 : 3) || s.y < -5) {
               const b = Math.max(0, hitT - 0.1);
               s.x += dx * b;
               s.y += dy * b;
@@ -6882,7 +6954,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             )
               continue;
             t.slowT = Math.max(t.slowT || 0, 0.8);
-            damage(t, d.dps * 0.5, ar.owner, "poop", false, 0, 0);
+            damage(t, (ar.dps || d.dps) * 0.5, ar.owner, "poop", false, 0, 0);
             if (t.isPlayer) G.blindT = Math.max(G.blindT || 0, 0.35);
             else if (t.remote) netEv(["bl", t.id, 0.35]);
           }
@@ -7237,6 +7309,118 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             extraMode,
           );
       }
+      /* =====================================================================
+         v2.3 · Fase 4a — smooth (rounded) character models
+         Built from instanced spheres / cylinders / cones in the Three.js renderer
+         (mode 5 = smooth lit). Classic renderer or "Classic blocks" setting -> old boxes.
+         4a: Cow only. Hitbox, equipment, team colours, zombie / ghost tint unchanged.
+         ===================================================================== */
+      const SMOOTH_ANIMALS = new Set(["cow"]);
+      function useSmooth(a) {
+        return (
+          S.charModel !== "classic" &&
+          SMOOTH_ANIMALS.has(a.animal) &&
+          !!(Renderer.layers.dynamic && Renderer.layers.dynamic.shape)
+        );
+      }
+      // like part(), but draws a rounded primitive: kind = 'sphere' | 'cyl' | 'cone' (unit size, centred)
+      function sp(b, kind, base, px, py, pz, pitch, ox, oy, oz, sx, sy, sz, col, mode, roll, yaw) {
+        const c = Math.cos(pitch), s = Math.sin(pitch);
+        mTRS(_L, px + ox, py + c * oy - s * oz, pz + s * oy + c * oz, yaw || 0, pitch, roll || 0, sx, sy, sz);
+        mMul(_P, base, _L);
+        b.shape(kind, _P, col[0], col[1], col[2], mode === undefined ? 5 : mode);
+      }
+      function drawCowSmooth(b, a, o) {
+        const { t, A, sw, es, skin, team, hoof, dark, shoe } = o;
+        const SPH = "sphere", CYL = "cyl", CON = "cone";
+        const pink = t(A.snout), cream = t([0.96, 0.9, 0.74]), white = t([0.98, 0.98, 0.96]);
+        // legs (swing from the hip)
+        for (const s of [-1, 1]) {
+          sp(b, CYL, _B, s * 0.15, 0.78, 0, sw * s, 0, -0.32, 0, 0.19, 0.62, 0.19, skin);
+          sp(b, SPH, _B, s * 0.15, 0.78, 0, sw * s, 0, -0.06, 0, 0.2, 0.16, 0.2, skin);
+          sp(b, CYL, _B, s * 0.15, 0.78, 0, sw * s, 0, -0.7, -0.01, 0.22, 0.13, 0.24, shoe);
+        }
+        // body + team shirt + spots
+        sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.13, 0.02, 0.64, 0.8, 0.5, skin);
+        if (!a.zombie) sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.03, 0.02, 0.68, 0.42, 0.54, team);
+        else sp(b, SPH, _B, 0, 0, 0, 0, 0.1, 1.0, -0.21, 0.25, 0.2, 0.05, [0.4, 0.05, 0.05]);
+        sp(b, SPH, _B, 0, 0, 0, 0, 0.13, 1.34, 0.2, 0.24, 0.2, 0.09, dark);
+        sp(b, SPH, _B, 0, 0, 0, 0, -0.3, 1.22, 0.06, 0.06, 0.24, 0.22, dark);
+        sp(b, SPH, _B, 0, 0, 0, 0, 0.28, 1.4, -0.04, 0.07, 0.16, 0.16, dark);
+        if (es) {
+          const vc = t(es.v.col);
+          sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.13, -0.21, 0.52, 0.46, 0.12, vc);
+          sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.13, 0.23, 0.52, 0.46, 0.12, vc);
+        }
+        // tail with a dark tuft
+        const tp = 0.35 + sw * 0.25 + Math.sin(G.time * 3 + a.id) * 0.06;
+        sp(b, CYL, _B, 0, 1.22, 0.24, tp, 0, -0.24, 0, 0.05, 0.48, 0.05, skin);
+        sp(b, SPH, _B, 0, 1.22, 0.24, tp, 0, -0.5, 0, 0.11, 0.16, 0.11, dark);
+        // arms
+        const melee = meleeLike(WEAPONS[a.cur]);
+        const ap = a.zombie ? 1.5 + Math.sin(G.time * 6 + a.id) * 0.1 : melee ? 1.0 + (a.swingT > 0 ? Math.sin(a.swingT * Math.PI) * 0.9 : 0) : 1.35 + a.pitch * 0.8;
+        for (const s of [-1, 1]) {
+          const pa = a.alive ? (s === 1 || !melee || a.zombie ? ap : 0.2 - sw * 0.5) : 0.2;
+          sp(b, SPH, _B, s * 0.34, 1.36, 0, pa, 0, 0, 0, 0.19, 0.19, 0.19, skin);
+          sp(b, CYL, _B, s * 0.34, 1.36, 0, pa, 0, -0.25, 0, 0.14, 0.46, 0.14, skin);
+          sp(b, CYL, _B, s * 0.34, 1.36, 0, pa, 0, -0.5, 0, 0.16, 0.1, 0.16, hoof);
+        }
+        // weapon in hand (still box models until Fase 4c)
+        if (a.alive && !a.zombie) {
+          const pitchW = melee ? (a.swingT > 0 ? -Math.sin(a.swingT * Math.PI) * 1.4 + 0.5 : a.throwT > 0 ? -Math.sin(a.throwT * Math.PI) * 1.6 + 0.5 : 0.5) : a.pitch;
+          mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
+          mMul(_G, _B, _L);
+          drawWeaponParts(b, _G, a.cur);
+          if (a.flashT > 0 && !melee) part(b, _G, 0, 0, 0, 0, 0, 0.03, -0.95, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
+        }
+        // head (follows the aim pitch)
+        const hp = a.alive ? a.pitch * 0.5 : 0, HY = 1.68;
+        const hd = (k, ox, oy, oz, sx, sy, sz, col, mode, roll, yaw) => sp(b, k, _B, 0, HY, 0, hp, ox, oy, oz, sx, sy, sz, col, mode, roll, yaw);
+        sp(b, CYL, _B, 0, 0, 0, 0, 0, 1.52, -0.02, 0.24, 0.18, 0.24, skin); // neck
+        hd(SPH, 0, 0.02, 0, 0.46, 0.44, 0.46, skin);
+        hd(SPH, 0, -0.1, -0.2, 0.38, 0.24, 0.24, pink); // muzzle
+        hd(SPH, -0.07, -0.08, -0.315, 0.06, 0.05, 0.03, [0.25, 0.1, 0.12]);
+        hd(SPH, 0.07, -0.08, -0.315, 0.06, 0.05, 0.03, [0.25, 0.1, 0.12]);
+        const eyeC = a.zombie ? [1, 0.1, 0.05] : [0.04, 0.04, 0.05];
+        for (const s of [-1, 1]) {
+          hd(SPH, s * 0.12, 0.08, -0.185, 0.12, 0.13, 0.08, a.zombie ? t([0.6, 0.7, 0.4]) : white);
+          hd(SPH, s * 0.125, 0.07, -0.215, 0.065, 0.075, 0.04, eyeC, a.zombie ? 1 : 5);
+          hd(SPH, s * 0.105, 0.095, -0.232, 0.022, 0.022, 0.015, [1, 1, 1], 4); // eye shine
+          hd(CON, s * 0.17, 0.27, 0.0, 0.08, 0.2, 0.08, cream, 5, -s * 0.45);
+          hd(SPH, s * 0.28, 0.08, 0.03, 0.2, 0.08, 0.13, skin, 5, -s * 0.35);
+          hd(SPH, s * 0.285, 0.075, 0.015, 0.13, 0.04, 0.08, pink, 5, -s * 0.35);
+        }
+        hd(SPH, 0.11, 0.14, 0.17, 0.18, 0.16, 0.12, dark); // head spot
+        hd(SPH, 0, 0.21, -0.02, 0.16, 0.06, 0.12, skin);
+        // helmets (rounded versions)
+        if (a.helmet && !a.zombie) {
+          const hk = es ? a.eq.helmet : "combat", hc = es ? t(es.h.col) : [0.24, 0.3, 0.18], hw = 0.5;
+          if (hk === "cap") {
+            hd(SPH, 0, 0.17, 0.02, hw, 0.28, hw, hc);
+            hd(CYL, 0, 0.14, -0.22, hw * 0.75, 0.025, 0.22, hc);
+          } else if (hk === "goggles") {
+            hd(SPH, 0, 0.17, 0.01, hw, 0.26, hw, hc);
+            hd(CYL, 0, 0.07, -0.02, hw + 0.02, 0.08, hw + 0.02, [0.12, 0.13, 0.15]);
+            hd(SPH, -0.11, 0.08, -0.235, 0.15, 0.1, 0.06, [0.2, 0.75, 0.95], 5);
+            hd(SPH, 0.11, 0.08, -0.235, 0.15, 0.1, 0.06, [0.2, 0.75, 0.95], 5);
+          } else if (hk === "knight") {
+            hd(SPH, 0, 0.1, 0.01, hw + 0.06, 0.52, hw + 0.06, hc);
+            hd(CYL, 0, 0.06, -0.255, 0.3, 0.03, 0.02, [0.08, 0.08, 0.1]);
+            hd(SPH, 0, 0.34, 0.04, 0.08, 0.2, 0.34, [0.75, 0.15, 0.15]);
+          } else if (hk === "bucket") {
+            hd(CYL, 0, 0.25, 0.01, hw * 0.9, 0.18, hw * 0.9, hc);
+            hd(CYL, 0, 0.16, 0.01, hw + 0.03, 0.03, hw + 0.03, t([0.5, 0.5, 0.54]));
+          } else hd(SPH, 0, 0.17, 0.01, hw + 0.02, 0.3, hw + 0.02, hc);
+        }
+        // markers (same as the classic model)
+        if (a.prot > 0 && a.alive) b.box(a.x, a.y + 1.0, a.z, 0.9, 2.1, 0.9, [0.4, 0.8, 1], 1.25);
+        if (a.carrying && a.alive) part(b, _B, 0, 0, 0, 0, 0, 1.15, 0.29, 0.3, 0.32, 0.14, [0.9, 0.2, 0.1]);
+        if (a.alive && a.clone) {
+          b.box(a.x, a.y + 2.35 + Math.sin(G.time * 3 + a.id) * 0.06, a.z, 0.18, 0.18, 0.18, [0.4, 1, 0.55], 1.25, G.time * 3, 0.785);
+          b.box(a.x, a.y + 0.03, a.z, 1.1, 0.02, 1.1, [0.35, 1, 0.45], 1.25, G.time * 2);
+        }
+        if (a.alive && a.slowT > 0) b.box(a.x, a.y + 0.04, a.z, 1.1, 0.02, 1.1, [0.45, 0.28, 0.08], 0, -G.time * 2);
+      }
       function drawActor(b, a) {
         if (!a.alive && a.deadT > (G.mode === "bomb" ? 999 : 4)) return;
         const A = ANIMALS[a.animal];
@@ -7275,6 +7459,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           dark = t(A.dark),
           shoe = es ? t(es.s.col) : hoof;
         const chick = a.animal === "chicken";
+        if (useSmooth(a)) return drawCowSmooth(b, a, { t, A, sw, es, skin, team, hoof, dark, shoe });
         for (const s of [-1, 1]) {
           if (chick) {
             part(
@@ -7355,6 +7540,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           chick ? 0.5 : 0.38,
           skin,
         );
+        if (a.animal === "monkey") {
+          part(b, _B, 0, 0, 0, 0, 0, 1.08, -0.19, 0.4, 0.42, 0.02, t(A.snout));
+          part(b, _B, 0, 0.95, 0.2, 1.2 + sw * 0.3, 0, -0.38, 0.02, 0.06, 0.8, 0.06, skin);
+          part(b, _B, 0, 0.95, 0.2, 1.2 + sw * 0.3, 0, -0.8, -0.12, 0.06, 0.06, 0.22, skin);
+        }
         if (a.animal === "sheep") {
           const w2 = t([0.99, 0.98, 0.95]);
           part(b, _B, 0, 0, 0, 0, 0, 1.16, 0.02, 0.74, 0.7, 0.56, skin);
@@ -7546,6 +7736,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             head(0, -0.03, -0.22, 0.1, 0.08, 0.14, t(A.snout));
             head(0, 0.26, -0.02, 0.06, 0.16, 0.22, t(A.dark));
             head(0, -0.15, -0.17, 0.06, 0.11, 0.05, t(A.dark));
+            break;
+          case "monkey":
+            head(0, -0.01, -0.215, 0.34, 0.3, 0.02, t(A.snout));
+            head(0, -0.1, -0.245, 0.22, 0.13, 0.07, t(A.snout));
+            head(-0.04, -0.08, -0.285, 0.03, 0.03, 0.02, [0.2, 0.1, 0.05]);
+            head(0.04, -0.08, -0.285, 0.03, 0.03, 0.02, [0.2, 0.1, 0.05]);
+            head(0, -0.15, -0.282, 0.1, 0.02, 0.02, [0.35, 0.15, 0.1]);
+            head(-0.26, 0.04, 0, 0.1, 0.17, 0.14, skin);
+            head(0.26, 0.04, 0, 0.1, 0.17, 0.14, skin);
+            head(-0.275, 0.04, -0.02, 0.06, 0.11, 0.09, t(A.snout));
+            head(0.275, 0.04, -0.02, 0.06, 0.11, 0.09, t(A.snout));
+            head(0, 0.22, 0.03, 0.3, 0.06, 0.3, dark);
             break;
           case "sheep":
             head(0, -0.03, -0.215, 0.3, 0.32, 0.02, dark);
@@ -9252,7 +9454,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           if (e.code === "KeyQ") switchWeapon(P, P.prev);
           if (e.code === "KeyR") startReload(P);
-          if (e.code === "KeyF") Skills.request(P);
         });
         window.addEventListener("keyup", (e) => {
           G.keys[e.code] = false;
@@ -9350,6 +9551,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         Skills.updateBeams(dt);
         Skills.updateClones(dt);
         Skills.updateFog(dt);
+        ZD.update(dt);
         updateAreas(dt);
         updateFx(dt);
         spotEnemies(dt);
@@ -9880,9 +10082,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             n.spin || 0,
             (n.spin || 0) * 0.7,
           );
+        ZD.draw(b);
         for (const sh of FX.shots) {
           const egg = sh.type === "egg",
-            sz = egg ? Skills.eggSize(sh.age) : 0.36;
+            sz = egg ? Skills.eggSize(sh.age) : sh.type === "mortar" ? 0.22 : sh.type === "msmoke" ? 0.42 : sh.type === "mpoop" ? 0.48 : 0.36;
           b.box(
             sh.x,
             sh.y,
@@ -9890,7 +10093,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             sz,
             sz * 1.25,
             sz,
-            egg ? [1, 0.95, 0.75] : [0.32, 0.18, 0.07],
+            egg ? [1, 0.95, 0.75] : sh.type === "mortar" ? [0.25, 0.28, 0.2] : sh.type === "msmoke" ? [0.6, 0.62, 0.66] : [0.32, 0.18, 0.07],
             0,
             sh.spin || 0,
             (sh.spin || 0) * 0.6,
@@ -10285,7 +10488,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               on +
               (G.waveBreak > 0
                 ? `Next wave in ${Math.ceil(G.waveBreak)}s`
-                : `Zombies left: ${z + (G.toSpawn || 0)} · Kills ${G.zKills}`);
+                : `Zombies left: ${z + (G.toSpawn || 0)} · Kills ${G.zKills}`) + ZD.info();
           }
           this.set("topbar", top);
           this.set("modeinfo", info);
@@ -10322,6 +10525,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     ? "You were eaten… you revive when the wave is cleared"
                     : "You were eaten…";
           }
+          if (!hint && P.alive) hint = ZD.hint(P);
           if (!hint && P.alive && isThrow(P.cur))
             hint =
               "<b>LMB</b> throw · hold <b>RMB</b> to aim and see the trajectory";
@@ -10390,9 +10594,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       }
       function scoreboardHTML() {
         const row = (a) =>
-          `<tr class="${a.isPlayer ? "me" : ""}${a.alive ? "" : " dead"}"><td>${ANIMALS[a.animal].emoji} ${esc(a.name)}${Net.online && isHuman(a) ? ' <span class="hum">★</span>' : ""}</td><td>${a.kills}</td><td>${a.deaths}</td><td>${a.hs}</td><td>${a.dmgDone}</td></tr>`;
+          `<tr class="${a.isPlayer ? "me" : ""}${a.alive ? "" : " dead"}"><td>${ANIMALS[a.animal].emoji} ${esc(a.name)}${Net.online && isHuman(a) ? ' <span class="hum">★</span>' : ""}</td><td>${a.kills}</td><td>${a.assists || 0}</td><td>${a.deaths}</td><td>${a.hs}</td><td>${Math.round(a.dmgDone)}</td><td>${a.mvps ? "⭐" + a.mvps : ""}</td></tr>`;
         const head =
-          "<tr><th>Player</th><th>K</th><th>D</th><th>HS</th><th>DMG</th></tr>";
+          "<tr><th>Player</th><th>K</th><th>A</th><th>D</th><th>HS</th><th>DMG</th><th>MVP</th></tr>";
         const teams =
           G.mode === "zombie"
             ? [["CT", "Survivors"]]
@@ -10405,8 +10609,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             .map(
               ([t, n]) =>
                 `<h3 class="sb${t}">${n}</h3><table>${head}${G.actors
-                  .filter((a) => a.team === t)
-                  .sort((a, b) => b.kills - a.kills)
+                  .filter((a) => a.team === t && !a.clone)
+                  .sort((a, b) => b.kills - a.kills || (b.assists || 0) - (a.assists || 0))
                   .map(row)
                   .join("")}</table>`,
             )
@@ -10562,6 +10766,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           else if (!isInvis(a) && (a.zombie || G.time - (a.spotT || -9) < 1.5))
             dot(a.x, a.z, "#ff3030", 4);
         }
+        ZD.radar(dot);
         if (G.mode === "bomb" && G.bomb && G.bomb.state !== "carried")
           dot(
             G.bomb.x,
@@ -10622,9 +10827,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }).join("");
           $("animals").innerHTML = ANIMAL_KEYS.map(
             (k) =>
-              `<button class="card an" data-animal="${k}"><div class="ic">${ANIMALS[k].emoji}</div><b>${ANIMALS[k].name}</b><small class="sk">⚡ ${SKILLS[k].name}</small></button>`,
+              `<button class="card an" data-animal="${k}"><div class="ic">${ANIMALS[k].emoji}</div><b>${ANIMALS[k].name}</b></button>`,
           ).join("");
-          $("skillGuide").innerHTML =
+          $("skillGuide").style.display = "none";
+          if (0) $("skillGuide").innerHTML =
             `<b>⚡ CHARACTER SKILL — press F</b> · ready when the skill box (bottom-left) is green<div class="sg">${ANIMAL_KEYS.map((k) => `<div>${ANIMALS[k].emoji} <b>${SKILLS[k].name}</b><br>${SKILLS[k].desc} · ${SKILLS[k].cd}s cooldown</div>`).join("")}</div>`;
           $("teams").innerHTML =
             `<button class="card tm" data-team="T"><b style="color:#ff9a55">Red Barn (T)</b><small>Attack · plant the bomb</small></button><button class="card tm" data-team="CT"><b style="color:#6fb0ff">Blue Fence (CT)</b><small>Defend · defuse the bomb</small></button>`;
@@ -11184,6 +11390,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 "dynLights",
                 "Dynamic lights: neon, fire, explosions (Three.js)",
                 "check",
+              ],
+              [
+                "charModel",
+                "Character models (Three.js)",
+                "select",
+                [
+                  ["smooth", "Smooth (new)"],
+                  ["classic", "Classic blocks"],
+                ],
               ],
               [
                 "bloom",
@@ -11979,6 +12194,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             Math.ceil((a.skillCd || 0) * 10),
             (a.skillT > 0 ? 1 : 0) | (a.slowT > 0 ? 2 : 0),
             Math.ceil((a.skillT || 0) * 10),
+            a.assists || 0,
+            a.mvps || 0,
+            a.held ? ZD_ITEM_KEYS.indexOf(a.held) : -1,
+            a.mountId || 0,
           ]);
           const B = G.bomb,
             sc = G.score || { T: 0, CT: 0 };
@@ -12037,7 +12256,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             q.dur,
           ]);
           const ss = FX.shots.map((q) => [
-            q.type === "egg" ? 0 : 1,
+            Math.max(0, SHOT_TYPES.indexOf(q.type)),
             r2(q.x),
             r2(q.y),
             r2(q.z),
@@ -12066,6 +12285,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ar,
             ss,
             bm,
+            zd: ZD.snap(),
             e: this.events,
           });
           this.events = [];
@@ -12075,7 +12295,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (G.state !== "play") return;
           const a = G.actors.find((x) => x.netId === from && x.remote);
           if (!a) return;
+          if (d.k === "fire" && d.w === "gatling" && a.mountId && G.deps) {
+            const dep = G.deps.find((x) => x.id === a.mountId);
+            if (dep) dep.ammo = Math.max(0, dep.ammo - 1);
+          }
           switch (d.k) {
+            case "zd":
+              ZD.hostAction(a, d);
+              break;
             case "st": {
               if (
                 !a.alive ||
@@ -12239,7 +12466,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 z: d.z,
                 d: [d.d[0] / l, d.d[1] / l, d.d[2] / l],
                 owner: a,
-                life: 5,
+                life: 400 / 34, // 400 m
                 speed: 34,
               });
               a.prot = 0;
@@ -12460,8 +12687,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               age: q[6],
               dur: q[7],
             }));
+          ZD.applySnap(s.zd);
           FX.shots = (s.ss || []).map((q) => ({
-            type: q[0] ? "poop" : "egg",
+            type: SHOT_TYPES[q[0]] || "poop",
             x: q[1],
             y: q[2],
             z: q[3],
@@ -12506,6 +12734,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           a.hs = e[15];
           a.dmgDone = e[16];
           a.maxHp = e[17];
+          if (e.length > 26) {
+            a.assists = e[23];
+            a.mvps = e[24];
+            a.held = ZD_ITEM_KEYS[e[25]] || null;
+            a.netMount = e[26] || 0;
+          }
           if (a.isPlayer) {
             if (seq !== a.spawnSeq) {
               // host (re)spawned us
@@ -12650,8 +12884,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               const k = ev[1] >= 0 ? A(ev[1]) : null,
                 v = A(ev[2]);
               if (!v) break;
+              KA.cur = ev[5] >= 0 ? A(ev[5]) || null : null;
               UI.killfeed(k, v, ev[3], !!ev[4]);
-              if (k === P && v !== P) Snd.play("kill");
+              KA.cur = null;
+              if (k === P && v !== P) {
+                Snd.play("kill");
+                MK.onKill();
+              }
               if (k && k !== v) v.deathYaw = faceYawToward(v.x, v.z, k.x, k.z);
               burst(
                 v.x,
@@ -12675,6 +12914,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               }
               break;
             }
+            case "tf":
+              tracer(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6], ev[7] ? [1, 0.3, 0.85] : [1, 0.85, 0.4], ev[7] ? 0.2 : 0.06, ev[7] ? 0.16 : 0.03);
+              if (ev[7] || Math.random() < 0.5) Snd.play(ev[7] ? "awm" : "pistol", ev[1], ev[3]);
+              break;
             case "c":
               UI.center(ev[1], ev[2], ev[3], ev[4] || undefined);
               break;
@@ -12806,6 +13049,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         updateAreas(dt, true);
         updateFx(dt);
         spotEnemies(dt);
+        ZD.clientUpdate(dt);
         Net.clientTick(dt);
       }
 
@@ -12830,7 +13074,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lMap").innerHTML = mapOpts;
           $("lAnimals").innerHTML = ANIMAL_KEYS.map(
             (k) =>
-              `<button class="card an" data-lanimal="${k}"><div class="ic">${ANIMALS[k].emoji}</div><b>${ANIMALS[k].name}</b><small class="sk">⚡ ${SKILLS[k].name}</small></button>`,
+              `<button class="card an" data-lanimal="${k}"><div class="ic">${ANIMALS[k].emoji}</div><b>${ANIMALS[k].name}</b></button>`,
           ).join("");
           $("lTeams").innerHTML =
             `<button class="card tm" data-lteam="T"><b style="color:#ff9a55">Red Barn (T)</b></button><button class="card tm" data-lteam="CT"><b style="color:#6fb0ff">Blue Fence (CT)</b></button><button class="card tm" data-lteam="">Auto</button>`;
@@ -13042,6 +13286,1023 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lPing").textContent = Net.ping ? Net.ping + " ms" : "";
         },
       };
+
+      /* =====================================================================
+         v2.2 — Kill / Death / Assist · MVP · Multi-kill HUD ·
+                Zombie defense (turrets, mounted guns, traps, barriers,
+                skill pickups, scrap & upgrades) · character skills removed
+         ===================================================================== */
+
+      /* ---------- character skills removed (the machinery is reused by zombie skill items) ---------- */
+      Skills.request = () => {};
+      Skills.intro = () => {};
+      Skills.botTry = () => {};
+      Skills.canUse = () => false;
+      isInvis = () => false;
+
+      /* ---------- Kill / Death / Assist ---------- */
+      const KA = { cur: null };
+      function assistersOf(t, killer) {
+        const out = [],
+          L = t.dmgLog;
+        if (!L) return out;
+        for (const id in L) {
+          const r = L[id];
+          if (G.time - r.t > 10 || r.d < 30) continue; // ≥30 dmg in the last 10 s
+          const a = G.actors.find((x) => x.id === +id);
+          if (!a || a === killer || a === t || a.team === t.team) continue;
+          out.push(a);
+        }
+        return out.sort((p, q) => L[q.id].d - L[p.id].d);
+      }
+      {
+        const _damage = damage;
+        damage = function (t, amount, attacker, wkey, head, dx, dz) {
+          const was = t.alive,
+            hp0 = t.hp;
+          _damage(t, amount, attacker, wkey, head, dx, dz);
+          if (was && attacker && attacker !== t && attacker.team !== t.team) {
+            const dealt = hp0 - Math.max(0, t.hp);
+            if (dealt > 0) {
+              const L = t.dmgLog || (t.dmgLog = {}),
+                r = L[attacker.id] || (L[attacker.id] = { d: 0, t: 0 });
+              r.d += dealt;
+              r.t = G.time;
+            }
+          }
+        };
+        const _kill = kill;
+        kill = function (t, attacker, wkey, head) {
+          const as = assistersOf(t, attacker);
+          for (const a of as) a.assists = (a.assists || 0) + 1;
+          KA.cur = as[0] || null;
+          if (attacker && attacker !== t && attacker.team !== t.team) {
+            attacker.rk = (attacker.rk || 0) + 1;
+            if (attacker.isPlayer) MK.onKill();
+          }
+          _kill(t, attacker, wkey, head);
+          KA.cur = null;
+          t.dmgLog = null;
+        };
+        const _spawn = spawnActor;
+        spawnActor = function (a, x, z, yaw) {
+          a.dmgLog = null;
+          a.rootT = 0;
+          return _spawn(a, x, z, yaw);
+        };
+        const _kf = UI.killfeed;
+        UI.killfeed = function (k, v, w, head) {
+          _kf.call(this, k, v, w, head);
+          const as = KA.cur;
+          if (as && k && k !== v) {
+            const el = $("killfeed").firstElementChild,
+              b = el && el.querySelector("b");
+            if (b)
+              b.insertAdjacentHTML(
+                "afterend",
+                ` <span class="kwa">+ ${esc(as.name)}</span>`,
+              );
+          }
+        };
+      }
+
+      /* ---------- Multi-kill HUD ---------- */
+      const MK = {
+        n: 0,
+        t: -99,
+        names: ["", "KILL", "DOUBLE KILL", "TRIPLE KILL", "MASS KILL"],
+        onKill() {
+          const now = performance.now() / 1000;
+          this.n = now - this.t < 4 ? this.n + 1 : 1;
+          this.t = now;
+          const i = Math.min(this.n, 4),
+            el = $("mk");
+          el.textContent = this.names[i] + (this.n > 4 ? " ×" + this.n : "");
+          el.className = "mk" + i;
+          void el.offsetWidth;
+          el.classList.add("show");
+          clearTimeout(this.to);
+          this.to = setTimeout(() => el.classList.remove("show"), 1700);
+          if (i >= 2) Snd.play("wave");
+        },
+        reset() {
+          this.n = 0;
+          this.t = -99;
+          $("mk").classList.remove("show");
+        },
+      };
+
+      /* ---------- MVP ---------- */
+      function mvpScore(a) {
+        return (
+          a.kills * 2 +
+          (a.assists || 0) +
+          (a.mvps || 0) * 3 +
+          (a.dmgDone || 0) / 400
+        );
+      }
+      function matchMvp() {
+        let best = null,
+          bs = -1;
+        for (const a of G.actors) {
+          if (a.zombie || a.clone || / clone$/.test(a.name)) continue;
+          const s = mvpScore(a);
+          if (s > bs) {
+            bs = s;
+            best = a;
+          }
+        }
+        return best;
+      }
+      {
+        const B = Mode.bomb,
+          _rw = B.roundWin,
+          _nr = B.newRound,
+          _pl = B.plant;
+        B.plant = function (a) {
+          G.bomb.planter = a;
+          return _pl.call(this, a);
+        };
+        B.newRound = function () {
+          for (const a of G.actors) a.rk = 0;
+          return _nr.call(this);
+        };
+        B.roundWin = function (team, reason) {
+          if (G.roundOver) return;
+          let m = null;
+          const def = G.actors.find((a) => a.alive && a.defusing >= 5);
+          if (team === "CT" && def) m = def;
+          else if (
+            team === "T" &&
+            G.bomb &&
+            G.bomb.state === "exploded" &&
+            G.bomb.planter &&
+            G.actors.includes(G.bomb.planter)
+          )
+            m = G.bomb.planter;
+          else {
+            let bs = -1;
+            for (const a of G.actors)
+              if (a.team === team && !a.clone && !a.zombie) {
+                const s = (a.rk || 0) * 100 + (a.dmgDone || 0) / 1000;
+                if (s > bs) {
+                  bs = s;
+                  m = a;
+                }
+              }
+          }
+          if (m) {
+            m.mvps = (m.mvps || 0) + 1;
+            reason = reason + "  ·  ⭐ MVP: " + m.name;
+          }
+          return _rw.call(this, team, reason);
+        };
+        const _res = UI.results;
+        UI.results = function (title, sub) {
+          const m = matchMvp();
+          if (m)
+            sub +=
+              "   ·   ⭐ MATCH MVP: " +
+              m.name +
+              " (" +
+              m.kills +
+              " / " +
+              (m.assists || 0) +
+              " / " +
+              m.deaths +
+              ")";
+          return _res.call(this, title, sub);
+        };
+        const _start = startMatch;
+        startMatch = function () {
+          MK.reset();
+          return _start();
+        };
+      }
+
+      /* =================== ZOMBIE DEFENSE =================== */
+      const ZD_ITEMS = {
+        sentry: { name: "Sentry Gun", icon: "🔫", cat: "turret", hp: 250, ammo: 240, range: 20, dmg: 10, rof: 6, desc: "Auto-shoots zombies · burns ammo fast (E = refill, 25 🔩)" },
+        laserturret: { name: "Laser Turret", icon: "🔆", cat: "turret", hp: 200, ammo: 40, range: 32, dmg: 45, rof: 1, desc: "Piercing laser · only 40 charges (E = refill, 25 🔩)" },
+        flameturret: { name: "Flamethrower Turret", icon: "🔥", cat: "turret", hp: 220, ammo: 300, range: 8, dmg: 3, rof: 10, desc: "Burns a cone · short range, eats fuel (E = refill, 25 🔩)" },
+        gatling: { name: "Gatling Gun", icon: "⚙", cat: "mounted", hp: 320, ammo: 400, desc: "Mounted · E to use · huge fire rate, but you can't move" },
+        mortar: { name: "Mortar", icon: "🎯", cat: "mounted", hp: 260, ammo: 20, desc: "Mounted · E to use · lobbed shells, you can't move" },
+        spiketrap: { name: "Spike Trap", icon: "📌", cat: "trap", hp: 1, dmg: 120, desc: "Single use · spikes the zombies that step on it" },
+        beartrap: { name: "Bear Trap", icon: "🪤", cat: "trap", hp: 1, dmg: 35, desc: "Single use · holds one zombie for 5 s" },
+        barricade: { name: "Wooden Barricade", icon: "🪵", cat: "barrier", hp: 300, w: 2, d: 0.4, h: 1.2, zonly: false, desc: "Blocks everyone (you can jump over) · zombies chew it" },
+        wall: { name: "Wall", icon: "🧱", cat: "barrier", hp: 900, w: 2, d: 0.5, h: 2.6, zonly: false, desc: "Very tough · blocks your way too" },
+        gate: { name: "Gate", icon: "🚪", cat: "barrier", hp: 600, w: 2, d: 0.3, h: 2.2, zonly: true, desc: "Survivors walk through, zombies don't" },
+        efence: { name: "Electric Fence", icon: "⚡", cat: "barrier", hp: 350, w: 2, d: 0.25, h: 1.6, zonly: true, dmg: 25, desc: "Zaps zombies · loses HP with every zap" },
+        laser: { name: "Mega Laser", icon: "🌈", cat: "skill", desc: "G = fire a 200 m laser for 2.2 s" },
+        poopbomb: { name: "Poop Bomb", icon: "💩", cat: "skill", desc: "G = throw · big poop zone (damage + slow)" },
+        smokebomb: { name: "Massive Smoke Bomb", icon: "🌫", cat: "skill", desc: "G = throw · 10 m smoke for 25 s" },
+        clone: { name: "Clone ×3", icon: "👥", cat: "skill", desc: "G = you + 2 clones (300 HP) for 60 s" },
+      };
+      const ZD_ITEM_KEYS = Object.keys(ZD_ITEMS);
+      const ZD_DEPLOY = ZD_ITEM_KEYS.filter((k) => ZD_ITEMS[k].cat !== "skill"),
+        ZD_SKILL = ZD_ITEM_KEYS.filter((k) => ZD_ITEMS[k].cat === "skill");
+      const ZD_UPS = [
+        ["dmg", "Damage", "+20% damage for turrets, traps, fence & mounted guns"],
+        ["range", "Range", "+12% turret & gatling range"],
+        ["rof", "Fire rate", "+15% turret & mounted fire rate"],
+        ["hp", "HP", "+20 max HP for survivors · +20% HP for new defenses"],
+        ["armor", "Armor", "+15 armor for survivors · defenses take 8% less damage"],
+      ];
+      const SHOT_TYPES = ["egg", "poop", "mpoop", "msmoke", "mortar"];
+      const ZD = {
+        nid: 1,
+        pend: [],
+        panel: false,
+        lvl(k) {
+          return (G.zup && G.zup[k]) || 0;
+        },
+        mul(k) {
+          const l = this.lvl(k);
+          return k === "dmg" ? 1 + 0.2 * l : k === "range" ? 1 + 0.12 * l : k === "rof" ? 1 + 0.15 * l : k === "armor" ? 1 - 0.08 * l : 1 + 0.2 * l;
+        },
+        on() {
+          return G.mode === "zombie" && !!G.deps;
+        },
+        reset() {
+          G.deps = [];
+          G.drops = [];
+          G.scrap = 150;
+          G.zup = { dmg: 0, range: 0, rof: 0, hp: 0, armor: 0 };
+          this.pend = [];
+          for (const a of G.actors) a.held = null;
+          for (let i = 0; i < 3; i++) this.spawnDrop("deploy");
+          for (let i = 0; i < 2; i++) this.spawnDrop("skill");
+          this.applyWeaponUps();
+        },
+        clear() {
+          G.deps = null;
+          G.drops = null;
+          this.closePanel();
+        },
+        applyWeaponUps() {
+          WEAPONS.gatling.dmg = 20 * this.mul("dmg");
+          WEAPONS.gatling.rpm = 900 * this.mul("rof");
+          WEAPONS.gatling.range = 150 * this.mul("range");
+          WEAPONS.mortar.rpm = 45 * this.mul("rof");
+        },
+        spawnDrop(kind) {
+          let c = randomReachable();
+          for (let k = 0; k < 12; k++) {
+            const p = randomReachable();
+            if (!G.drops.some((d) => Math.hypot(d.x - p[0], d.z - p[1]) < 8)) {
+              c = p;
+              break;
+            }
+          }
+          G.drops.push({ id: this.nid++, item: pick(kind === "skill" ? ZD_SKILL : ZD_DEPLOY), kind, x: c[0], z: c[1], t: 60 });
+        },
+        // footprint (axis-aligned half extents) of a defense
+        foot(d) {
+          const it = ZD_ITEMS[d.type];
+          if (it.cat === "barrier") {
+            const side = Math.abs(Math.sin(d.yaw)) > 0.5;
+            return side ? [it.d / 2, it.w / 2, it.h] : [it.w / 2, it.d / 2, it.h];
+          }
+          if (it.cat === "trap") return null;
+          return [0.42, 0.42, 1.3];
+        },
+        blocks(d, a) {
+          const it = ZD_ITEMS[d.type];
+          if (it.cat === "trap") return false;
+          if (it.zonly && !a.zombie) return false;
+          return true;
+        },
+        distTo(a, d) {
+          const f = this.foot(d);
+          if (!f) return 99;
+          const px = clamp(a.x, d.x - f[0], d.x + f[0]),
+            pz = clamp(a.z, d.z - f[1], d.z + f[1]);
+          return Math.hypot(a.x - px, a.z - pz);
+        },
+        collide(a) {
+          if (!G.deps || G.mode !== "zombie") return;
+          const r = RADIUS;
+          for (const d of G.deps) {
+            if (!this.blocks(d, a)) continue;
+            const f = this.foot(d);
+            if (a.y > f[2] - 0.05) continue;
+            const px = clamp(a.x, d.x - f[0], d.x + f[0]),
+              pz = clamp(a.z, d.z - f[1], d.z + f[1]);
+            let dx = a.x - px,
+              dz = a.z - pz;
+            const d2 = dx * dx + dz * dz;
+            if (d2 >= r * r) continue;
+            if (d2 > 1e-9) {
+              const dd = Math.sqrt(d2),
+                nx = dx / dd,
+                nz = dz / dd;
+              a.x += nx * (r - dd);
+              a.z += nz * (r - dd);
+              const vn = a.vx * nx + a.vz * nz;
+              if (vn < 0) {
+                a.vx -= vn * nx;
+                a.vz -= vn * nz;
+              }
+            } else {
+              const ox = f[0] - Math.abs(a.x - d.x) + r,
+                oz = f[1] - Math.abs(a.z - d.z) + r;
+              if (ox < oz) a.x += Math.sign(a.x - d.x || 1) * ox;
+              else a.z += Math.sign(a.z - d.z || 1) * oz;
+            }
+          }
+        },
+        owner(d) {
+          return G.actors.find((a) => a.id === d.owner) || null;
+        },
+        /* ----- host / offline simulation ----- */
+        update(dt) {
+          if (!this.on()) return;
+          // supply crates: picked up by survivors, relocate every 60 s
+          for (let i = G.drops.length - 1; i >= 0; i--) {
+            const d = G.drops[i];
+            d.t -= dt;
+            if (d.t <= 0) {
+              burst(d.x, 0.6, d.z, 10, [1, 0.9, 0.4], 3, 0.15, 1, -1, 0.5);
+              const p = randomReachable();
+              d.x = p[0];
+              d.z = p[1];
+              d.t = 60;
+              continue;
+            }
+            for (const a of G.actors) {
+              if (!a.alive || a.zombie || a.clone || !(a.isPlayer || a.remote) || a.held) continue;
+              if (Math.hypot(a.x - d.x, a.z - d.z) > 1.3 || a.y > 1.6) continue;
+              a.held = d.item;
+              G.drops.splice(i, 1);
+              this.pend.push({ kind: d.kind, t: 12 });
+              const it = ZD_ITEMS[a.held];
+              notify(a, "📦 " + it.icon + " " + it.name + " — press G", "pickup");
+              break;
+            }
+          }
+          for (let i = this.pend.length - 1; i >= 0; i--) {
+            this.pend[i].t -= dt;
+            if (this.pend[i].t <= 0) {
+              this.spawnDrop(this.pend[i].kind);
+              this.pend.splice(i, 1);
+            }
+          }
+          // HP upgrade applies to everyone (also joiners / revived survivors)
+          const mh = 100 + 20 * this.lvl("hp");
+          for (const a of G.actors) if (!a.zombie && !a.clone && a.maxHp < mh) a.maxHp = mh;
+          const dm = this.mul("dmg"),
+            rm = this.mul("range"),
+            fm = this.mul("rof"),
+            am = this.mul("armor");
+          const Z = G.actors.filter((a) => a.zombie && a.alive);
+          for (const d of G.deps) {
+            const it = ZD_ITEMS[d.type];
+            d.fire = 0;
+            if (it.cat === "turret") this.turret(d, it, Z, dt, dm, rm, fm);
+            else if (it.cat === "trap") this.trap(d, it, Z, dm);
+            else if (d.type === "efence") this.fence(d, it, Z, dt, dm);
+            else if (it.cat === "mounted") this.mountTick(d);
+          }
+          // bear-trapped zombies stay put, zombies chew on defenses they touch
+          for (const z of Z) {
+            if (z.rootT > 0) {
+              z.rootT -= dt;
+              z.x = z.rootX;
+              z.z = z.rootZ;
+              z.vx = z.vz = 0;
+            }
+            let near = null,
+              nd = RADIUS + 0.3;
+            for (const d of G.deps) {
+              if (!this.blocks(d, z) && ZD_ITEMS[d.type].cat !== "turret" && ZD_ITEMS[d.type].cat !== "mounted") continue;
+              const dd = this.distTo(z, d);
+              if (dd < nd) {
+                nd = dd;
+                near = d;
+              }
+            }
+            if (!near) continue;
+            z.zdHit = (z.zdHit || 0) - dt;
+            if (z.zdHit > 0) continue;
+            z.zdHit = 0.9;
+            near.hp -= (z.clawDmg || 15) * am;
+            z.swingT = 1;
+            z.swingDone = true;
+            Snd.play("clank", near.x, near.z);
+            netEv(["snd", "clank", r2(near.x), r2(near.z)]);
+            burst(near.x, 0.9, near.z, 4, [0.55, 0.45, 0.3], 2, 0.08, 0, 9, 0.4);
+          }
+          for (let i = G.deps.length - 1; i >= 0; i--) {
+            const d = G.deps[i];
+            if (d.hp > 0 && !d.used) continue;
+            if (!d.used) {
+              burst(d.x, 0.8, d.z, 22, [0.5, 0.45, 0.4], 4, 0.2, 0, 9, 0.8);
+              Snd.play("explosion", d.x, d.z);
+              netEv(["snd", "explosion", r2(d.x), r2(d.z)]);
+              const own = this.owner(d);
+              if (own) notify(own, "💥 Your " + ZD_ITEMS[d.type].name + " was destroyed");
+            }
+            this.unmount(d);
+            G.deps.splice(i, 1);
+          }
+          this.fxTick(dt);
+        },
+        turret(d, it, Z, dt, dm, rm, fm) {
+          d.cd = (d.cd || 0) - dt;
+          if (d.ammo <= 0) return;
+          const range = it.range * rm,
+            hy = 1.05;
+          d.scan = (d.scan || 0) - dt;
+          if (d.scan <= 0 || !d.tgt || !d.tgt.alive) {
+            d.scan = 0.25;
+            d.tgt = null;
+            let bd = range;
+            for (const z of Z) {
+              const dd = Math.hypot(z.x - d.x, z.z - d.z);
+              if (dd < bd && los(d.x, hy, d.z, z.x, z.y + 1, z.z)) {
+                bd = dd;
+                d.tgt = z;
+              }
+            }
+          }
+          const t = d.tgt;
+          if (!t || !t.alive) return;
+          const want = Math.atan2(-(t.x - d.x), -(t.z - d.z)),
+            df = angDiff(d.ay, want);
+          d.ay += clamp(df, -7 * dt, 7 * dt);
+          const dist = Math.hypot(t.x - d.x, t.z - d.z);
+          if (dist > range + 0.5) {
+            d.tgt = null;
+            return;
+          }
+          if (Math.abs(df) > 0.25 || d.cd > 0) return;
+          d.cd = 1 / (it.rof * fm);
+          d.ammo--;
+          d.fire = 1;
+          const own = this.owner(d),
+            f = dirFrom(d.ay, 0);
+          if (d.type === "sentry") {
+            const ex = t.x, ey = t.y + 1.1 + rand(-0.2, 0.2), ez = t.z, ox = d.x + f[0] * 0.55, oz = d.z + f[2] * 0.55;
+            damage(t, it.dmg * dm, own, "sentry", false, f[0], f[2]);
+            tracer(ox, hy, oz, ex, ey, ez, [1, 0.85, 0.4], 0.06, 0.03);
+            netEv(["tf", r2(ox), r2(hy), r2(oz), r2(ex), r2(ey), r2(ez), 0]);
+            if ((d.n = (d.n || 0) + 1) % 2 === 0) Snd.play("pistol", d.x, d.z);
+          } else if (d.type === "laserturret") {
+            const dx = t.x - d.x, dy = t.y + 1 - hy, dz = t.z - d.z, L = Math.hypot(dx, dy, dz) || 1;
+            const ux = dx / L, uy = dy / L, uz = dz / L, len = rayWorld(d.x, hy, d.z, ux, uy, uz, range);
+            for (const z of Z) {
+              const cx = z.x - d.x, cy = z.y + 1 - hy, cz = z.z - d.z, u = clamp(cx * ux + cy * uy + cz * uz, 0, len);
+              if (Math.hypot(cx - ux * u, (cy - uy * u) / 1.6, cz - uz * u) < 0.75) damage(z, it.dmg * dm, own, "laserturret", false, ux, uz);
+            }
+            const ex = d.x + ux * len, ey = hy + uy * len, ez = d.z + uz * len;
+            tracer(d.x, hy + 0.1, d.z, ex, ey, ez, [1, 0.3, 0.85], 0.2, 0.16);
+            netEv(["tf", r2(d.x), r2(hy + 0.1), r2(d.z), r2(ex), r2(ey), r2(ez), 1]);
+            Snd.play("awm", d.x, d.z);
+          } else {
+            for (const z of Z) {
+              const dx = z.x - d.x, dz = z.z - d.z, dd = Math.hypot(dx, dz);
+              if (dd > range || Math.abs(angDiff(d.ay, Math.atan2(-dx, -dz))) > 0.5) continue;
+              if (!los(d.x, hy, d.z, z.x, z.y + 1, z.z)) continue;
+              damage(z, it.dmg * dm, own, "flameturret", false, 0, 0);
+              z.slowT = Math.max(z.slowT || 0, 0.5);
+            }
+            if ((d.n = (d.n || 0) + 1) % 8 === 0) {
+              Snd.play("fire", d.x, d.z);
+              netEv(["snd", "fire", r2(d.x), r2(d.z)]);
+            }
+          }
+        },
+        trap(d, it, Z, dm) {
+          if (d.used) return;
+          const t = Z.find((z) => Math.hypot(z.x - d.x, z.z - d.z) < 0.9 && z.y < 0.8);
+          if (!t) return;
+          const own = this.owner(d);
+          d.used = true;
+          if (d.type === "spiketrap") {
+            for (const z of Z) if (Math.hypot(z.x - d.x, z.z - d.z) < 1.7) damage(z, it.dmg * dm, own, "spiketrap", false, 0, 0);
+            burst(d.x, 0.4, d.z, 18, [0.6, 0.6, 0.62], 4, 0.1, 0, 9, 0.5);
+          } else {
+            t.rootT = 5;
+            t.rootX = t.x;
+            t.rootZ = t.z;
+            damage(t, it.dmg * dm, own, "beartrap", false, 0, 0);
+          }
+          Snd.play("clank", d.x, d.z);
+          netEv(["snd", "clank", r2(d.x), r2(d.z)]);
+        },
+        fence(d, it, Z, dt, dm) {
+          d.zap = (d.zap || 0) - dt;
+          if (d.zap > 0) return;
+          const hit = Z.filter((z) => this.distTo(z, d) < RADIUS + 0.25);
+          if (!hit.length) return;
+          d.zap = 0.5;
+          d.fire = 1;
+          const own = this.owner(d);
+          for (const z of hit) {
+            damage(z, it.dmg * dm, own, "efence", false, 0, 0);
+            z.slowT = Math.max(z.slowT || 0, 1);
+            burst(z.x, z.y + 1, z.z, 6, [0.55, 0.85, 1], 3, 0.06, 1, 0, 0.25);
+          }
+          d.hp -= 4 * hit.length; // weakness: every zap wears the fence down
+          Snd.play("hit", d.x, d.z);
+        },
+        seat(d) {
+          const f = dirFrom(d.yaw, 0);
+          return [d.x - f[0] * 0.95, d.z - f[2] * 0.95];
+        },
+        mountTick(d) {
+          if (!d.user) return;
+          const u = G.actors.find((a) => a.id === d.user);
+          if (!u || !u.alive || u.zombie) return this.unmount(d);
+          d.ay = u.yaw;
+          if (!u.remote) {
+            const s = this.seat(d);
+            u.x = s[0];
+            u.z = s[1];
+            u.vx = u.vz = 0;
+            if (u.inv[d.type]) d.ammo = u.inv[d.type].mag;
+          }
+        },
+        mount(a, d) {
+          if (d.user || a.mountId || !a.alive) return;
+          d.user = a.id;
+          a.mountId = d.id;
+          if (!a.remote) this.enterLocal(a, d);
+        },
+        unmount(d) {
+          if (!d.user) return;
+          const u = G.actors.find((x) => x.id === d.user);
+          d.user = 0;
+          if (u) {
+            u.mountId = 0;
+            if (!u.remote && u.localMount) this.exitLocal(u);
+          }
+        },
+        enterLocal(a, d) {
+          if (!WEAPONS[a.cur] || !WEAPONS[a.cur].mounted) a.mPrev = a.cur;
+          a.inv[d.type] = { mag: d.ammo, res: 0 };
+          a.cur = d.type;
+          a.switchT = 0.35;
+          a.reloadT = 0;
+          a.scoped = 0;
+          a.ads = false;
+          a.localMount = d.id;
+        },
+        exitLocal(a) {
+          a.localMount = 0;
+          a.mountId = 0;
+          const p = a.mPrev && a.inv[a.mPrev] && WEAPONS[a.mPrev] && !WEAPONS[a.mPrev].mounted ? a.mPrev : slotsOf(a)[0];
+          a.cur = p;
+          a.switchT = 0.35;
+        },
+        mortarShot(a, yaw, pitch) {
+          const f = dirFrom(yaw, pitch), ey = eyeY(a), v = 32;
+          FX.shots.push({ type: "mortar", owner: a, x: a.x + f[0] * 0.9, y: ey + f[1] * 0.9, z: a.z + f[2] * 0.9, vx: f[0] * v, vy: f[1] * v, vz: f[2] * v, age: 0, spin: 0 });
+        },
+        // held item: place a defense or use a skill item (G)
+        useHeld(a) {
+          const k = a.held;
+          if (!k || !a.alive || !this.on()) return;
+          const it = ZD_ITEMS[k];
+          if (it.cat === "skill") {
+            if (k === "laser") {
+              a.laserT = SKILLS.horse.dur;
+              Snd.play("bazooka", a.x, a.z);
+              netEv(["snd", "bazooka", r2(a.x), r2(a.z)]);
+            } else if (k === "clone") Skills.cloneHerd(a);
+            else {
+              const L = nadeLaunch(a, a.yaw, a.pitch, 17);
+              FX.shots.push({ type: k === "poopbomb" ? "mpoop" : "msmoke", owner: a, x: L.x, y: L.y, z: L.z, vx: L.vx, vy: L.vy, vz: L.vz, age: 0, spin: 0 });
+              a.throwT = 1;
+              Snd.play("throw", a.x, a.z);
+              netEv(["snd", "throw", r2(a.x), r2(a.z)]);
+            }
+            a.held = null;
+            notify(a, it.icon + " " + it.name + "!");
+            return;
+          }
+          const f = dirFrom(a.yaw, 0),
+            dist = it.cat === "trap" ? 1.6 : 2.2;
+          const x = a.x + f[0] * dist,
+            z = a.z + f[2] * dist;
+          const yaw = it.cat === "barrier" ? Math.round(a.yaw / (Math.PI / 2)) * (Math.PI / 2) : a.yaw;
+          if (!walkableXZ(x, z)) return notify(a, "❌ Can't place it there");
+          if (G.deps.some((d) => Math.hypot(d.x - x, d.z - z) < 1.1)) return notify(a, "❌ Too close to another defense");
+          const hp = (it.hp || 1) * (it.cat === "trap" ? 1 : this.mul("hp"));
+          G.deps.push({ id: this.nid++, type: k, x, z, yaw, ay: yaw, hp, maxHp: hp, ammo: it.ammo || 0, user: 0, owner: a.id, fire: 0 });
+          a.held = null;
+          Snd.play("plant", x, z);
+          netEv(["snd", "plant", r2(x), r2(z)]);
+          notify(a, it.icon + " " + it.name + " placed");
+        },
+        nearDep(a, r) {
+          let best = null,
+            bd = r || 2.7;
+          for (const d of G.deps || []) {
+            const it = ZD_ITEMS[d.type];
+            if (it.cat !== "turret" && it.cat !== "mounted") continue;
+            const dd = Math.hypot(a.x - d.x, a.z - d.z);
+            if (dd < bd) {
+              bd = dd;
+              best = d;
+            }
+          }
+          return best;
+        },
+        // E: mount / dismount / refill a turret
+        interact(a) {
+          if (!this.on() || !a.alive) return;
+          const cur = a.mountId && G.deps.find((d) => d.id === a.mountId);
+          if (cur) return this.unmount(cur);
+          const d = this.nearDep(a);
+          if (!d) return;
+          const it = ZD_ITEMS[d.type];
+          if (it.cat === "mounted") {
+            if (d.user) return notify(a, "Someone is already using it");
+            return this.mount(a, d);
+          }
+          if (d.ammo >= it.ammo) return notify(a, "Ammo is already full");
+          if (G.scrap < 25) return notify(a, "❌ Need 25 🔩 scrap to refill");
+          G.scrap -= 25;
+          d.ammo = it.ammo;
+          notify(a, "🔩 " + it.name + " refilled", "pickup");
+        },
+        buy(i, a) {
+          const u = ZD_UPS[i];
+          if (!u || !this.on()) return;
+          const l = this.lvl(u[0]);
+          if (l >= 5) return notify(a, u[1] + " is already max level");
+          const cost = 100 * (l + 1);
+          if (G.scrap < cost) return notify(a, "❌ " + u[1] + " needs " + cost + " 🔩 (you have " + G.scrap + ")");
+          G.scrap -= cost;
+          G.zup[u[0]] = l + 1;
+          for (const h of G.actors) {
+            if (h.zombie || h.clone) continue;
+            if (u[0] === "hp") {
+              h.maxHp = 100 + 20 * (l + 1);
+              if (h.alive) h.hp += 20;
+            }
+            if (u[0] === "armor") {
+              h.armorMax = (h.armorMax || 100) + 15;
+              if (h.alive) h.armor += 15;
+            }
+          }
+          this.applyWeaponUps();
+          for (const h of humansOf()) notify(h, "⬆ " + u[1] + " upgraded to level " + (l + 1) + " (by " + a.name + ")", "pickup");
+        },
+        hostAction(a, d) {
+          if (d.a === "g") this.useHeld(a);
+          else if (d.a === "e") this.interact(a);
+          else if (d.a === "buy") this.buy(d.i | 0, a);
+          else if (d.a === "mfire") {
+            const dep = a.mountId && G.deps.find((x) => x.id === a.mountId);
+            if (!dep || dep.type !== "mortar" || dep.ammo <= 0 || !Number.isFinite(d.yaw) || !Number.isFinite(d.pitch)) return;
+            if ((dep.cdT || 0) > G.time) return;
+            dep.cdT = G.time + 60 / WEAPONS.mortar.rpm - 0.05;
+            dep.ammo--;
+            this.mortarShot(a, d.yaw, clamp(d.pitch, -1.5, 1.5));
+          }
+        },
+        // local key presses
+        key(code) {
+          const P = G.player;
+          if (!P || !this.on()) return false;
+          if (code === "KeyU") {
+            this.panel ? this.closePanel() : this.openPanel();
+            return true;
+          }
+          if (this.panel) {
+            const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(code);
+            if (n >= 0) {
+              if (Net.client) Net.relay("host", { k: "zd", a: "buy", i: n });
+              else this.buy(n, P);
+              return true;
+            }
+            if (code === "Escape") {
+              this.closePanel();
+              return true;
+            }
+          }
+          if (!P.alive) return false;
+          if (code === "KeyG") {
+            if (Net.client) Net.relay("host", { k: "zd", a: "g" });
+            else this.useHeld(P);
+            return true;
+          }
+          if (code === "KeyE") {
+            if (Net.client) Net.relay("host", { k: "zd", a: "e" });
+            else this.interact(P);
+            return true;
+          }
+          return false;
+        },
+        openPanel() {
+          this.panel = true;
+          $("zup").classList.add("show");
+          this.renderPanel();
+        },
+        closePanel() {
+          this.panel = false;
+          $("zup").classList.remove("show");
+        },
+        renderPanel() {
+          if (!this.panel) return;
+          UI.set(
+            "zup",
+            `<div class="zh">⬆ UPGRADES · 🔩 <b>${G.scrap | 0}</b> scrap · press <kbd>1</kbd>–<kbd>5</kbd> to buy · <kbd>U</kbd> close</div>` +
+              ZD_UPS.map((u, i) => {
+                const l = this.lvl(u[0]),
+                  cost = 100 * (l + 1);
+                return `<div class="zr${l >= 5 ? " max" : G.scrap >= cost ? " ok" : ""}"><kbd>${i + 1}</kbd><b>${u[1]}</b><span class="st">${"★".repeat(l)}${"☆".repeat(5 - l)}</span><span class="c">${l >= 5 ? "MAX" : cost + " 🔩"}</span><small>${u[2]}</small></div>`;
+              }).join(""),
+          );
+        },
+        /* ----- client ----- */
+        snap() {
+          if (!this.on()) return null;
+          return {
+            d: G.deps.map((d) => [d.id, ZD_ITEM_KEYS.indexOf(d.type), r2(d.x), r2(d.z), r2(d.yaw), Math.max(0, Math.round((d.hp / d.maxHp) * 100)), d.ammo | 0, d.user || 0, r2(d.ay), d.fire ? 1 : 0]),
+            p: G.drops.map((p) => [p.id, ZD_ITEM_KEYS.indexOf(p.item), r2(p.x), r2(p.z), Math.ceil(p.t)]),
+            s: G.scrap | 0,
+            u: ZD_UPS.map((u) => G.zup[u[0]]).join(""),
+          };
+        },
+        applySnap(z) {
+          if (!z) {
+            G.deps = null;
+            G.drops = null;
+            return;
+          }
+          G.deps = z.d.map((q) => ({ id: q[0], type: ZD_ITEM_KEYS[q[1]], x: q[2], z: q[3], yaw: q[4], hpPct: q[5], ammo: q[6], user: q[7], ay: q[8], fire: q[9] }));
+          G.drops = z.p.map((q) => ({ id: q[0], item: ZD_ITEM_KEYS[q[1]], kind: ZD_ITEMS[ZD_ITEM_KEYS[q[1]]].cat === "skill" ? "skill" : "deploy", x: q[2], z: q[3], t: q[4] }));
+          G.scrap = z.s;
+          const up = {};
+          ZD_UPS.forEach((u, i) => (up[u[0]] = +z.u[i] || 0));
+          const changed = !G.zup || ZD_UPS.some((u) => G.zup[u[0]] !== up[u[0]]);
+          G.zup = up;
+          if (changed) this.applyWeaponUps();
+        },
+        clientUpdate(dt) {
+          const P = G.player;
+          if (P) {
+            const want = P.netMount || 0;
+            if (want && P.localMount !== want) {
+              const d = (G.deps || []).find((x) => x.id === want);
+              if (d) this.enterLocal(P, d);
+            } else if (!want && P.localMount) this.exitLocal(P);
+          }
+          this.fxTick(dt);
+        },
+        fxTick(dt) {
+          if (!G.deps) return;
+          for (const d of G.deps) {
+            if (!d.fire) continue;
+            if (d.type === "flameturret") {
+              const f = dirFrom(d.ay, 0);
+              for (let i = 0; i < 3; i++)
+                particle(d.x + f[0] * 0.6, 0.95, d.z + f[2] * 0.6, f[0] * rand(6, 10) + rand(-1.2, 1.2), rand(-0.3, 1), f[2] * rand(6, 10) + rand(-1.2, 1.2), 0.45, 0.22, Math.random() < 0.5 ? [1, 0.5, 0.1] : [1, 0.85, 0.3], 1, -2);
+            }
+          }
+        },
+        /* ----- drawing ----- */
+        hpFrac(d) {
+          return d.hpPct != null ? d.hpPct / 100 : d.hp / d.maxHp;
+        },
+        draw(b) {
+          if (!this.on()) return;
+          const t = G.time,
+            DK = [0.16, 0.17, 0.19],
+            MT = [0.42, 0.44, 0.47],
+            WD = [0.55, 0.38, 0.2];
+          for (const p of G.drops) {
+            const sk = p.kind === "skill",
+              col = sk ? [0.75, 0.4, 1] : [1, 0.82, 0.25],
+              y = 0.55 + Math.sin(t * 2.2 + p.id) * 0.1,
+              r = t * 1.4 + p.id;
+            b.box(p.x, y, p.z, 0.7, 0.7, 0.7, sk ? [0.45, 0.25, 0.6] : [0.62, 0.45, 0.2], 3, r);
+            b.box(p.x, y, p.z, 0.74, 0.12, 0.74, col, 1, r);
+            b.box(p.x, 0.02, p.z, 1.4, 0.02, 1.4, col, 1, -r * 0.5);
+            b.box(p.x, 3, p.z, 0.06, 6, 0.06, col.map((v) => v * 0.6), 1.25);
+          }
+          for (const d of G.deps) {
+            const it = ZD_ITEMS[d.type],
+              f = dirFrom(d.ay, 0),
+              ay = d.ay,
+              fire = d.fire && Math.random() < 0.7;
+            let top = 1.5;
+            if (d.type === "sentry") {
+              b.box(d.x, 0.3, d.z, 0.6, 0.6, 0.6, DK, 0, d.yaw);
+              b.box(d.x, 0.95, d.z, 0.42, 0.34, 0.56, [0.36, 0.42, 0.3], 0, ay);
+              b.box(d.x + f[0] * 0.45, 1.0, d.z + f[2] * 0.45, 0.08, 0.08, 0.6, DK, 0, ay);
+              if (fire) b.box(d.x + f[0] * 0.8, 1.0, d.z + f[2] * 0.8, 0.2, 0.2, 0.2, [1, 0.8, 0.3], 1, ay);
+            } else if (d.type === "laserturret") {
+              b.box(d.x, 0.5, d.z, 0.5, 1.0, 0.5, MT, 0, d.yaw);
+              b.box(d.x, 1.15, d.z, 0.34, 0.34, 0.56, [0.25, 0.2, 0.3], 0, ay);
+              b.box(d.x + f[0] * 0.3, 1.15, d.z + f[2] * 0.3, 0.14, 0.14, 0.12, [1, 0.3, 0.85], 1, ay);
+              b.box(d.x, 0.9, d.z, 0.54, 0.05, 0.54, d.ammo > 0 ? [1, 0.3, 0.85] : [0.3, 0.1, 0.25], 1, d.yaw);
+            } else if (d.type === "flameturret") {
+              b.box(d.x, 0.45, d.z, 0.6, 0.9, 0.6, [0.7, 0.16, 0.1], 0, d.yaw);
+              b.box(d.x, 1.0, d.z, 0.3, 0.2, 0.3, DK, 0, ay);
+              b.box(d.x + f[0] * 0.4, 1.0, d.z + f[2] * 0.4, 0.12, 0.12, 0.6, MT, 0, ay);
+              if (fire) b.box(d.x + f[0] * 0.75, 1.0, d.z + f[2] * 0.75, 0.16, 0.16, 0.16, [1, 0.6, 0.15], 1, ay);
+            } else if (d.type === "gatling") {
+              b.box(d.x, 0.45, d.z, 0.16, 0.9, 0.16, DK);
+              b.box(d.x, 0.08, d.z, 0.9, 0.08, 0.9, DK, 0, d.yaw);
+              b.box(d.x, 1.0, d.z, 0.3, 0.26, 0.7, [0.3, 0.32, 0.25], 0, ay);
+              for (let k = 0; k < 4; k++) {
+                const a = k * 1.571 + (d.user ? t * 25 : 0),
+                  rx = Math.cos(ay) * Math.cos(a) * 0.07,
+                  rz = -Math.sin(ay) * Math.cos(a) * 0.07;
+                b.box(d.x + f[0] * 0.6 + rx, 1.0 + Math.sin(a) * 0.07, d.z + f[2] * 0.6 + rz, 0.05, 0.05, 0.6, MT, 0, ay);
+              }
+            } else if (d.type === "mortar") {
+              b.box(d.x, 0.05, d.z, 0.85, 0.08, 0.85, DK, 0, d.yaw);
+              b.box(d.x + f[0] * 0.15, 0.55, d.z + f[2] * 0.15, 0.24, 0.24, 1.1, [0.32, 0.36, 0.2], 0, ay, 0.85);
+              b.box(d.x - f[0] * 0.25, 0.3, d.z - f[2] * 0.25, 0.06, 0.55, 0.06, DK, 0, ay, -0.4);
+            } else if (d.type === "spiketrap") {
+              b.box(d.x, 0.03, d.z, 1.0, 0.05, 1.0, DK, 0, d.yaw);
+              for (let k = 0; k < 9; k++) b.box(d.x + ((k % 3) - 1) * 0.3, 0.1, d.z + (((k / 3) | 0) - 1) * 0.3, 0.05, 0.14, 0.05, [0.75, 0.75, 0.78], 0, k);
+              top = 0.6;
+            } else if (d.type === "beartrap") {
+              b.box(d.x, 0.03, d.z, 0.8, 0.04, 0.8, [0.35, 0.3, 0.2], 0, d.yaw);
+              b.box(d.x, 0.1, d.z - 0.26, 0.75, 0.12, 0.06, [0.62, 0.55, 0.35], 0, d.yaw, -0.6);
+              b.box(d.x, 0.1, d.z + 0.26, 0.75, 0.12, 0.06, [0.62, 0.55, 0.35], 0, d.yaw, 0.6);
+              top = 0.6;
+            } else {
+              const yw = d.yaw,
+                sx = Math.cos(yw),
+                sz = -Math.sin(yw);
+              top = it.h + 0.3;
+              if (d.type === "barricade") {
+                for (let k = 0; k < 3; k++) b.box(d.x, 0.25 + k * 0.4, d.z, 2.0, 0.26, 0.2, WD.map((v) => v * (0.9 + 0.1 * k)), 3, yw, 0, (k - 1) * 0.08);
+                b.box(d.x + sx * 0.8, 0.6, d.z + sz * 0.8, 0.14, 1.2, 0.4, WD, 3, yw);
+                b.box(d.x - sx * 0.8, 0.6, d.z - sz * 0.8, 0.14, 1.2, 0.4, WD, 3, yw);
+              } else if (d.type === "wall") b.box(d.x, 1.3, d.z, 2.0, 2.6, 0.5, [0.58, 0.56, 0.52], 2, yw);
+              else if (d.type === "gate") {
+                b.box(d.x + sx * 0.95, 1.1, d.z + sz * 0.95, 0.14, 2.2, 0.3, DK, 0, yw);
+                b.box(d.x - sx * 0.95, 1.1, d.z - sz * 0.95, 0.14, 2.2, 0.3, DK, 0, yw);
+                b.box(d.x, 2.15, d.z, 2.0, 0.12, 0.3, DK, 0, yw);
+                for (let k = -3; k <= 3; k++) b.box(d.x + sx * k * 0.26, 1.05, d.z + sz * k * 0.26, 0.05, 2.0, 0.05, MT, 0, yw);
+              } else {
+                b.box(d.x + sx * 0.95, 0.8, d.z + sz * 0.95, 0.12, 1.6, 0.12, WD, 3, yw);
+                b.box(d.x - sx * 0.95, 0.8, d.z - sz * 0.95, 0.12, 1.6, 0.12, WD, 3, yw);
+                const fl = d.fire ? 1 : 0.55 + 0.25 * Math.sin(t * 30 + d.id);
+                for (let k = 0; k < 4; k++) b.box(d.x, 0.3 + k * 0.38, d.z, 1.9, 0.03, 0.03, [0.45 * fl, 0.8 * fl, 1 * fl], 1, yw);
+              }
+            }
+            if (it.cat === "turret" && d.ammo <= 0) b.box(d.x, top + 0.15, d.z, 0.16, 0.16, 0.16, [1, 0.2, 0.15], 1, t * 3);
+            const hf = this.hpFrac(d);
+            if (hf < 0.999 && it.cat !== "trap") {
+              const cy = G.camYaw || 0;
+              b.box(d.x, top, d.z, 1.0, 0.08, 0.04, [0.1, 0.1, 0.1], 4, cy);
+              const cx = Math.cos(cy),
+                cz = -Math.sin(cy);
+              b.box(d.x - cx * (1 - hf) * 0.5, top, d.z - cz * (1 - hf) * 0.5, hf, 0.09, 0.05, hf > 0.5 ? [0.3, 0.95, 0.4] : hf > 0.25 ? [1, 0.8, 0.2] : [1, 0.25, 0.2], 4, cy);
+            }
+          }
+        },
+        radar(dot) {
+          if (!this.on()) return;
+          for (const d of G.deps) dot(d.x, d.z, "#7fe0ff", 2.5);
+          for (const p of G.drops) dot(p.x, p.z, p.kind === "skill" ? "#d27bff" : "#ffd23f", 4);
+        },
+        /* ----- HUD ----- */
+        hud(P) {
+          const el = $("skill");
+          if (!this.on() || P.zombie) {
+            el.style.display = "none";
+            return;
+          }
+          el.style.display = "";
+          if (P.held) {
+            const it = ZD_ITEMS[P.held];
+            el.className = "ready";
+            UI.set("skill", `<kbd>G</kbd>${it.icon} ${it.name} · <small>${it.desc}</small>`);
+          } else {
+            el.className = "cd";
+            UI.set("skill", `📦 Grab a supply crate (yellow = defense, purple = skill) · <kbd>U</kbd> upgrades`);
+          }
+          this.renderPanel();
+        },
+        hint(P) {
+          if (!this.on()) return "";
+          if (P.localMount) {
+            const d = G.deps.find((x) => x.id === P.localMount);
+            return d ? `<b>E</b> leave the ${ZD_ITEMS[d.type].name} · you can't move while mounted` : "";
+          }
+          const d = this.nearDep(P);
+          if (!d) return "";
+          const it = ZD_ITEMS[d.type];
+          if (it.cat === "mounted") return d.user ? it.name + " is in use" : `<b>E</b> use the ${it.name} (ammo ${d.ammo})`;
+          return d.ammo < it.ammo ? `<b>E</b> refill ${it.name} (${d.ammo}/${it.ammo}) · 25 🔩` : `${it.name} · ammo ${d.ammo}/${it.ammo}`;
+        },
+        info() {
+          return this.on() ? ` · 🔩 ${G.scrap | 0} scrap · <b>U</b> upgrades` : "";
+        },
+      };
+      Skills.hud = (P) => ZD.hud(P);
+      {
+        // shots: mortar shells, massive poop / smoke bombs
+        const _det = Skills.detonate;
+        Skills.detonate = function (s) {
+          if (s.type === "mortar") return explode(s.x, s.y + 0.1, s.z, s.owner, 6, 140 * ZD.mul("dmg"), "mortar");
+          if (s.type === "msmoke" || s.type === "mpoop") {
+            const sy = surfaceY(s.x, s.y, s.z),
+              sm = s.type === "msmoke";
+            FX.areas.push({ id: areaId++, type: sm ? "smoke" : "poop", x: s.x, y: sy, z: s.z, r: sm ? 10 : 7, dur: sm ? 25 : 15, dps: sm ? 0 : 16, age: 0, tick: 0, owner: s.owner });
+            burst(s.x, sy + 0.4, s.z, 30, sm ? [0.85, 0.85, 0.88] : [0.3, 0.17, 0.06], 6, 0.4, 0, 4, 1);
+            Snd.play("smoke", s.x, s.z);
+            netEv(["snd", "smoke", r2(s.x), r2(s.z)]);
+            return;
+          }
+          return _det.call(this, s);
+        };
+        const _col = collideActor;
+        collideActor = function (a) {
+          _col(a);
+          ZD.collide(a);
+        };
+        const _pc = playerControl;
+        playerControl = function (P, dt) {
+          _pc(P, dt);
+          if (!P.localMount) return;
+          const d = (G.deps || []).find((x) => x.id === P.localMount);
+          if (!d || !P.alive) {
+            ZD.exitLocal(P);
+            return;
+          }
+          const s = ZD.seat(d);
+          P.wishX = P.wishZ = 0;
+          P.wantJump = false;
+          P.crouch = false;
+          P.x = s[0];
+          P.z = s[1];
+          P.vx = P.vz = 0;
+        };
+        const _sw = switchWeapon;
+        switchWeapon = function (a, k) {
+          if (a.localMount) return;
+          return _sw(a, k);
+        };
+        const _fr = fireRocket;
+        fireRocket = function (a, yaw, pitch, spread) {
+          if (a.cur !== "mortar") return _fr(a, yaw, pitch, spread);
+          if (Net.client) {
+            if (a.isPlayer) Net.relay("host", { k: "zd", a: "mfire", yaw: r3(yaw), pitch: r3(pitch) });
+          } else ZD.mortarShot(a, yaw, pitch);
+        };
+        const _aes = applyEqSpawn;
+        applyEqSpawn = function (a) {
+          _aes(a);
+          if (G.mode === "zombie" && !a.zombie && G.zup && G.zup.armor) {
+            a.armor += 15 * G.zup.armor;
+            a.armorMax = (a.armorMax || 100) + 15 * G.zup.armor;
+          }
+        };
+        const Zm = Mode.zombie,
+          _zi = Zm.init,
+          _zu = Zm.update,
+          _zk = Zm.onKill;
+        Zm.init = function () {
+          ZD.reset();
+          return _zi.call(this);
+        };
+        Zm.onKill = function (v, k) {
+          _zk.call(this, v, k);
+          if (v.zombie && G.deps) G.scrap += 10;
+        };
+        Zm.update = function (dt) {
+          const wb = G.waveBreak;
+          _zu.call(this, dt);
+          if (wb <= 0 && G.waveBreak >= 9.9 && G.state === "play" && G.deps) {
+            const bonus = 50 + G.wave * 10;
+            G.scrap += bonus;
+            for (const d of G.deps) {
+              const it = ZD_ITEMS[d.type];
+              if (it.ammo) d.ammo = Math.max(d.ammo, Math.round(it.ammo * 0.5));
+            }
+            for (const h of humansOf()) notify(h, "🔩 +" + bonus + " scrap · turrets half-refilled · press U to upgrade", "pickup");
+          }
+        };
+        const _sm = startMatch;
+        startMatch = function () {
+          if (G.mode !== "zombie") ZD.clear();
+          ZD.closePanel();
+          return _sm();
+        };
+      }
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (G.state !== "play" || e.repeat || WTab.open || QSel.open) return;
+          if (ZD.key(e.code)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        },
+        true,
+      );
+
 
       /* =================== BOOT =================== */
       (async function boot() {
