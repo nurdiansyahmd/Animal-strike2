@@ -13,7 +13,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, 'AnimalStrike.html');
-const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie'], MAP_COUNT = 5;
+const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie'], MAP_COUNT = 6;
 const ANIMALS = ['cow', 'chicken', 'pig', 'horse', 'sheep', 'monkey'];
 
 const clients = new Map();   // id -> client

@@ -3389,6 +3389,24 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           ],
           win: null,
         },
+        // v2.5: wide open countryside for the large map
+        valley: {
+          sky: [0.56, 0.76, 0.96],
+          fog: [0.74, 0.82, 0.9],
+          fogD: 0.0055,
+          floor: [0.46, 0.62, 0.3],
+          wall: [0.78, 0.7, 0.58],
+          top: [0.55, 0.3, 0.2],
+          crate: [0.82, 0.68, 0.32],
+          sun: [1.0, 0.96, 0.86],
+          sunDir: [0.5, 0.75, 0.3],
+          amb: [0.5, 0.56, 0.62],
+          ground: [0.36, 0.46, 0.24],
+          site: [1.0, 0.6, 0.2],
+          sky2: "clouds",
+          water: [0.16, 0.42, 0.6],
+          win: [0.25, 0.22, 0.18],
+        },
       };
 
       const MAPS = [
@@ -3542,6 +3560,87 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             "#....TTTTTTTTTTTTTTTTTTTT....#",
             "#....TTTTTTTTTTTTTTTTTTTT....#",
             "##############################",
+          ],
+        },
+        {
+          // v2.5: large map — 96 x 72 cells (~192 m x 144 m), river with 4 bridges
+          name: "Grand Valley",
+          theme: "valley",
+          large: true,
+          desc: "Huge countryside · river, farms & sniper lanes",
+          grid: [
+            "################################################################################################",
+            "#..............................................................................................#",
+            "#.............................CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC.............................#",
+            "#.............................CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC.............................#",
+            "#..............................................................................................#",
+            "#............X.................................................................................#",
+            "#..................................X.....x.....XX..............................................#",
+            "#..............................................XX..................................x...........#",
+            "#.....################.....P..P.P.PP......................................################.....#",
+            "#.....#..............#..........P...P...............................P.P...#..............#.....#",
+            "#.....#.AAAAAAAAAAAA.#.........PP.........................................#.BBBBBBBBBBBB.#.....#",
+            "#...x.#.AAAAAAAAAAAA.#.x............P...........x..................PX.P...#.BBBBBBBBBBBB.#.....#",
+            "#.....#.AAxAAAAAAxAA.#......P.....x.X.x...................x..P...P.P......#.BBBxBBBBBBBB.#.....#",
+            "#.....#.AAAAAAAAAAAA.........PX................................x..PP..P.....BBBBBBBBBBBB.#.....#",
+            "#.......AAAAAAAhAAAA....P..PP..X..P.....#######.########.....P.P............BBBBBhBBBBBB.......#",
+            "#...x.#.AAAAAAAAAAAA.#..................#......x....x..#....P.P........P..#.BBBBBBBBBBBB.#.....#",
+            "#.....#.AAAAAAAAXAAA.#....P......x.P....#..............#....P.....P.......#.BBBBxBBBXBBB.#...x.#",
+            "#.....#.AAAAAAAAAAAA.#.......P.PP...P...#..............#............P.P...#.BBBBBBBBBBBB.#.....#",
+            "#.....#.AAAAAAAAAAAA.#..P.P.P...........#...x..........#.....P............#.BBBBBBBBBBBB.#.....#",
+            "#.....#..............#.....PP....P..........x..e..................P.x...P.#.x............#.....#",
+            "#...x.#######..#######...P..............#..........x...#.x...P.PP...X.....#######..#######.....#",
+            "#.................................PP....#..............#..........P............................#",
+            "#.........P...P........P................#..............#........x.....P...P..................PP#",
+            "#.........P..................P..........#...X..x.......#....P......P...X...x...................#",
+            "#.........P....PP.......................#######..#######....P..P......x....P...........P.......#",
+            "#....P....X.......P.........P.P.............x..................P...P.PP.............x..........#",
+            "#...........P.v.P...............................X......x..........P...PP...P.P....v............#",
+            "#.............Px.x............P..P.................................P................P.....P....#",
+            "#.............................P...................................PP......PP......P........x...#",
+            "#...........P....................................................X..X..PP..........X.x.........#",
+            "#...XX...........x............P...............v..................x..........x..........P...XX..#",
+            "#.x.XX.......................P....................................P........................XX..#",
+            "#...................................................................................P........xP#",
+            "#................................................................x.............................#",
+            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
+            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
+            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
+            "#..........................x...................................................................#",
+            "#........xa...................v............x...X....X.............v...................h........#",
+            "#..................................................................X.........x....x............#",
+            "#...P.............................x........x...XX..............................................#",
+            "#...P..........................................XX........X................................P....#",
+            "#......P.....P...................................................x.....x.......................#",
+            "#................................................................................x..P.......P..#",
+            "#......P.P..........########..x.......................................########..x.P.....x......#",
+            "#....P..............#......#..........................................#......#......P.x.....P..#",
+            "#....PP....P..........x....#........########..x.........########........x....#...P.............#",
+            "#............P......#...a...........#......#............#.x....#......#...a........P...........#",
+            "#........P.....P...x#......#..........x....#....h.........x....#......#......#...........P..P..#",
+            "#.........X.P.......###..###........#...................#.............###..###..x.........P....#",
+            "#....P..............................#......#............#......#........x..............P..P.P..#",
+            "#...................................###..###............###..###.................P.............#",
+            "#..PP..........P.................x.............x..v................................P...........#",
+            "#.....P....................................................................x......P............#",
+            "#.P......P...PPP...........................X........X..........................................#",
+            "#............P......................x............................................P.......PP....#",
+            "#..P........................########..........................########..............PP.........#",
+            "#.......P...PP..............#......#..........................#......#..............P.....P....#",
+            "#....PP.......................x.h..#....P............P..........x.e..#........x......P...P.P...#",
+            "#...........................#.....................X..x.x......#................................#",
+            "#.....x.....................#....X.#...x.....P.....P..x.......#......#.........x...............#",
+            "#...........................###..###....................P.....###..###.........................#",
+            "#...XX....................................P.................x..............................XX..#",
+            "#...XX.................................X...................................................XX..#",
+            "#........................................................................................x.....#",
+            "#.............................................P...P.x..........................................#",
+            "#.............................................................................x................#",
+            "#..............................................................................................#",
+            "#.............................TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.............................#",
+            "#.............................TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.............................#",
+            "#..............................................................................................#",
+            "################################################################################################"
           ],
         },
       ];
@@ -3918,7 +4017,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ? (dz > 0 ? (cz + 1) * CS - oz : oz - cz * CS) / Math.abs(dz)
             : 1e9;
         let t = 0;
-        for (let steps = 0; steps < 200 && t < best; steps++) {
+        // v2.4: step budget scales with ray length (AWM reaches 900 m; 200 steps only covered ~200 m)
+        const maxSteps = Math.max(200, Math.ceil(maxT / CS) * 2 + 4);
+        for (let steps = 0; steps < maxSteps && t < best; steps++) {
           if (!inB(cx, cz)) break;
           const i = cellIdx(cx, cz),
             hgt = W.hr[i];
@@ -4658,7 +4759,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           moveSpread: 0.12,
           airSpread: 0.3,
           spray: 0,
-          range: 400,
+          range: 900, // v2.4: sniper range 900 m
           headMul: 4,
           falloff: 0.995,
           rv: 0.07,
@@ -5650,6 +5751,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             hh = r.head;
           }
         }
+        // v2.4: bots rarely land headshots on human players (DIFF.headHit), rest count as body hits
+        if (
+          hit &&
+          hh &&
+          a.ai &&
+          !a.isPlayer &&
+          !a.remote &&
+          !hit.zombie &&
+          (hit.isPlayer || hit.remote) &&
+          Math.random() > (DIFF[S.difficulty]?.headHit ?? 1)
+        )
+          hh = false;
         const ex = ox + dx * ht,
           ey = oy + dy * ht,
           ez = oz + dz * ht;
@@ -8154,31 +8267,41 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
       };
       const DIFF = {
+        // v2.4 bot aim rebalance:
+        //  aimErr  = base angular error (rad)      head    = chance to aim at the head
+        //  headHit = chance a bot head-hit on a HUMAN player stays a headshot (else -> body)
+        //  settle  = seconds until a bot's aim settles on a newly spotted target
         easy: {
-          react: 0.6,
-          aimErr: 0.07,
+          react: 0.65,
+          aimErr: 0.08,
           turn: 4.5,
           burst: 3,
-          comp: 0.3,
-          head: 0.1,
+          comp: 0.25,
+          head: 0.03,
+          headHit: 0.15,
+          settle: 1.6,
           fov: 0.45,
         },
         normal: {
-          react: 0.34,
-          aimErr: 0.035,
-          turn: 7.5,
-          burst: 5,
-          comp: 0.6,
-          head: 0.25,
+          react: 0.42,
+          aimErr: 0.052,
+          turn: 7,
+          burst: 4,
+          comp: 0.5,
+          head: 0.08,
+          headHit: 0.35,
+          settle: 1.2,
           fov: 0.3,
         },
         hard: {
-          react: 0.18,
-          aimErr: 0.016,
-          turn: 12,
-          burst: 7,
-          comp: 0.85,
-          head: 0.45,
+          react: 0.26,
+          aimErr: 0.03,
+          turn: 10,
+          burst: 6,
+          comp: 0.75,
+          head: 0.18,
+          headHit: 0.6,
+          settle: 0.8,
           fov: 0.15,
         },
       };
@@ -8224,7 +8347,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const dx = t.x - b.x,
             dz = t.z - b.z,
             d = Math.hypot(dx, dz);
-          if (d > 80 || d > bd) continue;
+          if (d > (W.w > 40 ? 140 : 80) || d > bd) continue; // v2.5: longer sight on large maps
           if (isInvis(t) && d > 3) continue;
           const facing = (dx * f[0] + dz * f[2]) / (d || 1);
           const alerted =
@@ -8336,6 +8459,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ai.react = D.react * rand(0.8, 1.4);
             ai.headPref = Math.random() < D.head;
             ai.burst = 0;
+            ai.engageT = G.time; // v2.4: aim starts loose and settles over D.settle seconds
+            ai.errT = 0;
           }
           if (t) {
             ai.lastSeen = { x: t.x, z: t.z, t: G.time };
@@ -8418,13 +8543,28 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const ai = b.ai;
         ai.errT -= dt;
         if (ai.errT <= 0) {
-          ai.errT = 0.3;
-          ai.errY = rand(-1, 1) * D.aimErr;
-          ai.errP = rand(-1, 1) * D.aimErr * 0.6;
+          // v2.4: error grows when the target is fresh, moving, far, or the bot itself moves
+          ai.errT = rand(0.22, 0.42);
+          const fresh = clamp(1 - (G.time - (ai.engageT ?? -99)) / (D.settle || 1), 0, 1),
+            tSp = Math.hypot(t.vx || 0, t.vz || 0),
+            bSp = Math.hypot(b.vx || 0, b.vz || 0),
+            dd = Math.hypot(t.x - b.x, t.z - b.z);
+          const mul =
+            (1 + 1.8 * fresh) *
+            (1 + 0.9 * clamp(tSp / 5, 0, 1)) *
+            (1 + 0.5 * clamp(bSp / 4, 0, 1)) *
+            (1 + 0.4 * clamp((dd - 20) / 40, 0, 1)) *
+            (t.crouch ? 1.15 : 1);
+          const g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; // ~gaussian -1..1
+          ai.errY = g() * D.aimErr * mul;
+          // vertical error is biased DOWN so chest shots don't drift into the head
+          ai.errP = (ai.headPref ? g() : rand(-1, 0.3)) * D.aimErr * 0.7 * mul;
+          // head preference is re-rolled per aim update instead of being locked for the whole fight
+          ai.headPref = fresh < 0.5 && Math.random() < D.head;
         }
         const tx = t.x + t.vx * 0.05,
           tz = t.z + t.vz * 0.05,
-          ty = t.y + (ai.headPref ? (t.crouch ? 1.15 : 1.64) : 1.12);
+          ty = t.y + (ai.headPref ? (t.crouch ? 1.15 : 1.64) : t.crouch ? 0.75 : 1.0);
         const dx = tx - b.x,
           dz = tz - b.z,
           dist = Math.hypot(dx, dz);
@@ -8501,7 +8641,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         const rx = Math.cos(b.yaw),
           rz = -Math.sin(b.yaw);
-        if ((w.type === "pump" && dist > 8) || dist > 35) {
+        if ((w.type === "pump" && dist > 8) || dist > (w.scope ? 120 : 35)) {
           navigateTo(b, t.x, t.z, dt);
           b.wishX += rx * ai.strafe * 0.3;
           b.wishZ += rz * ai.strafe * 0.3;
