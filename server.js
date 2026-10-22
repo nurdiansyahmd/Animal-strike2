@@ -166,6 +166,20 @@ function handle(c, m) {
   switch (m.t) {
     case 'relay': return relay(c, m.to, m.d);
     case 'ping': return send(c, { t: 'pong', c: m.c });
+    case 'chat': {
+      // v2.7 in-game chat: validated + rate-limited, broadcast to the room (sender gets an echo)
+      if (!r) return;
+      const text = String(m.text || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!text) return;
+      const now = Date.now();
+      c.chatT = (c.chatT || []).filter(t => now - t < 5000);
+      if (c.chatT.length >= 5 || now - (c.chatLast || 0) < 600) return send(c, { t: 'chat', id: 0, name: 'SERVER', tm: null, team: false, text: 'Slow down - too many messages' });
+      c.chatT.push(now); c.chatLast = now;
+      const tm = ['T', 'CT', 'Z'].includes(m.tm) ? m.tm : null;
+      const out = JSON.stringify({ t: 'chat', id: c.id, name: c.name, tm, team: !!m.team && !!tm, text });
+      for (const id of r.players) clients.get(id).ws.send(out);
+      return;
+    }
     case 'hello':
       c.name = clean(m.name); if (ANIMALS.includes(m.animal)) c.animal = m.animal;
       if (r) broadcastRoom(r, {}); return;

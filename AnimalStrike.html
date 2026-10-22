@@ -805,6 +805,111 @@
           grid-template-columns: 1fr 1fr;
         }
       }
+      /* ---- v2.7 in-game chat ---- */
+      #chat {
+        position: absolute;
+        left: 16px;
+        bottom: 160px;
+        width: min(400px, 46vw);
+        pointer-events: none;
+        font-size: 13px;
+        z-index: 6;
+      }
+      #chatLog {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        gap: 2px;
+        max-height: 190px;
+        overflow: hidden;
+      }
+      #chat.open #chatLog {
+        background: rgba(8, 10, 16, 0.55);
+        border-radius: 8px 8px 0 0;
+        padding: 6px 8px;
+        overflow-y: auto;
+        pointer-events: auto;
+      }
+      .cm {
+        text-shadow: 0 1px 3px #000, 0 0 2px #000;
+        line-height: 1.35;
+        word-break: break-word;
+        transition: opacity 0.6s;
+      }
+      .cm.fade {
+        opacity: 0;
+      }
+      #chat.open .cm.fade {
+        opacity: 1;
+      }
+      .cm .ct {
+        font-weight: 800;
+        font-size: 11px;
+        opacity: 0.85;
+        margin-right: 3px;
+      }
+      .cm .cn {
+        font-weight: 800;
+      }
+      .cm.sys {
+        color: #ffd23f;
+        font-style: italic;
+      }
+      #chatBar {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        background: rgba(8, 10, 16, 0.85);
+        border: 1px solid rgba(255, 210, 63, 0.5);
+        border-radius: 0 0 8px 8px;
+        padding: 5px 8px;
+        pointer-events: auto;
+      }
+      #chat.open #chatBar {
+        display: flex;
+      }
+      #chatMode {
+        font-weight: 800;
+        font-size: 11px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: #3a4152;
+        white-space: nowrap;
+      }
+      #chatMode.team {
+        background: #2f6b3a;
+      }
+      #chatIn {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #fff;
+        font: inherit;
+        font-size: 13px;
+      }
+      #chatBtn {
+        display: none;
+        position: absolute;
+        left: 16px;
+        bottom: 112px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(10, 12, 18, 0.6);
+        font-size: 18px;
+        pointer-events: auto;
+      }
+      @media (pointer: coarse) {
+        #chatBtn {
+          display: block;
+          left: auto;
+          right: 16px;
+          bottom: 50%;
+        }
+      }
       #fps {
         position: absolute;
         bottom: 4px;
@@ -1323,6 +1428,14 @@
       </div>
       <div id="fps"></div>
       <div id="scoreboard"></div>
+      <div id="chat">
+        <div id="chatLog"></div>
+        <div id="chatBar">
+          <span id="chatMode">ALL</span>
+          <input id="chatIn" type="text" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Type a message · Enter send · Esc cancel" />
+        </div>
+      </div>
+      <button id="chatBtn" title="Chat">💬</button>
     </div>
 
     <div id="wtab" class="wt2">
@@ -9388,6 +9501,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             z.prot = 0;
             G.actors.push(z);
             G.bossId = z.id;
+            Chat.sys("👑 A BOSS zombie has appeared! (" + z.maxHp + " HP)");
+            if (Net.online && Net.isHost) Net.relay("all", { k: "csys", m: "👑 A BOSS zombie has appeared! (" + z.maxHp + " HP)" });
             Snd.play("growl");
             netEv(["snd", "growl"]);
           },
@@ -9535,6 +9650,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return b;
       }
       function startMatch() {
+        if (typeof Chat !== "undefined") Chat.clear();
         Snd.init();
         loadMap(G.mapIdx);
         FX.lights.length =
@@ -9699,9 +9815,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return base;
       }
       function setupInput() {
+        Chat.init();
         document.addEventListener("pointerlockchange", () => {
           if (G.state === "play") {
             if (!isLocked()) {
+              if (Chat.open || performance.now() - Chat.closedAt < 400) {
+                Chat.close();
+                Chat.needClick = true;
+                G.input.fire = false;
+                G.keys = {};
+                if (G.player) G.player.ads = false;
+                return;
+              }
               if (WTab.open) {
                 G.input.fire = false;
                 if (G.player) G.player.ads = false;
@@ -9713,6 +9838,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               G.input.fire = false;
               G.keys = {};
             } else {
+              Chat.needClick = false;
               G.paused = false;
               UI.showScreen(null);
             }
@@ -9738,6 +9864,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           P.pitch = clamp(P.pitch, -1.5, 1.5);
         });
         canvas.addEventListener("mousedown", (e) => {
+          if (Chat.open) Chat.close();
           if (G.state !== "play") return;
           if (WTab.open) {
             WTab.close();
@@ -9796,6 +9923,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           { passive: true },
         );
         window.addEventListener("keydown", (e) => {
+          if (Chat.open) return; // typing in chat: game keys are ignored
+          if (
+            (G.state === "play" || G.state === "over") &&
+            !e.repeat &&
+            !WTab.open &&
+            !ZD.panel &&
+            (e.code === "Enter" || e.code === "NumpadEnter" || e.code === "KeyY")
+          ) {
+            e.preventDefault();
+            QSel.close();
+            Chat.show(e.code === "KeyY");
+            return;
+          }
           if (G.state !== "play") return;
           if (
             ["Tab", "Space"].includes(e.code) ||
@@ -9838,6 +9978,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (e.code === "KeyR") startReload(P);
         });
         window.addEventListener("keyup", (e) => {
+          if (Chat.open) return;
           G.keys[e.code] = false;
         });
         window.addEventListener("blur", () => {
@@ -10915,8 +11056,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!hint && P.alive && isThrow(P.cur))
             hint =
               "<b>LMB</b> throw · hold <b>RMB</b> to aim and see the trajectory";
-          if (P.alive && Net.online && !isLocked() && !WTab.open)
-            hint = "<b>Click</b> to aim — the match keeps running online";
+          if (P.alive && (Net.online || Chat.needClick) && !isLocked() && !WTab.open && !Chat.open)
+            hint = "<b>Click</b> to aim — the match keeps running" + (Net.online ? " online" : "");
           this.set("hint", hint);
           $("progress").style.display = prog > 0 ? "block" : "none";
           if (prog > 0) {
@@ -11545,6 +11686,120 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     .join("")}</div>`,
               )
               .join("");
+        },
+      };
+
+      /* ---- v2.7 In-game chat: Enter = all, Y = team · Enter send · Esc cancel ---- */
+      const Chat = {
+        open: false,
+        team: false,
+        closedAt: 0,
+        needClick: false,
+        lastSend: 0,
+        hist: [],
+        MAX: 120,
+        FADE: 8000,
+        canTeam() {
+          return G.mode === "tdm" || G.mode === "bomb";
+        },
+        show(team) {
+          if (G.state !== "play" && G.state !== "over") return;
+          this.open = true;
+          this.team = !!team && this.canTeam();
+          G.keys = {};
+          G.input.fire = false;
+          if (G.player) G.player.ads = false;
+          QSel.close();
+          const m = $("chatMode");
+          m.textContent = this.team ? "TEAM" : "ALL";
+          m.classList.toggle("team", this.team);
+          $("chat").classList.add("open");
+          const inp = $("chatIn");
+          inp.value = "";
+          setTimeout(() => inp.focus(), 0);
+          const L = $("chatLog");
+          L.scrollTop = L.scrollHeight;
+        },
+        close() {
+          if (!this.open) return;
+          this.open = false;
+          this.closedAt = performance.now();
+          $("chat").classList.remove("open");
+          const inp = $("chatIn");
+          inp.value = "";
+          inp.blur();
+          G.keys = {};
+        },
+        clean(t) {
+          return String(t || "")
+            .replace(/[\u0000-\u001f\u007f]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, this.MAX);
+        },
+        submit() {
+          const text = this.clean($("chatIn").value),
+            team = this.team;
+          this.close();
+          if (!text) return;
+          const now = performance.now();
+          if (now - this.lastSend < 700) return this.sys("⏳ Slow down — wait a moment before sending again");
+          this.lastSend = now;
+          const P = G.player;
+          const tm = P ? P.team : null;
+          if (Net.online && Net.connected) Net.send({ t: "chat", text, team, tm });
+          else this.add(P ? P.name : "You", tm, text, team, true);
+        },
+        // incoming chat from the server (also echoes our own messages)
+        recv(m) {
+          if (!m || typeof m.text !== "string") return;
+          const P = G.player;
+          if (m.team && P && m.tm && m.tm !== P.team) return; // team-only message for the other team
+          this.add(m.name, m.tm, m.text, !!m.team, m.id === Net.myId);
+        },
+        add(name, tm, text, team, me) {
+          const col = tm === "T" ? "#ff8a3d" : tm === "CT" ? "#5fa8ff" : tm === "Z" ? "#8cff5a" : "#ddd";
+          const tag = team ? '<span class="ct" style="color:#7dff8a">[TEAM]</span>' : '<span class="ct">[ALL]</span>';
+          this.push(`${tag}<span class="cn" style="color:${col}">${esc(String(name || "Player").slice(0, 16))}${me ? " (you)" : ""}:</span> ${esc(this.clean(text))}`, false);
+          if (!me) Snd.play("click");
+        },
+        sys(text) {
+          this.push(esc(text), true);
+        },
+        push(html, sys) {
+          const L = $("chatLog");
+          if (!L) return;
+          const d = document.createElement("div");
+          d.className = "cm" + (sys ? " sys" : "");
+          d.innerHTML = html;
+          L.appendChild(d);
+          while (L.children.length > 40) L.removeChild(L.firstChild);
+          L.scrollTop = L.scrollHeight;
+          setTimeout(() => d.classList.add("fade"), this.FADE);
+        },
+        clear() {
+          this.close();
+          const L = $("chatLog");
+          if (L) L.innerHTML = "";
+        },
+        init() {
+          const inp = $("chatIn");
+          inp.addEventListener("keydown", (e) => {
+            e.stopPropagation(); // never reaches the game controls
+            if (e.code === "Enter" || e.code === "NumpadEnter") {
+              e.preventDefault();
+              this.submit();
+            } else if (e.code === "Escape") {
+              e.preventDefault();
+              this.close();
+            }
+          });
+          inp.addEventListener("keyup", (e) => e.stopPropagation());
+          inp.addEventListener("blur", () => setTimeout(() => this.open && document.activeElement !== inp && this.close(), 0));
+          $("chatBtn").addEventListener("click", (e) => {
+            e.preventDefault();
+            this.open ? this.close() : this.show(false);
+          });
         },
       };
 
@@ -12286,6 +12541,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         /* ---------- server messages ---------- */
         onMsg(m) {
           switch (m.t) {
+            case "chat":
+              Chat.recv(m);
+              return;
             case "pong":
               this.ping = Math.round(performance.now() - m.c);
               break;
@@ -12346,9 +12604,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (G.state === "play") {
             if (ev.joined && ev.joined !== this.myId) {
               const p = room.players.find((q) => q.id === ev.joined);
-              if (p) UI.toast("🌐 " + p.name + " joined");
+              if (p) {
+                UI.toast("🌐 " + p.name + " joined");
+                Chat.sys("🌐 " + p.name + " joined the match");
+              }
             }
-            if (ev.leftName) UI.toast("🌐 " + ev.leftName + " left");
+            if (ev.leftName) {
+              UI.toast("🌐 " + ev.leftName + " left");
+              Chat.sys("🌐 " + ev.leftName + " left the match");
+            }
           }
           if (this.isHost) this.sendLobbyCfg();
           if (first) this.roomBots = undefined;
@@ -12358,6 +12622,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         onRelay(from, d) {
           if (!d || typeof d.k !== "string") return;
           if (this.isHost) return this.hostRecv(from, d);
+          if (d.k === "csys" && typeof d.m === "string") return Chat.sys(d.m.slice(0, 120));
           switch (d.k) {
             case "init":
               this.startClient(d);
