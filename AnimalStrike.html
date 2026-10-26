@@ -391,6 +391,9 @@
         opacity: 0.85;
         text-shadow: 0 1px 3px #000;
       }
+      .inv4 {
+        grid-template-columns: repeat(4, minmax(190px, 1fr)) !important;
+      }
       .inv3 {
         grid-template-columns: repeat(3, minmax(220px, 1fr)) !important;
       }
@@ -674,6 +677,143 @@
       @media (max-width: 820px) {
         .wcols {
           grid-template-columns: 1fr 1fr;
+        }
+      }
+      /* ---- v2.8 Loadout: category tabs + weapon-class tabs + detail panel ---- */
+      .wt-cats,
+      .wt-cls {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .wt-cat {
+        flex: 1;
+        min-width: 120px;
+        text-align: left;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 9px;
+        padding: 7px 10px;
+        color: #e8ecf2;
+        cursor: pointer;
+        font: inherit;
+      }
+      .wt-cat small {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        opacity: 0.6;
+      }
+      .wt-cat b {
+        font-size: 13px;
+      }
+      .wt-cat.on {
+        border-color: #ffd23f;
+        background: rgba(255, 210, 63, 0.12);
+      }
+      .wt-cl {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 20px;
+        padding: 5px 12px;
+        color: #dfe5ee;
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .wt-cl.on {
+        background: #ffd23f;
+        color: #111;
+        border-color: #ffd23f;
+      }
+      .wt-cl .eq {
+        color: #7dff8a;
+        margin-left: 3px;
+      }
+      .wt-cl.on .eq {
+        color: #145a1f;
+      }
+      .wt-main {
+        display: grid;
+        grid-template-columns: 1fr 290px;
+        gap: 12px;
+        align-items: start;
+      }
+      .wt-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        max-height: 52vh;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+      .wt-grid .wt-it {
+        margin: 0;
+        padding: 9px 10px;
+      }
+      .wt-grid .wt-it .n {
+        font-size: 14px;
+      }
+      .wt-cl-tag {
+        font-size: 10px;
+        opacity: 0.55;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+      }
+      .wt-side {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 12px;
+      }
+      .wt-side h4 {
+        margin: 0 0 2px;
+        font-size: 16px;
+        color: #ffd23f;
+      }
+      .wt-side .d {
+        opacity: 0.75;
+        margin-bottom: 6px;
+      }
+      .wt-side table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .wt-side td {
+        padding: 2px 0;
+      }
+      .wt-side td:last-child {
+        text-align: right;
+        font-weight: 800;
+      }
+      .wt-side .up {
+        color: #7dff8a;
+      }
+      .wt-side .dn {
+        color: #ff7a6a;
+      }
+      .wt-side .sep {
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        margin: 8px 0 6px;
+      }
+      .wt-side .lo div {
+        display: flex;
+        justify-content: space-between;
+        padding: 1px 0;
+      }
+      .wt-side .lo span {
+        opacity: 0.6;
+      }
+      @media (max-width: 860px) {
+        .wt-main {
+          grid-template-columns: 1fr;
+        }
+        .wt-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
       /* ---- v2.6 simple Weapon Tab ---- */
@@ -1448,8 +1588,12 @@
         </div>
         <button id="wClose" class="big">✔ DONE</button>
       </div>
-      <div id="wcols" class="wt-cols"></div>
-      <div id="wtinfo" class="wt-info"></div>
+      <div id="wtCats" class="wt-cats"></div>
+      <div id="wtCls" class="wt-cls"></div>
+      <div class="wt-main">
+        <div id="wcols" class="wt-grid"></div>
+        <div id="wtinfo" class="wt-side"></div>
+      </div>
     </div>
 
     <div id="menu" class="screen show">
@@ -1478,6 +1622,10 @@
             <div id="diffRow">
               <h2>Bot difficulty</h2>
               <div id="diffs" class="grid"></div>
+            </div>
+            <div id="zrRow">
+              <h2>Zombie rounds</h2>
+              <div id="zrounds" class="grid"></div>
             </div>
           </div>
         </div>
@@ -1588,6 +1736,12 @@
                   ><input id="lPublic" type="checkbox" /> Public</label
                 ><label class="chk"
                   ><input id="lBots" type="checkbox" /> Bots</label
+                ><label id="lZRWrap"
+                  >Rounds<select id="lZR">
+                    <option value="10">10</option>
+                    <option value="15">15</option>
+                    <option value="20">20</option>
+                  </select></label
                 >
               </div>
             </div>
@@ -1615,13 +1769,14 @@
           <div>
             <h1 style="font-size: 30px">🎒 INVENTORY</h1>
             <div class="tag">
-              Equip one helmet, one vest and one pair of shoes. Every item
-              trades protection for speed. Saved in this browser — used from
-              your next spawn / match.
+              🛡 Gear: one helmet, vest and pair of shoes. 🔧 Weapon Mods: one
+              barrel, ammo, sight/grip and trigger — they boost every gun you
+              carry. Saved in this browser — used from your next spawn / match.
             </div>
           </div>
           <button id="invDone" class="big">✔ DONE</button>
         </div>
+        <div id="invTabs" class="wt-cats" style="max-width: 420px"></div>
         <div id="invSum" class="invsum"></div>
         <div id="invCols" class="wcols inv3"></div>
       </div>
@@ -2941,6 +3096,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         charModel: "smooth",
         bots: true,
         onlineBots: true,
+        zRounds: 10, // v2.8: zombie mode length (10 / 15 / 20 waves)
       };
       let S = Object.assign({}, DEFAULTS);
       let SAVED_S = {};
@@ -2950,7 +3106,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "2.3";
+      const GAME_VERSION = "2.8";
       const DEF_LOADOUT = {
         primary: "ak17",
         secondary: "glock18",
@@ -3126,7 +3282,54 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       };
       const EQ_SLOTS = ["helmet", "vest", "shoes"],
         EQ_NAME = { helmet: "Helmet", vest: "Vest", shoes: "Shoes" };
-      const DEF_EQ = { helmet: "bucket", vest: "kevlar", shoes: "boots" };
+      /* ---------- v2.8 weapon mods: barrel · ammo · sight/grip · trigger (apply to every gun you carry) ---------- */
+      const WMODS = {
+        barrel: {
+          std: { name: "Standard Barrel", icon: "➖", desc: "No change" },
+          long: { name: "Long Barrel", icon: "📏", range: 1.3, speed: 0.97, desc: "Longer range, damage drops off slower" },
+          heavy: { name: "Heavy Barrel", icon: "🔩", dmg: 1.12, rof: 0.92, speed: 0.97, desc: "More damage per bullet, slower fire" },
+          comp: { name: "Compensator", icon: "🌀", recoil: 0.72, range: 0.92, desc: "Much less recoil, a bit less range" },
+        },
+        ammo: {
+          std: { name: "Standard Ammo", icon: "➖", desc: "No change" },
+          ap: { name: "AP Rounds", icon: "🛡", pen: 0.25, dmg: 0.95, desc: "Punches through armor" },
+          hp: { name: "Hollow Point", icon: "🩸", dmg: 1.15, pen: -0.2, desc: "Big damage, weak against armor" },
+          ext: { name: "Extended Mag", icon: "🧰", mag: 1.35, reload: 1.15, desc: "+35% magazine, slower reload" },
+        },
+        optic: {
+          std: { name: "Iron Sights", icon: "➖", desc: "No change" },
+          laser: { name: "Laser Sight", icon: "🔴", acc: 0.75, desc: "Tighter hip-fire spread" },
+          grip: { name: "Vertical Grip", icon: "✊", recoil: 0.78, acc: 0.95, speed: 0.98, desc: "Steadier spray" },
+          reddot: { name: "Red Dot", icon: "🎯", acc: 0.85, range: 1.1, desc: "More accurate, a bit more range" },
+        },
+        trigger: {
+          std: { name: "Standard Trigger", icon: "➖", desc: "No change" },
+          hair: { name: "Hair Trigger", icon: "⚡", rof: 1.12, acc: 1.1, desc: "Faster fire rate, less accurate" },
+          match: { name: "Match Trigger", icon: "🏅", acc: 0.88, rof: 0.95, dmg: 1.03, desc: "Precise & slightly harder hits" },
+          speed: { name: "Speed Loader", icon: "🔄", reload: 0.72, desc: "Reload 28% faster" },
+        },
+      };
+      const WMOD_SLOTS = ["barrel", "ammo", "optic", "trigger"],
+        WMOD_NAME = { barrel: "Barrel", ammo: "Ammo", optic: "Sight / Grip", trigger: "Trigger" };
+      const WM0 = { dmg: 1, rof: 1, range: 1, acc: 1, recoil: 1, pen: 0, mag: 1, reload: 1, speed: 1 };
+      function wmodResolve(e) {
+        const o = Object.assign({}, WM0);
+        for (const k of WMOD_SLOTS) {
+          const m = WMODS[k][(e && e[k]) || "std"] || WMODS[k].std;
+          for (const st of ["dmg", "rof", "range", "acc", "recoil", "mag", "reload", "speed"]) if (m[st]) o[st] *= m[st];
+          if (m.pen) o.pen += m.pen;
+        }
+        return o;
+      }
+      // effective mod multipliers for an actor's gun (melee, grenades, mounted guns & special weapons are unaffected)
+      function wmod(a, w) {
+        if (!a || a.zombie || !a.eqs || !a.eqs.w || !w || w.special || w.mounted || w.type === "melee" || w.type === "throw" || w.type === "turret") return WM0;
+        return a.eqs.w;
+      }
+      function magOf(a, w) {
+        return w.type === "throw" || w.type === "melee" ? w.mag || 0 : Math.max(1, Math.round((w.mag || 0) * wmod(a, w).mag));
+      }
+      const DEF_EQ = { helmet: "bucket", vest: "kevlar", shoes: "boots", barrel: "std", ammo: "std", optic: "std", trigger: "std" };
       let EQ = Object.assign({}, DEF_EQ);
       try {
         Object.assign(
@@ -3137,6 +3340,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       function cleanEq(e) {
         const o = {};
         for (const k of EQ_SLOTS) o[k] = e && EQUIP[k][e[k]] ? e[k] : DEF_EQ[k];
+        for (const k of WMOD_SLOTS) o[k] = e && WMODS[k][e[k]] ? e[k] : DEF_EQ[k];
         return o;
       }
       EQ = cleanEq(EQ);
@@ -3149,7 +3353,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const h = EQUIP.helmet[e.helmet],
           v = EQUIP.vest[e.vest],
           sh = EQUIP.shoes[e.shoes];
-        return { h, v, s: sh, speed: h.speed * v.speed * sh.speed };
+        return { h, v, s: sh, speed: h.speed * v.speed * sh.speed, w: wmodResolve(e) };
       }
       function setEq(a, e) {
         a.eq = cleanEq(e);
@@ -3158,19 +3362,25 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       function randomEq() {
         const o = {};
         for (const k of EQ_SLOTS) o[k] = pick(Object.keys(EQUIP[k]));
+        for (const k of WMOD_SLOTS) o[k] = pick(Object.keys(WMODS[k]));
         return o;
       }
       function eqCode(e) {
         return e
-          ? EQ_SLOTS.map((k) => Object.keys(EQUIP[k]).indexOf(e[k])).join("")
+          ? EQ_SLOTS.map((k) => Object.keys(EQUIP[k]).indexOf(e[k])).join("") +
+              WMOD_SLOTS.map((k) => Math.max(0, Object.keys(WMODS[k]).indexOf(e[k]))).join("")
           : "";
       }
       function eqFromCode(c) {
-        if (typeof c !== "string" || c.length !== 3) return null;
+        if (typeof c !== "string" || (c.length !== 3 && c.length !== 7)) return null;
         const o = {};
         EQ_SLOTS.forEach((k, i) => {
           o[k] = Object.keys(EQUIP[k])[+c[i]];
         });
+        if (c.length === 7)
+          WMOD_SLOTS.forEach((k, i) => {
+            o[k] = Object.keys(WMODS[k])[+c[3 + i]];
+          });
         return cleanEq(o);
       }
       // spawn: armor from the vest, helmet always worn
@@ -3188,6 +3398,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         "he",
         "molotov",
         "bazooka",
+        "rpg7",
+        "mgl",
+        "cluster",
         "bomb",
         "egg",
         "poop",
@@ -3396,6 +3609,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 this.nb(o, 0.55, "bandpass", 900, 180, 1.2, 1, t);
                 this.tn(o, "sawtooth", 70, 40, 0.3, 0.3, t);
                 break;
+              case "smg":
+                o = this.out(x, z, 0.6);
+                this.nb(o, 0.09, "lowpass", 6000, 1100, 0.8, 0.9, t);
+                this.tn(o, "triangle", 260, 90, 0.07, 0.5, t);
+                break;
+              case "mg":
+                o = this.out(x, z, 0.9);
+                this.nb(o, 0.2, "lowpass", 3600, 500, 0.8, 1, t);
+                this.tn(o, "triangle", 130, 40, 0.15, 0.8, t);
+                break;
+              case "laser":
+                o = this.out(x, z, 0.7);
+                this.tn(o, "sawtooth", 1900, 220, 0.22, 0.45, t);
+                this.tn(o, "sine", 700, 1600, 0.18, 0.4, t);
+                break;
               case "explosion":
                 o = this.out(x, z, 1.5);
                 this.nb(o, 1.3, "lowpass", 1000, 50, 0.7, 1, t);
@@ -3536,6 +3764,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       /* =================== WORLD: maps, collision, raycast, pathfinding =================== */
       const CS = 2,
         WALL_H = 5,
+        TALL_H = 6.2, // v2.8: two-storey walls
+        FLOOR_Y = 3.0, // v2.8: upper floor height
+        STEP_UP = 0.56, // v2.8: max auto step height (stairs)
         EYE = 1.62,
         EYE_CROUCH = 1.12,
         RADIUS = 0.36,
@@ -3809,79 +4040,79 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           name: "Grand Valley",
           theme: "valley",
           large: true,
-          desc: "Huge countryside · river, farms & sniper lanes",
+          desc: "Huge countryside · 2-storey houses, stairs, lookout towers, forests",
           grid: [
             "################################################################################################",
             "#..............................................................................................#",
             "#.............................CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC.............................#",
             "#.............................CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC.............................#",
             "#..............................................................................................#",
-            "#............X.................................................................................#",
-            "#..................................X.....x.....XX..............................................#",
-            "#..............................................XX..................................x...........#",
-            "#.....################.....P..P.P.PP......................................################.....#",
-            "#.....#..............#..........P...P...............................P.P...#..............#.....#",
-            "#.....#.AAAAAAAAAAAA.#.........PP.........................................#.BBBBBBBBBBBB.#.....#",
-            "#...x.#.AAAAAAAAAAAA.#.x............P...........x..................PX.P...#.BBBBBBBBBBBB.#.....#",
-            "#.....#.AAxAAAAAAxAA.#......P.....x.X.x...................x..P...P.P......#.BBBxBBBBBBBB.#.....#",
-            "#.....#.AAAAAAAAAAAA.........PX................................x..PP..P.....BBBBBBBBBBBB.#.....#",
-            "#.......AAAAAAAhAAAA....P..PP..X..P.....#######.########.....P.P............BBBBBhBBBBBB.......#",
-            "#...x.#.AAAAAAAAAAAA.#..................#......x....x..#....P.P........P..#.BBBBBBBBBBBB.#.....#",
-            "#.....#.AAAAAAAAXAAA.#....P......x.P....#..............#....P.....P.......#.BBBBxBBBXBBB.#...x.#",
-            "#.....#.AAAAAAAAAAAA.#.......P.PP...P...#..............#............P.P...#.BBBBBBBBBBBB.#.....#",
-            "#.....#.AAAAAAAAAAAA.#..P.P.P...........#...x..........#.....P............#.BBBBBBBBBBBB.#.....#",
-            "#.....#..............#.....PP....P..........x..e..................P.x...P.#.x............#.....#",
-            "#...x.#######..#######...P..............#..........x...#.x...P.PP...X.....#######..#######.....#",
-            "#.................................PP....#..............#..........P............................#",
-            "#.........P...P........P................#..............#........x.....P...P..................PP#",
-            "#.........P..................P..........#...X..x.......#....P......P...X...x...................#",
-            "#.........P....PP.......................#######..#######....P..P......x....P...........P.......#",
-            "#....P....X.......P.........P.P.............x..................P...P.PP.............x..........#",
-            "#...........P.v.P...............................X......x..........P...PP...P.P....v............#",
-            "#.............Px.x............P..P.................................P................P.....P....#",
-            "#.............................P...................................PP......PP......P........x...#",
-            "#...........P....................................................X..X..PP..........X.x.........#",
-            "#...XX...........x............P...............v..................x..........x..........P...XX..#",
-            "#.x.XX.......................P....................................P........................XX..#",
-            "#...................................................................................P........xP#",
-            "#................................................................x.............................#",
-            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
-            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
-            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
-            "#..........................x...................................................................#",
-            "#........xa...................v............x...X....X.............v...................h........#",
-            "#..................................................................X.........x....x............#",
-            "#...P.............................x........x...XX..............................................#",
-            "#...P..........................................XX........X................................P....#",
-            "#......P.....P...................................................x.....x.......................#",
-            "#................................................................................x..P.......P..#",
-            "#......P.P..........########..x.......................................########..x.P.....x......#",
-            "#....P..............#......#..........................................#......#......P.x.....P..#",
-            "#....PP....P..........x....#........########..x.........########........x....#...P.............#",
-            "#............P......#...a...........#......#............#.x....#......#...a........P...........#",
-            "#........P.....P...x#......#..........x....#....h.........x....#......#......#...........P..P..#",
-            "#.........X.P.......###..###........#...................#.............###..###..x.........P....#",
-            "#....P..............................#......#............#......#........x..............P..P.P..#",
-            "#...................................###..###............###..###.................P.............#",
-            "#..PP..........P.................x.............x..v................................P...........#",
-            "#.....P....................................................................x......P............#",
-            "#.P......P...PPP...........................X........X..........................................#",
-            "#............P......................x............................................P.......PP....#",
-            "#..P........................########..........................########..............PP.........#",
-            "#.......P...PP..............#......#..........................#......#..............P.....P....#",
-            "#....PP.......................x.h..#....P............P..........x.e..#........x......P...P.P...#",
-            "#...........................#.....................X..x.x......#................................#",
-            "#.....x.....................#....X.#...x.....P.....P..x.......#......#.........x...............#",
-            "#...........................###..###....................P.....###..###.........................#",
-            "#...XX....................................P.................x..............................XX..#",
-            "#...XX.................................X...................................................XX..#",
-            "#........................................................................................x.....#",
-            "#.............................................P...P.x..........................................#",
-            "#.............................................................................x................#",
             "#..............................................................................................#",
-            "#.............................TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.............................#",
-            "#.............................TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.............................#",
+            "#...HUHOHUHOHUHOHH.............pb..p...............................p........HUHOHUHOHUHOHUHH...#",
+            "#...UF12345FFFFFFH.....P.P..p.....P........................p..p.............UFFFFFFFFFFFFFFH...#",
+            "#...HFFFFFFFFFFFFO..........P.....P.p................................p......HFFFFFFFFFFFF5FU...#",
+            "#...OFFFFFFFFFFFFH.....P..pp.P.p........HHUHOHUHOHUHOHUH....P......p........OFFFFFFFFFFFF4FH...#",
+            "#...HFFFFFFFFFFFFD....pp.b......P.......HF12345FFFFFFFFO.......p..Pp.....b..HFFFFFFFFFFFF3FO...#",
+            "#...UFFFFFFFFFFFFH....P..p.......P......UFFFFFFFFFFFFFFH........b..p........DFFFFFFFFFFFF2FH...#",
+            "#...HFFFFFFFFFFFFO..........P...........HFFFFFFFFFFFFFFU..b........pP.p.....DFFFFFFFFFFFF1FU...#",
+            "#...OFFFFFFFFFFFFH.....p......p..p..p...OFFFFFFFFFFFFFFH....p...p......p....OFFFFFFFFFFFFFFH...#",
+            "#...HFFFFFFFFFFFFU...p....P....b........DFFFFFFFFFFFFFFD....p...Pb.......b..HFFFFFFFFFFFFFFO...#",
+            "#...HHOHUHDDUHOHUH...b.P................UFFFFFFFFFFFFFFH..p.......P.........UFFFFFFFFFFFFFFH...#",
+            "#.....................P........bbP......HFFFFFFFFFFFFFFU.................p..HFFFFFFFFFFFFFFU...#",
+            "#..f...............f....pb..............OFFFFFFFFFFFFFFH...p..p.............HHUHOHDDDHUHOHUH...#",
+            "#..f.AAAAAAAAAAAAA.f......p..P..........HFFFFFFFFFFFFFFO...pp..p.p.............................#",
+            "#..f.AAAAAAAAAAAXA.f.......P............HHOHUHOEDHOHUHOH...p...............f................f..#",
+            "#..f.AAyAAAAAAAAAA.f........1P..............RFFFFFFR.............p..1..p.b.f.BBBBBBBBBBBBBB.f..#",
+            "#..f.AAAAAAAAAAAAA....p.P...2......pp.......RFFFFFFR.......p........2...p..f.BBBBBBxBBBBXBB.f..#",
+            "#..f.AAAAAAAAAxAAA.....b....3...............RRRRRRRR......P.p.......3........BByBBBBBBBBBBB.f..#",
+            "#..f.AAAAAyAAAAAAA.f........4.......................................4........BBBBBBBBBBBBBB.f..#",
+            "#..f.AxAAAAAAAAAAA.f........5..................e.......y............5......f.BBBBBBBBByBBBB.f..#",
+            "#..f...............f..fff.RRFRR.fff.ff..............y..y..fffff.f.RRFRR.ff.f.BxBBBBBBBBBBBB.f..#",
+            "#..fffff..fffff..fff......RFFFR...................................RFFFR....f.BBBBBBBBBBBBBB.f..#",
+            "#................pk....p..RFFFR.......................y....b......RFFFR..k.f................f..#",
+            "#.........................RFFFR..................y.....g...y.b....RFFFR....fffff..fffff..ffff..#",
+            "#...........k..k..........RRRRR...............v........b..........RRRRR.g.p....................#",
+            "#............kg......yv.g......................g.........................v.........b...........#",
+            "#..p.....k.p...b............e.......................y...............a......bb.k....kb..........#",
+            "#...p.........................g.........................g..........b...k..p.......g............#",
             "#..............................................................................................#",
+            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
+            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
+            "#wwwwwwwww...wwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwwwwww....wwwwwwwwwwwwwwwwwwww...wwwwwwww#",
+            "#..............................................................................................#",
+            "#....p....a...................v...g....k....g.......y.............v.................P.h...p....#",
+            "#p................................k......b.......................k.............................#",
+            "#b.RRRRR..pP............................b......y........................................RRRRR..#",
+            "#..RFFFR......HHOHUHOHUHOH....................y........................HOHUHOHUHOHH..Pp.RFFFR.k#",
+            "#..RFFFR......HF12345FFFFU.............................................OFFFF54321FH.....RFFFR..#",
+            "#..RFFFR......OFFFFFFFFFFH..........HHOHUHOHUHOH....HHOHUHOHUHOH.......HFFFFFFFFFFO.pb..RFFFR..#",
+            "#..RRFRR......HFFFFFFFFFFO..........HF12345FFFFU....HFFFF54321FU.......UFFFFFFFFFFH...P.RRFRR..#",
+            "#....5........UFFFFFFFFFFD..........OFFFFFFFFFFH....OFFFFFFFFFFH.......DFFFFFFFFFFU.......5....#",
+            "#.p..4........HFFFFFFFFFFU..........HFFFFFFFFFFO....HFFFFFFFFFFO.......OFFFFFFFFFFH......p4....#",
+            "#....3p.....p.OFFFFFFFFFFH..........DFFFFFFFFFFH....UFFFFFFFFFFD.......HFFFFFFFFFFO.......3P...#",
+            "#....2...p....HFFFFFFFFFFO..........HFFFFFFFFFFU....HFFFFFFFFFFU.......UFFFFFFFFFFH.......2...p#",
+            "#...p1.....P..HHOHUDOHUHOH..........OFFFFFFFFFFH....OFFFFFFFFFFH.......HOHUHDHUHOHH.......1.k..#",
+            "#...................................HFFFFFFFFFFO....HFFFFFFFFFFO........................P....k.#",
+            "#.k........p........................HHOHUDOHUHOH....HHOHUDOHUHOH............................p.b#",
+            "#p.................a...........b............................................a.........bP.......#",
+            "#......k............................g....k....k.k..............................................#",
+            "#..............................................................................................#",
+            "#....HOHUHOHUHOHUHH.............................v.........k..................HOHUHOHUHOHUHH....#",
+            "#....OF12345FFFFFFH..........................................................OFFFFFF54321FH....#",
+            "#....HFFFFFFFFFFFFU...........v.............xx....X......b.b......v..........HFFFFFFFFFFFFU....#",
+            "#....UFFFFFFFFFFFFD.................g..............x.....k..g................DFFFFFFFFFFFFH....#",
+            "#....HFFFFFFFFFFFFO...............g..........................................HFFFFFFFFFFFFO....#",
+            "#....OFFFFFFFFFFFFH...........k.....g....k.....y......x...........e..........OFFFFFFFFFFFFH....#",
+            "#....HFFFFFFFFFFFFU..............................................k...........HFFFFFFFFFFFFU....#",
+            "#....UFFFFFFFFFFFFH.............................................b............UFFFFFFFFFFFFH....#",
+            "#....HOHUHODDHOHUHH.......................b.....k...........b................HOHUHODDHOHUHH....#",
+            "#..............................g...............................................................#",
+            "#................b.........................................................b.....b....b........#",
+            "#..................g...........................................................................#",
+            "#..............bp..p........................................................g..................#",
+            "#.............p...............TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT..........b.....p.........b..#",
+            "#..b.............p..g.pb......TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT................g........p...#",
+            "#p...p.b....................................................................b.............p....#",
             "################################################################################################"
           ],
         },
@@ -3938,7 +4169,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           for (let x = 0; x < w; x++)
             if (x === 0 || z === 0 || x === w - 1 || z === h - 1)
               rows[z][x] = "#";
-        const isWalk = (c) => !"#xXKwPv".includes(c);
+        // v2.8: H/O/U tall walls, 1-6 stairs, p/b/k/f/y decor are solid; F/R/D/M are open at ground level
+        const isWalk = (c) => !"#xXKwPvHOUE123456pbkfy".includes(c);
         const flood = () => {
           const start = [];
           for (let z = 0; z < h; z++)
@@ -4022,6 +4254,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         W.hex = new Float32Array(n);
         W.hez = new Float32Array(n);
         W.walk = new Uint8Array(n);
+        // v2.8 multi-level geometry: box1 = [lo, hm], optional box2 = [lo2, hi2]; step = stair-like (auto step-up)
+        W.lo = new Float32Array(n);
+        W.lo2 = new Float32Array(n);
+        W.hi2 = new Float32Array(n);
+        W.step = new Uint8Array(n);
+        W.ramps = [];
         W.reach = seen;
         W.spawnT = [];
         W.spawnC = [];
@@ -4061,6 +4299,85 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 W.hm[i] = W.hr[i] = 1.3;
                 W.hez[i] = 0.75;
                 break;
+              /* ---- v2.8 buildings ---- */
+              case "H": // tall wall for 2-storey buildings
+                W.hm[i] = W.hr[i] = TALL_H;
+                break;
+              case "O": // ground-floor window
+                W.hm[i] = W.hr[i] = 1.0;
+                W.lo2[i] = 2.1;
+                W.hi2[i] = TALL_H;
+                break;
+              case "U": // upper-floor window
+                W.hm[i] = W.hr[i] = FLOOR_Y + 0.9;
+                W.lo2[i] = FLOOR_Y + 2.0;
+                W.hi2[i] = TALL_H;
+                break;
+              case "E": // upper-floor doorway (balcony exit): solid up to the floor, lintel above
+                W.hm[i] = W.hr[i] = FLOOR_Y;
+                W.step[i] = 1;
+                W.lo2[i] = FLOOR_Y + 2.3;
+                W.hi2[i] = TALL_H;
+                break;
+              case "1":
+              case "2":
+              case "3":
+              case "4":
+              case "5":
+              case "6": // stairs: 0.5 m per step
+                W.hm[i] = W.hr[i] = +c * 0.5;
+                W.step[i] = 1;
+                break;
+              /* ---- v2.8 nature / decor ---- */
+              case "p": // pine tree
+                W.hm[i] = W.hr[i] = 7;
+                W.hex[i] = W.hez[i] = 0.3;
+                break;
+              case "b": // bush
+                W.hm[i] = W.hr[i] = 1.05;
+                W.hex[i] = W.hez[i] = 0.78;
+                break;
+              case "k": // rock
+                W.hm[i] = W.hr[i] = 1.6;
+                W.hex[i] = W.hez[i] = 0.88;
+                break;
+              case "y": // round hay bale
+                W.hm[i] = W.hr[i] = 1.4;
+                W.hex[i] = W.hez[i] = 0.8;
+                break;
+              case "f": {
+                // wooden fence, runs along its neighbours
+                const hor = rows[z][x - 1] === "f" || rows[z][x + 1] === "f";
+                W.hm[i] = W.hr[i] = 1.1;
+                W.hex[i] = hor ? CS / 2 : 0.12;
+                W.hez[i] = hor ? 0.12 : CS / 2;
+                break;
+              }
+              case "D": // doorway in a tall wall (open below 2.4 m)
+                W.lo[i] = 2.4;
+                W.hm[i] = W.hr[i] = TALL_H;
+                W.walk[i] = 1;
+                if (seen[i]) W.reachList.push([x, z]);
+                break;
+              case "M": // upper-floor-only wall (open plan ground floor)
+                W.lo[i] = FLOOR_Y - 0.3;
+                W.hm[i] = W.hr[i] = TALL_H;
+                W.walk[i] = 1;
+                if (seen[i]) W.reachList.push([x, z]);
+                break;
+              case "F": // upper floor slab
+                W.lo[i] = FLOOR_Y - 0.3;
+                W.hm[i] = W.hr[i] = FLOOR_Y;
+                W.step[i] = 1;
+                W.walk[i] = 1;
+                if (seen[i]) W.reachList.push([x, z]);
+                break;
+              case "R": // upper floor slab with a railing / parapet
+                W.lo[i] = FLOOR_Y - 0.3;
+                W.hm[i] = W.hr[i] = FLOOR_Y + 1.0;
+                W.walk[i] = 1;
+                if (seen[i]) W.reachList.push([x, z]);
+                break;
               default:
                 W.walk[i] = 1;
                 if (seen[i]) W.reachList.push([x, z]);
@@ -4095,6 +4412,47 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 t: 0,
               });
           }
+        // v2.8: staircases ('1' .. top digit) → ramps used by bot/zombie navigation between floors
+        for (let z = 1; z < h - 1; z++)
+          for (let x = 1; x < w - 1; x++) {
+            if (rows[z][x] !== "1") continue;
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              if (rows[z + dz][x + dx] !== "2") continue;
+              let cx = x, cz = z, n = 1;
+              while (rows[cz + dz] && rows[cz + dz][cx + dx] === String(n + 1)) {
+                cx += dx;
+                cz += dz;
+                n++;
+              }
+              const bx = x - dx, bz = z - dz, tx = cx + dx, tz = cz + dz;
+              if (!inB(bx, bz) || !inB(tx, tz)) continue;
+              const b = cellCenter(bx, bz), t = cellCenter(tx, tz), s1 = cellCenter(x, z);
+              W.ramps.push({ bx: b[0], bz: b[1], tx: t[0], tz: t[1], sx: s1[0], sz: s1[1], topY: W.hm[cellIdx(tx, tz)] });
+            }
+          }
+        // v2.8: upper-floor islands (F / E cells connected at floor height) → every ramp knows which floor it serves
+        W.upReg = new Int16Array(n).fill(-1);
+        let nreg = 0;
+        const upW = (c) => c === "F" || c === "E";
+        for (let z = 1; z < h - 1; z++)
+          for (let x = 1; x < w - 1; x++) {
+            const i0 = z * w + x;
+            if (!upW(rows[z][x]) || W.upReg[i0] >= 0) continue;
+            const q = [[x, z]];
+            W.upReg[i0] = nreg;
+            while (q.length) {
+              const [qx, qz] = q.pop();
+              for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const nx = qx + dx, nz = qz + dz, ni = nz * w + nx;
+                if (nx < 1 || nz < 1 || nx >= w - 1 || nz >= h - 1 || W.upReg[ni] >= 0 || !upW(rows[nz][nx])) continue;
+                W.upReg[ni] = nreg;
+                q.push([nx, nz]);
+              }
+            }
+            nreg++;
+          }
+        for (const r of W.ramps) r.reg = W.upReg[cellIdx(cellOf(r.tx), cellOf(r.tz))];
+        W.reachList = W.reachList.filter(([x, z]) => W.lo[cellIdx(x, z)] === 0 || W.ch[cellIdx(x, z)] === "F"); // no spawns inside doorways / walls
         // extra items — seeded so every online player gets the same layout
         const extra = shuffle(
           W.reachList.filter(([x, z]) => rows[z][x] === "."),
@@ -4135,7 +4493,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               const ib = inB(cx, cz),
                 i = ib ? cellIdx(cx, cz) : -1;
               const hgt = ib ? W.hm[i] : 99;
-              if (hgt <= feet + 0.05) continue;
+              if (ib) {
+                // v2.8: boxes may float (slabs, door lintels, window frames) and stairs auto step-up
+                const top = feet + (a.crouch ? 1.4 : 1.85);
+                let solid =
+                  hgt > feet + 0.05 &&
+                  W.lo[i] < top &&
+                  !(W.step[i] && hgt <= feet + STEP_UP && a.vy <= 0.5);
+                if (!solid && W.hi2[i] > 0) solid = W.hi2[i] > feet + 0.05 && W.lo2[i] < top;
+                if (!solid) continue;
+              }
               const mx = cx * CS + CS / 2,
                 mz = cz * CS + CS / 2,
                 hx = ib ? W.hex[i] : CS / 2,
@@ -4182,9 +4549,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         for (let cz = z0; cz <= z1; cz++)
           for (let cx = x0; cx <= x1; cx++) {
             if (!inB(cx, cz)) continue;
-            const i = cellIdx(cx, cz),
-              hgt = W.hm[i];
-            if (hgt > 20 || hgt > a.y + 0.06) continue;
+            const i = cellIdx(cx, cz);
+            let hgt = W.hm[i];
+            const allow = W.step[i] && a.vy <= 0.5 ? STEP_UP : 0.06;
+            if (hgt > 20 || hgt > a.y + allow) {
+              // second box (window sill tops etc.)
+              if (W.hi2[i] > 0 && W.hi2[i] <= a.y + 0.06) hgt = W.hi2[i];
+              else continue;
+            }
             const mx = cx * CS + CS / 2,
               mz = cz * CS + CS / 2;
             const px = clamp(a.x, mx - W.hex[i], mx + W.hex[i]),
@@ -4192,6 +4564,29 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if ((a.x - px) ** 2 + (a.z - pz) ** 2 < r * r && hgt > g) g = hgt;
           }
         return g;
+      }
+
+      // v2.8: lowest overhead surface (slab underside / lintel) above the actor's feet
+      function ceilAt(a) {
+        const r = RADIUS * 0.75;
+        let c = 99;
+        const x0 = cellOf(a.x - r),
+          x1 = cellOf(a.x + r),
+          z0 = cellOf(a.z - r),
+          z1 = cellOf(a.z + r);
+        for (let cz = z0; cz <= z1; cz++)
+          for (let cx = x0; cx <= x1; cx++) {
+            if (!inB(cx, cz)) continue;
+            const i = cellIdx(cx, cz);
+            const mx = cx * CS + CS / 2,
+              mz = cz * CS + CS / 2;
+            const px = clamp(a.x, mx - W.hex[i], mx + W.hex[i]),
+              pz = clamp(a.z, mz - W.hez[i], mz + W.hez[i]);
+            if ((a.x - px) ** 2 + (a.z - pz) ** 2 >= r * r) continue;
+            if (W.lo[i] > 0 && W.lo[i] >= a.y + 0.3 && W.lo[i] < c) c = W.lo[i];
+            if (W.hi2[i] > 0 && W.lo2[i] >= a.y + 0.3 && W.lo2[i] < c) c = W.lo2[i];
+          }
+        return c;
       }
 
       /* ---- raycast vs world (grid DDA + per-cell AABB) ---- */
@@ -4268,6 +4663,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (hgt > 0) {
             const mx = cx * CS + CS / 2,
               mz = cz * CS + CS / 2;
+            let hitCell = false;
             const th = rayAABB(
               ox,
               oy,
@@ -4276,7 +4672,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               dy,
               dz,
               mx - W.hex[i],
-              0,
+              W.lo[i],
               mz - W.hez[i],
               mx + W.hex[i],
               hgt,
@@ -4285,8 +4681,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (th >= 0 && th < best) {
               best = th;
               bn = [RH.nx, RH.ny, RH.nz];
-              break;
+              hitCell = true;
             }
+            if (W.hi2[i] > 0) {
+              const t2 = rayAABB(ox, oy, oz, dx, dy, dz, mx - W.hex[i], W.lo2[i], mz - W.hez[i], mx + W.hex[i], W.hi2[i], mz + W.hez[i]);
+              if (t2 >= 0 && t2 < best) {
+                best = t2;
+                bn = [RH.nx, RH.ny, RH.nz];
+                hitCell = true;
+              }
+            }
+            if (hitCell) break;
           }
           if (tnx < tnz) {
             t = tnx;
@@ -4702,6 +5107,85 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   k: 0.9,
                   r: 5,
                 });
+            } else if ("HOUDME".includes(c)) {
+              /* v2.8: two-storey building walls */
+              const col = th.wall.map((q) => q * v * 0.96),
+                trim = th.wall.map((q) => q * 0.72),
+                frame = [0.22, 0.16, 0.1];
+              const seg = (y0, y1, cc, md) => b.box(mx, (y0 + y1) / 2, mz, CS, y1 - y0, CS, cc || col, md === undefined ? 2 : md);
+              if (c === "H") seg(0, TALL_H);
+              if (c === "O") {
+                seg(0, 1.0);
+                seg(2.1, TALL_H);
+                b.box(mx, 1.03, mz, CS + 0.1, 0.07, CS + 0.1, trim, 0);
+                b.box(mx, 2.08, mz, CS + 0.06, 0.06, CS + 0.06, frame, 0);
+              }
+              if (c === "U") {
+                seg(0, FLOOR_Y + 0.9);
+                seg(FLOOR_Y + 2.0, TALL_H);
+                b.box(mx, FLOOR_Y + 0.93, mz, CS + 0.1, 0.07, CS + 0.1, trim, 0);
+                b.box(mx, FLOOR_Y + 1.98, mz, CS + 0.06, 0.06, CS + 0.06, frame, 0);
+              }
+              if (c === "D") {
+                seg(2.4, TALL_H);
+                b.box(mx, 2.37, mz, CS + 0.04, 0.08, CS + 0.04, frame, 0);
+              }
+              if (c === "M") seg(FLOOR_Y - 0.3, TALL_H);
+              if (c === "E") {
+                seg(0, FLOOR_Y);
+                seg(FLOOR_Y + 2.3, TALL_H);
+                b.box(mx, FLOOR_Y + 2.27, mz, CS + 0.04, 0.08, CS + 0.04, frame, 0);
+              }
+              // floor line + roof cap
+              if (c !== "M") b.box(mx, FLOOR_Y - 0.15, mz, CS + 0.08, 0.14, CS + 0.08, trim, 0);
+              b.box(mx, TALL_H + 0.08, mz, CS + 0.14, 0.16, CS + 0.14, th.top || trim, 0);
+            } else if (c === "F" || c === "R") {
+              const wood = [0.56, 0.42, 0.27].map((q) => q * v);
+              b.box(mx, FLOOR_Y - 0.15, mz, CS, 0.3, CS, wood, 3);
+              if (c === "R") {
+                b.box(mx, (FLOOR_Y - 0.3) / 2, mz, 0.2, FLOOR_Y - 0.3, 0.2, [0.4, 0.3, 0.2], 3); // support post
+                b.box(mx, FLOOR_Y + 0.5, mz, CS, 1.0, CS, th.wall.map((q) => q * 0.85 * v), 2);
+                b.box(mx, FLOOR_Y + 1.03, mz, CS + 0.06, 0.06, CS + 0.06, [0.3, 0.22, 0.14], 0);
+              }
+            } else if ("123456".includes(c)) {
+              const hh = +c * 0.5,
+                stone = [0.66, 0.62, 0.56].map((q) => q * v);
+              b.box(mx, hh / 2, mz, CS, hh, CS, stone, 2);
+              b.box(mx, hh - 0.03, mz, CS + 0.02, 0.06, CS + 0.02, [0.4, 0.3, 0.2], 0);
+            } else if (c === "p") {
+              b.box(mx, 1.1, mz, 0.4, 2.2, 0.4, [0.36, 0.24, 0.13], 3);
+              const gr = [0.13, 0.36, 0.17].map((q) => q * v);
+              b.box(mx, 2.6, mz, 2.4, 1.3, 2.4, gr, 0, 0.785);
+              b.box(mx, 3.7, mz, 1.8, 1.2, 1.8, gr.map((q) => q * 1.08), 0);
+              b.box(mx, 4.7, mz, 1.25, 1.1, 1.25, gr.map((q) => q * 1.15), 0, 0.785);
+              b.box(mx, 5.65, mz, 0.7, 1.0, 0.7, gr.map((q) => q * 1.22), 0);
+              b.box(mx, 6.4, mz, 0.3, 0.7, 0.3, gr.map((q) => q * 1.3), 0, 0.785);
+            } else if (c === "b") {
+              const gr = [0.24, 0.48, 0.18].map((q) => q * v);
+              b.box(mx, 0.5, mz, 1.5, 1.0, 1.3, gr, 0, 0.4);
+              b.box(mx + 0.2, 0.75, mz - 0.1, 1.0, 0.6, 1.0, gr.map((q) => q * 1.12), 0, 1.1);
+            } else if (c === "k") {
+              const st = [0.52, 0.52, 0.5].map((q) => q * v);
+              b.box(mx, 0.6, mz, 1.7, 1.2, 1.5, st, 0, 0.5, 0.08);
+              b.box(mx - 0.2, 1.25, mz + 0.1, 1.1, 0.7, 1.0, st.map((q) => q * 1.1), 0, 1.2, -0.1);
+            } else if (c === "y") {
+              const hay = [0.86, 0.72, 0.36].map((q) => q * v);
+              b.box(mx, 0.7, mz, 1.5, 1.4, 1.5, hay, 3, 0.785);
+              b.box(mx, 0.7, mz, 1.56, 0.12, 1.56, [0.6, 0.45, 0.2], 0, 0.785);
+            } else if (c === "f") {
+              const wd = [0.5, 0.35, 0.2];
+              const hor = W.hex[i] > 0.5;
+              for (const o of [-0.9, 0, 0.9])
+                b.box(mx + (hor ? o : 0), 0.55, mz + (hor ? 0 : o), 0.14, 1.1, 0.14, wd.map((q) => q * 0.8), 0);
+              for (const yy of [0.45, 0.9])
+                b.box(mx, yy, mz, hor ? CS : 0.07, 0.12, hor ? 0.07 : CS, wd, 3);
+            } else if (c === "g") {
+              const gr = [0.36, 0.56, 0.22];
+              for (let k = 0; k < 5; k++) {
+                const ox = (((x * 13 + z * 7 + k * 31) % 17) / 17 - 0.5) * 1.6,
+                  oz = (((x * 5 + z * 11 + k * 19) % 13) / 13 - 0.5) * 1.6;
+                b.box(mx + ox, 0.22, mz + oz, 0.08, 0.44, 0.08, gr.map((q) => q * (0.9 + k * 0.04)), 0, k);
+              }
             } else if (c === "A" || c === "B")
               b.box(
                 mx,
@@ -4763,7 +5247,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (S.skyDecor && th.sky2 === "clouds")
           for (let k = 0; k < 16; k++) {
             const a = (k / 16) * TAU + rand(-0.2, 0.2),
-              d = rand(40, 90);
+              d = rand(40, 90) * Math.max(1, (Math.max(w, h) * CS) / 70);
             b.box(
               cxm + Math.cos(a) * d,
               rand(30, 45),
@@ -4809,8 +5293,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           for (let xx = 0; xx < W.w; xx++) {
             const ch = W.ch[cellIdx(xx, z)];
             x.fillStyle =
-              ch === "#"
+              ch === "#" || "HOUME".includes(ch)
                 ? "rgba(200,200,210,0.85)"
+                : ch === "D"
+                  ? "rgba(120,90,60,0.6)"
+                : ch === "F" || ch === "R"
+                  ? "rgba(150,115,75,0.55)"
+                : "123456".includes(ch)
+                  ? "rgba(190,170,140,0.7)"
+                : "pbky".includes(ch)
+                  ? "rgba(60,120,60,0.7)"
+                : ch === "f"
+                  ? "rgba(140,100,60,0.6)"
                 : ch === "w"
                   ? "rgba(40,110,180,0.7)"
                   : "xXKPv".includes(ch)
@@ -4922,6 +5416,530 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         C_OLIVE = [0.33, 0.39, 0.22],
         C_SILVER = [0.78, 0.8, 0.84];
       const WEAPONS = {
+        /* ---- v2.8 new weapons (2 per class) + special laser + new grenades ---- */
+        scarh: {
+          armorPen: 0.85,
+          name: "SCAR-H",
+          cls: "ar",
+          type: "auto",
+          dmg: 44,
+          rpm: 560,
+          mag: 20,
+          reserve: 80,
+          reload: 2.6,
+          spread: 0.003,
+          moveSpread: 0.06,
+          airSpread: 0.15,
+          spray: 0.0018,
+          range: 270,
+          headMul: 4,
+          falloff: 0.987,
+          rv: 0.026,
+          rh: 0.012,
+          speed: 0.9,
+          snd: "ak17",
+          desc: "Battle rifle · heavy hits, 20-round mag",
+          parts: [
+            [0, 0.02, -0.12, 0.06, 0.085, 0.42, [0.6, 0.5, 0.34]],
+            [0, 0.035, -0.54, 0.025, 0.025, 0.42, C_DARK],
+            [0, 0.075, -0.1, 0.02, 0.035, 0.22, C_DARK],
+            [0, -0.1, -0.17, 0.045, 0.14, 0.07, C_DARK, 0.3],
+            [0, -0.07, 0.02, 0.05, 0.12, 0.06, C_DARK, -0.3],
+            [0, -0.005, 0.21, 0.055, 0.09, 0.26, [0.6, 0.5, 0.34]],
+            [0, 0.07, -0.55, 0.012, 0.04, 0.012, C_DARK],
+          ],
+          lh: -0.38,
+        },
+        famas: {
+          armorPen: 0.68,
+          name: "FAMAS",
+          cls: "ar",
+          type: "auto",
+          dmg: 29,
+          rpm: 900,
+          mag: 25,
+          reserve: 100,
+          reload: 2.4,
+          spread: 0.004,
+          moveSpread: 0.05,
+          airSpread: 0.14,
+          spray: 0.0014,
+          range: 220,
+          headMul: 4,
+          falloff: 0.983,
+          rv: 0.016,
+          rh: 0.01,
+          speed: 0.94,
+          snd: "m4a1",
+          desc: "Bullpup rifle · very high fire rate",
+          parts: [
+            [0, 0.02, -0.05, 0.065, 0.1, 0.55, [0.32, 0.34, 0.3]],
+            [0, 0.035, -0.42, 0.025, 0.025, 0.25, C_DARK],
+            [0, 0.11, -0.12, 0.02, 0.05, 0.3, C_DARK],
+            [0, -0.09, 0.08, 0.045, 0.15, 0.07, C_DARK, 0.2],
+            [0, -0.07, -0.2, 0.045, 0.11, 0.06, C_DARK, -0.3],
+          ],
+          lh: -0.3,
+        },
+        mp5: {
+          armorPen: 0.55,
+          name: "MP5",
+          cls: "smg",
+          type: "auto",
+          dmg: 26,
+          rpm: 800,
+          mag: 30,
+          reserve: 120,
+          reload: 2.2,
+          spread: 0.006,
+          moveSpread: 0.03,
+          airSpread: 0.09,
+          spray: 0.0012,
+          range: 120,
+          headMul: 3.5,
+          falloff: 0.97,
+          rv: 0.012,
+          rh: 0.009,
+          speed: 1.0,
+          snd: "smg",
+          desc: "Classic SMG · accurate on the move",
+          parts: [
+            [0, 0.02, -0.06, 0.055, 0.08, 0.32, C_METAL],
+            [0, 0.03, -0.3, 0.022, 0.022, 0.18, C_DARK],
+            [0, -0.1, -0.12, 0.04, 0.17, 0.06, C_DARK, 0.15],
+            [0, -0.06, 0.05, 0.045, 0.11, 0.055, C_DARK, -0.3],
+            [0, 0.0, 0.18, 0.04, 0.06, 0.18, C_DARK],
+            [0, 0.07, -0.05, 0.015, 0.03, 0.12, C_DARK],
+          ],
+          lh: -0.3,
+        },
+        p90: {
+          armorPen: 0.62,
+          name: "P90",
+          cls: "smg",
+          type: "auto",
+          dmg: 23,
+          rpm: 900,
+          mag: 50,
+          reserve: 150,
+          reload: 3.0,
+          spread: 0.0075,
+          moveSpread: 0.03,
+          airSpread: 0.1,
+          spray: 0.0011,
+          range: 110,
+          headMul: 3.5,
+          falloff: 0.968,
+          rv: 0.01,
+          rh: 0.01,
+          speed: 0.99,
+          snd: "smg",
+          desc: "50-round SMG · spray while running",
+          parts: [
+            [0, 0.02, -0.04, 0.075, 0.12, 0.5, [0.2, 0.22, 0.2]],
+            [0, 0.1, -0.06, 0.05, 0.035, 0.34, [0.15, 0.15, 0.16]],
+            [0, 0.03, -0.36, 0.022, 0.022, 0.14, C_DARK],
+            [0, -0.06, -0.12, 0.05, 0.08, 0.08, C_DARK],
+            [0, -0.05, 0.12, 0.06, 0.09, 0.12, [0.2, 0.22, 0.2]],
+          ],
+          lh: -0.3,
+        },
+        pkm: {
+          armorPen: 0.86,
+          name: "PKM",
+          cls: "mg",
+          type: "auto",
+          dmg: 38,
+          rpm: 650,
+          mag: 100,
+          reserve: 200,
+          reload: 5.6,
+          spread: 0.01,
+          moveSpread: 0.1,
+          airSpread: 0.22,
+          spray: 0.0012,
+          range: 240,
+          headMul: 3.5,
+          falloff: 0.988,
+          rv: 0.021,
+          rh: 0.016,
+          speed: 0.8,
+          snd: "mg",
+          desc: "Heavy MG · hard-hitting 100-round belt",
+          parts: [
+            [0, 0.02, -0.14, 0.075, 0.1, 0.5, C_WOOD],
+            [0, 0.04, -0.62, 0.03, 0.03, 0.5, C_METAL],
+            [0, 0.025, -0.48, 0.055, 0.045, 0.16, C_METAL],
+            [0, 0.095, -0.1, 0.06, 0.035, 0.3, C_METAL],
+            [0.065, -0.06, -0.12, 0.09, 0.12, 0.14, C_DARK],
+            [0, -0.1, -0.02, 0.045, 0.15, 0.06, C_DARK, 0.3],
+            [0, -0.005, 0.24, 0.06, 0.11, 0.26, C_WOOD],
+            [0.03, -0.06, -0.72, 0.012, 0.14, 0.012, C_METAL, 0.5],
+            [-0.03, -0.06, -0.72, 0.012, 0.14, 0.012, C_METAL, 0.5],
+          ],
+          lh: -0.42,
+        },
+        mg42: {
+          armorPen: 0.78,
+          name: "MG42",
+          cls: "mg",
+          type: "auto",
+          dmg: 30,
+          rpm: 1100,
+          mag: 150,
+          reserve: 150,
+          reload: 6.0,
+          spread: 0.012,
+          moveSpread: 0.11,
+          airSpread: 0.24,
+          spray: 0.0012,
+          range: 200,
+          headMul: 3.2,
+          falloff: 0.985,
+          rv: 0.016,
+          rh: 0.018,
+          speed: 0.78,
+          snd: "mg",
+          desc: "Buzzsaw MG · extreme fire rate",
+          parts: [
+            [0, 0.02, -0.14, 0.075, 0.1, 0.5, C_DARK],
+            [0, 0.04, -0.62, 0.03, 0.03, 0.5, C_METAL],
+            [0, 0.025, -0.48, 0.055, 0.045, 0.16, C_METAL],
+            [0, 0.095, -0.1, 0.06, 0.035, 0.3, C_METAL],
+            [0.065, -0.06, -0.12, 0.09, 0.12, 0.14, C_METAL],
+            [0, -0.1, -0.02, 0.045, 0.15, 0.06, C_DARK, 0.3],
+            [0, -0.005, 0.24, 0.06, 0.11, 0.26, C_DARK],
+            [0.03, -0.06, -0.72, 0.012, 0.14, 0.012, C_METAL, 0.5],
+            [-0.03, -0.06, -0.72, 0.012, 0.14, 0.012, C_METAL, 0.5],
+          ],
+          lh: -0.42,
+        },
+        ssg08: {
+          armorPen: 0.85,
+          name: "SSG 08",
+          cls: "sniper",
+          type: "bolt",
+          dmg: 88,
+          rpm: 48,
+          mag: 10,
+          reserve: 30,
+          reload: 3.0,
+          spread: 0.0005,
+          unscoped: 0.05,
+          moveSpread: 0.05,
+          airSpread: 0.02,
+          spray: 0,
+          range: 700,
+          headMul: 4,
+          falloff: 0.995,
+          rv: 0.05,
+          rh: 0.01,
+          speed: 0.97,
+          scope: true,
+          snd: "awm",
+          desc: "Light bolt sniper · fast & mobile",
+          parts: [
+            [0, 0.02, -0.12, 0.06, 0.08, 0.45, [0.25, 0.3, 0.32]],
+            [0, 0.03, -0.7, 0.022, 0.022, 0.6, C_DARK],
+            [0, -0.09, -0.1, 0.04, 0.11, 0.07, C_DARK, 0.2],
+            [0, -0.07, 0.04, 0.045, 0.12, 0.055, C_DARK, -0.3],
+            [0, -0.01, 0.25, 0.055, 0.1, 0.28, C_DARK],
+            [0, 0.11, -0.12, 0.045, 0.045, 0.3, C_DARK],
+            [0, 0.11, -0.29, 0.06, 0.06, 0.04, C_DARK],
+            [0, 0.11, 0.04, 0.055, 0.055, 0.04, C_DARK],
+          ],
+          lh: -0.42,
+        },
+        svd: {
+          armorPen: 0.9,
+          name: "SVD",
+          cls: "sniper",
+          type: "semi",
+          dmg: 72,
+          rpm: 160,
+          mag: 10,
+          reserve: 40,
+          reload: 3.2,
+          spread: 0.0009,
+          unscoped: 0.07,
+          moveSpread: 0.1,
+          airSpread: 0.25,
+          spray: 0.002,
+          range: 700,
+          headMul: 4,
+          falloff: 0.993,
+          rv: 0.045,
+          rh: 0.012,
+          speed: 0.86,
+          scope: true,
+          snd: "deagle",
+          desc: "Semi-auto marksman sniper",
+          parts: [
+            [0, 0.02, -0.12, 0.06, 0.08, 0.45, C_WOOD],
+            [0, 0.03, -0.7, 0.022, 0.022, 0.6, C_DARK],
+            [0, -0.09, -0.1, 0.04, 0.11, 0.07, C_DARK, 0.2],
+            [0, -0.07, 0.04, 0.045, 0.12, 0.055, C_DARK, -0.3],
+            [0, -0.01, 0.25, 0.055, 0.1, 0.28, C_WOOD],
+            [0, 0.11, -0.12, 0.045, 0.045, 0.3, C_DARK],
+            [0, 0.11, -0.29, 0.06, 0.06, 0.04, C_DARK],
+            [0, 0.11, 0.04, 0.055, 0.055, 0.04, C_DARK],
+          ],
+          lh: -0.42,
+        },
+        autoshotgun: {
+          armorPen: 0.5,
+          name: "AUTO SHOTGUN",
+          cls: "shotgun",
+          type: "semi",
+          dmg: 17,
+          pellets: 8,
+          rpm: 240,
+          mag: 8,
+          reserve: 32,
+          reload: 3.2,
+          spread: 0.07,
+          moveSpread: 0.02,
+          airSpread: 0.05,
+          spray: 0,
+          range: 35,
+          headMul: 2,
+          falloff: 0.85,
+          rv: 0.05,
+          rh: 0.015,
+          speed: 0.9,
+          snd: "shotgun",
+          desc: "Semi-auto shotgun · fast follow-ups",
+          parts: [
+            [0, 0.02, -0.08, 0.06, 0.08, 0.36, C_DARK],
+            [0, 0.04, -0.5, 0.028, 0.028, 0.5, C_DARK],
+            [0, -0.02, 0.2, 0.055, 0.09, 0.28, C_DARK],
+            [0, -0.07, 0.02, 0.045, 0.11, 0.055, C_DARK, -0.3],
+            [0, -0.015, -0.42, 0.045, 0.04, 0.2, C_DARK],
+          ],
+          lh: -0.42,
+        },
+        dbarrel: {
+          armorPen: 0.55,
+          name: "DOUBLE BARREL",
+          cls: "shotgun",
+          type: "pump",
+          dmg: 19,
+          pellets: 12,
+          rpm: 150,
+          mag: 2,
+          reserve: 30,
+          reload: 2.5,
+          spread: 0.08,
+          moveSpread: 0.02,
+          airSpread: 0.05,
+          spray: 0,
+          range: 30,
+          headMul: 2,
+          falloff: 0.84,
+          rv: 0.09,
+          rh: 0.02,
+          speed: 0.95,
+          snd: "shotgun",
+          desc: "2 brutal shots · huge close damage",
+          parts: [
+            [0, 0.02, -0.08, 0.06, 0.08, 0.36, C_METAL],
+            [0, 0.04, -0.5, 0.028, 0.028, 0.5, C_DARK],
+            [0, -0.02, 0.2, 0.055, 0.09, 0.28, C_WOOD],
+            [0, -0.07, 0.02, 0.045, 0.11, 0.055, C_DARK, -0.3],
+            [0.03, 0.04, -0.5, 0.028, 0.028, 0.5, C_DARK],
+          ],
+          lh: -0.42,
+        },
+        rpg7: {
+          armorPen: 1.0,
+          name: "RPG-7",
+          cls: "launcher",
+          type: "rocket",
+          dmg: 150,
+          splash: 4.5,
+          rpm: 55,
+          mag: 1,
+          reserve: 5,
+          reload: 2.2,
+          spread: 0.003,
+          moveSpread: 0.02,
+          airSpread: 0.04,
+          spray: 0,
+          range: 500,
+          headMul: 1,
+          falloff: 1,
+          rv: 0.08,
+          rh: 0.02,
+          speed: 0.82,
+          shoulder: true,
+          rocketSpeed: 60,
+          snd: "bazooka",
+          desc: "Fast rocket · flies straight & far",
+          parts: [
+            [0, 0, -0.2, 0.12, 0.12, 0.9, [0.33, 0.36, 0.22]],
+            [0, 0, -0.65, 0.144, 0.144, 0.08, C_DARK],
+            [0, -0.12, -0.05, 0.04, 0.14, 0.06, C_DARK, -0.2],
+            [0, -0.12, -0.3, 0.04, 0.12, 0.06, C_DARK, 0.2],
+          ],
+          lh: -0.3,
+        },
+        mgl: {
+          armorPen: 1.0,
+          name: "MGL-6",
+          cls: "launcher",
+          type: "rocket",
+          dmg: 90,
+          splash: 4,
+          rpm: 140,
+          mag: 6,
+          reserve: 12,
+          reload: 4.0,
+          spread: 0.006,
+          moveSpread: 0.03,
+          airSpread: 0.06,
+          spray: 0,
+          range: 200,
+          headMul: 1,
+          falloff: 1,
+          rv: 0.05,
+          rh: 0.015,
+          speed: 0.88,
+          rocketSpeed: 32,
+          rocketGrav: 9,
+          snd: "bazooka",
+          desc: "6-shot grenade launcher · lobbed shells",
+          parts: [
+            [0, 0.02, -0.1, 0.06, 0.08, 0.3, C_OLIVE],
+            [0, 0.0, -0.18, 0.16, 0.16, 0.18, C_DARK],
+            [0, 0.04, -0.44, 0.05, 0.05, 0.34, C_METAL],
+            [0, -0.07, 0.05, 0.045, 0.11, 0.055, C_DARK, -0.3],
+            [0, 0.0, 0.22, 0.05, 0.08, 0.24, C_OLIVE],
+          ],
+          lh: -0.4,
+        },
+        usp: {
+          armorPen: 0.5,
+          name: "USP-S",
+          cls: "pistol",
+          type: "semi",
+          dmg: 35,
+          rpm: 350,
+          mag: 12,
+          reserve: 72,
+          reload: 2.2,
+          spread: 0.006,
+          moveSpread: 0.03,
+          airSpread: 0.11,
+          spray: 0.0012,
+          range: 140,
+          headMul: 4,
+          falloff: 0.975,
+          rv: 0.016,
+          rh: 0.008,
+          speed: 1.02,
+          snd: "pistol",
+          desc: "Precise pistol · first-shot accuracy",
+          parts: [
+            [0, 0.03, -0.1, 0.045, 0.05, 0.24, C_DARK],
+            [0, -0.03, -0.04, 0.042, 0.05, 0.18, C_DARK],
+            [0, -0.1, 0.02, 0.04, 0.13, 0.06, C_DARK, -0.25],
+          ],
+          lh: null,
+        },
+        fiveseven: {
+          armorPen: 0.91,
+          name: "FIVE-SEVEN",
+          cls: "pistol",
+          type: "semi",
+          dmg: 32,
+          rpm: 400,
+          mag: 20,
+          reserve: 100,
+          reload: 2.2,
+          spread: 0.008,
+          moveSpread: 0.035,
+          airSpread: 0.12,
+          spray: 0.0011,
+          range: 130,
+          headMul: 4,
+          falloff: 0.975,
+          rv: 0.015,
+          rh: 0.009,
+          speed: 1.01,
+          snd: "pistol",
+          desc: "Armor-piercing pistol",
+          parts: [
+            [0, 0.03, -0.1, 0.045, 0.05, 0.24, C_SILVER],
+            [0, -0.03, -0.04, 0.042, 0.05, 0.18, C_DARK],
+            [0, -0.1, 0.02, 0.04, 0.13, 0.06, C_DARK, -0.25],
+          ],
+          lh: null,
+        },
+        laserrifle: {
+          armorPen: 1.0,
+          name: "LASER RIFLE",
+          cls: "special",
+          type: "auto",
+          laser: true,
+          special: true,
+          dmg: 120,
+          rpm: 240,
+          mag: 40,
+          reserve: 0,
+          reload: 1,
+          spread: 0.0015,
+          moveSpread: 0.01,
+          airSpread: 0.03,
+          spray: 0,
+          range: 350,
+          headMul: 1.6,
+          falloff: 1,
+          rv: 0.006,
+          rh: 0.003,
+          speed: 0.95,
+          snd: "laser",
+          desc: "SPECIAL · piercing laser beam, 40 charges",
+          parts: [
+            [0, 0.02, -0.1, 0.07, 0.1, 0.48, [0.85, 0.88, 0.92]],
+            [0, 0.04, -0.5, 0.04, 0.04, 0.36, [0.3, 0.95, 1]],
+            [0, 0.04, -0.7, 0.06, 0.06, 0.04, [0.6, 1, 1]],
+            [0, 0.1, -0.12, 0.03, 0.04, 0.3, [0.3, 0.95, 1]],
+            [0, -0.08, -0.15, 0.05, 0.12, 0.08, [0.2, 0.6, 0.7], 0.2],
+            [0, -0.07, 0.03, 0.045, 0.11, 0.055, C_DARK, -0.3],
+            [0, 0.0, 0.22, 0.05, 0.08, 0.22, [0.85, 0.88, 0.92]],
+          ],
+          lh: -0.4,
+        },
+        cluster: {
+          name: "CLUSTER GRENADE",
+          type: "throw",
+          nade: "cluster",
+          count: 1,
+          speed: 1.05,
+          snd: "throw",
+          desc: "Splits into 4 bomblets · 60 + 4×48 dmg",
+          parts: [
+            [0, 0, 0, 0.09, 0.11, 0.09, [0.55, 0.25, 0.12]],
+            [0, 0.075, 0, 0.03, 0.04, 0.03, C_SILVER],
+            [0.04, 0.06, 0, 0.012, 0.08, 0.03, C_SILVER],
+          ],
+          lh: null,
+        },
+        toxic: {
+          name: "TOXIC GAS",
+          type: "throw",
+          nade: "toxic",
+          count: 1,
+          speed: 1.05,
+          snd: "throw",
+          desc: "Green gas · blocks vision, 8 dmg / 0.5 s",
+          parts: [
+            [0, 0, 0, 0.085, 0.15, 0.085, [0.35, 0.6, 0.2]],
+            [0, 0.09, 0, 0.05, 0.03, 0.05, C_DARK],
+            [0.04, 0.07, 0, 0.012, 0.08, 0.03, C_SILVER],
+          ],
+          lh: null,
+        },
         // v2.6: light machine gun — big belt, high fire rate, slow & heavy
         m249: {
           armorPen: 0.8,
@@ -5484,6 +6502,23 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         smoke: [0.88, -0.16],
         flash: [0.88, -0.16],
         claw: [1, 0],
+        scarh: [0.72, -0.1],
+        famas: [0.72, -0.12],
+        mp5: [0.78, -0.1],
+        p90: [0.78, -0.13],
+        pkm: [0.76, -0.11],
+        mg42: [0.76, -0.11],
+        ssg08: [1, -0.15],
+        svd: [1, -0.15],
+        autoshotgun: [0.86, -0.085],
+        dbarrel: [0.86, -0.085],
+        rpg7: [0.74, -0.2],
+        mgl: [0.8, -0.12],
+        usp: [0.78, -0.09],
+        fiveseven: [0.78, -0.09],
+        laserrifle: [0.72, -0.1],
+        cluster: [0.88, -0.16],
+        toxic: [0.88, -0.16],
       };
       for (const k in ADS) {
         WEAPONS[k].adsZoom = ADS[k][0];
@@ -5543,13 +6578,31 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         efence: { name: "ELECTRIC FENCE", type: "turret", parts: [], lh: null },
       });
       WEAPONS.awm.fullRange = 300; // v2.2: AWM keeps full damage up to 300 m
+      // v2.8 weapon classes (Loadout tabs)
+      for (const k of ["ak17", "m4a1"]) WEAPONS[k].cls = "ar";
+      WEAPONS.m249.cls = "mg";
+      WEAPONS.awm.cls = "sniper";
+      WEAPONS.shotgun.cls = "shotgun";
+      WEAPONS.bazooka.cls = "launcher";
+      WEAPONS.bazooka.shoulder = true;
+      WEAPONS.ssg08.fullRange = 200;
+      WEAPONS.svd.fullRange = 150;
+      for (const k of ["glock18", "dualberettas", "tec9", "deagle", "r8"]) WEAPONS[k].cls = "pistol";
+      const PRIMARY_CLS = [
+        ["ar", "Assault Rifle", "🔫"],
+        ["smg", "SMG", "💨"],
+        ["mg", "Machine Gun", "⛓"],
+        ["sniper", "Sniper", "🎯"],
+        ["shotgun", "Shotgun", "💥"],
+        ["launcher", "Launcher", "🚀"],
+      ];
       WEAPONS.bazooka.range = 400; // v2.2: rockets fly up to 400 m
       const CATS = {
-        primary: ["ak17", "m4a1", "m249", "awm", "shotgun", "bazooka"],
-        secondary: ["glock18", "dualberettas", "tec9", "deagle", "r8"],
+        primary: ["ak17", "m4a1", "scarh", "famas", "mp5", "p90", "m249", "pkm", "mg42", "awm", "ssg08", "svd", "shotgun", "autoshotgun", "dbarrel", "bazooka", "rpg7", "mgl"],
+        secondary: ["glock18", "dualberettas", "tec9", "deagle", "r8", "usp", "fiveseven"],
         melee: ["knife", "bat", "katana", "sword", "golf", "hammer"],
-        nade: ["he", "molotov"],
-        util: ["smoke", "flash"],
+        nade: ["he", "molotov", "cluster"],
+        util: ["smoke", "flash", "toxic"],
       };
       const SLOT_CATS = ["primary", "secondary", "melee", "nade", "util"];
       const CAT_NAME = {
@@ -5570,6 +6623,38 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       const meleeLike = (w) => w.type === "melee" || w.type === "throw";
       function slotsOf(a) {
         return a.slots || ["ak17", "glock18", "knife", "he", "smoke"];
+      }
+      // v2.8 special weapon (zombie special box): extra 6th slot until its charges run out
+      function giveSpecial(a, k, n) {
+        if (!WEAPONS[k] || a.zombie) return;
+        a.inv[k] = { mag: n || WEAPONS[k].mag, res: 0 };
+        a.slots = slotsOf(a).slice(0, 5).concat([k]);
+        a.special = k;
+        a.dropSpecial = 0;
+        a.prev = a.cur !== k ? a.cur : a.prev;
+        a.cur = k;
+        a.switchT = 0.45;
+        a.reloadT = 0;
+        a.scoped = 0;
+        if (a.isPlayer) {
+          Snd.play("pickup");
+          announce("⚡ " + WEAPONS[k].name, "Special weapon · " + (n || WEAPONS[k].mag) + " charges · slot 6", 2.2, "#5ff");
+        }
+      }
+      function removeSpecial(a) {
+        const k = a.special;
+        a.dropSpecial = 0;
+        if (!k) return;
+        a.special = null;
+        if (a.inv[k]) a.inv[k].mag = 0;
+        if (a.slots) a.slots = a.slots.slice(0, 5);
+        if (a.cur === k) {
+          const sl = slotsOf(a);
+          const nk = a.prev && a.prev !== k && sl.includes(a.prev) ? a.prev : sl[0];
+          a.cur = nk;
+          a.switchT = 0.45;
+        }
+        if (a.isPlayer) UI.toast("⚡ " + WEAPONS[k].name + " is out of charges");
       }
       function hasItem(a, k) {
         const s = a.inv[k];
@@ -5668,7 +6753,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         for (const k of WEAPON_ORDER) {
           const w = WEAPONS[k];
           a.inv[k] = {
-            mag: w.type === "throw" ? w.count : w.mag || 0,
+            mag: w.type === "throw" ? w.count : magOf(a, w),
             res: w.reserve || 0,
           };
         }
@@ -5840,14 +6925,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (!a.onGround) s += w.airSpread;
         if (a.crouch) s *= 0.75;
         s += Math.min(a.recoilIdx, 14) * w.spray;
-        return s;
+        return s * wmod(a, w).acc;
       }
       function startReload(a) {
         const w = WEAPONS[a.cur],
           s = a.inv[a.cur];
-        if (!s || meleeLike(w) || a.reloadT > 0 || s.mag >= w.mag || s.res <= 0)
+        if (!s || meleeLike(w) || a.reloadT > 0 || s.mag >= magOf(a, w) || s.res <= 0)
           return;
-        a.reloadT = a.reloadDur = w.reload;
+        a.reloadT = a.reloadDur = w.reload * wmod(a, w).reload;
         a.scoped = 0;
         Snd.play("reload", a.x, a.z);
       }
@@ -5901,6 +6986,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return;
         }
         if (s.mag <= 0) {
+          if (w.special) {
+            if (!(a.dropSpecial > 0)) a.dropSpecial = 0.2;
+            return;
+          }
           if (s.res > 0) startReload(a);
           else {
             if (a.isPlayer) Snd.play("dry");
@@ -5909,11 +6998,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return;
         }
         s.mag--;
+        const M = wmod(a, w);
         a.nextFire =
           (w.type === "auto" && G.time - a.nextFire < STEP * 1.5
             ? a.nextFire
             : G.time) +
-          60 / w.rpm;
+          60 / (w.rpm * M.rof);
         a.prot = 0;
         a.flashT = 0.06;
         a.kick = 1;
@@ -5922,6 +7012,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           spread = curSpread(a);
         let end = null;
         if (w.type === "rocket") fireRocket(a, yaw, pitch, spread);
+        else if (w.laser) end = laserShot(a, yaw, pitch, spread, w);
         else {
           const n = w.pellets || 1;
           for (let i = 0; i < n; i++) {
@@ -5933,15 +7024,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         a.recoilIdx++;
         a.punchP +=
           w.rv *
+          M.recoil *
           (ri < 3 ? 1.1 : ri < 9 ? 0.85 : 0.35) *
           rand(0.9, 1.1) *
           (a.ads ? 0.8 : 1);
         a.punchY +=
-          (ri < 5 ? rand(-0.3, 0.3) : Math.sin(ri * 0.55) * 1.4) * w.rh;
+          (ri < 5 ? rand(-0.3, 0.3) : Math.sin(ri * 0.55) * 1.4) * w.rh * M.recoil;
         a.punchP = Math.min(a.punchP, 0.26);
         if (w.type === "bolt") {
-          a.boltT = 60 / w.rpm;
+          a.boltT = 60 / (w.rpm * M.rof);
         }
+        if (w.special && s.mag <= 0) a.dropSpecial = 0.25; // v2.8: empty special weapon is thrown away
         Snd.play(w.snd, a.x, a.z);
         G.noise(a);
         emitFire(a, end, false);
@@ -6038,7 +7131,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const ox = a.x,
           oy = eyeY(a),
           oz = a.z;
-        const tw = rayWorld(ox, oy, oz, dx, dy, dz, w.range);
+        const M = wmod(a, w),
+          RANGE = w.range * M.range;
+        const tw = rayWorld(ox, oy, oz, dx, dy, dz, RANGE);
         const wn = [RH.nx, RH.ny, RH.nz];
         let hit = null,
           ht = tw,
@@ -6084,7 +7179,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (hit) {
           const dmg =
             w.dmg *
-            Math.pow(w.falloff, Math.max(0, ht - (w.fullRange || 0)) / 10) *
+            M.dmg *
+            Math.pow(w.falloff, Math.max(0, ht - (w.fullRange || 0) * M.range) / 10 / M.range) *
             (hh ? (hit.zombie ? 2.5 : w.headMul) : 1);
           applyHit(hit, dmg, a, a.cur, hh, dx, dz, false);
           burst(
@@ -6099,7 +7195,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             9,
             0.5,
           );
-        } else if (ht < w.range) {
+        } else if (ht < RANGE) {
           burst(
             ex,
             ey,
@@ -6116,6 +7212,32 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (ht < tw + 0.01) decal(ex, ey, ez, wn[0], wn[1], wn[2]);
         }
         return [ex, ey, ez];
+      }
+      // v2.8 special weapon: piercing laser beam (hits every enemy on the line up to the first wall)
+      function laserShot(a, yaw, pitch, spread, w) {
+        const [dx, dy, dz] = spreadDir(yaw, pitch, spread);
+        const ox = a.x,
+          oy = eyeY(a),
+          oz = a.z;
+        const tw = rayWorld(ox, oy, oz, dx, dy, dz, w.range);
+        for (const t of G.actors) {
+          if (t === a || !t.alive || t.team === a.team) continue;
+          const r = rayVsActor(ox, oy, oz, dx, dy, dz, t, tw);
+          if (!r) continue;
+          applyHit(t, w.dmg * (r.head ? w.headMul : 1), a, a.cur, r.head, dx, dz, false);
+          burst(ox + dx * r.t, oy + dy * r.t, oz + dz * r.t, 10, [0.3, 1, 1], 3, 0.08, 1, 6, 0.4);
+        }
+        const ex = ox + dx * tw,
+          ey = oy + dy * tw,
+          ez = oz + dz * tw;
+        const m = muzzlePos(a);
+        laserFx(m[0], m[1], m[2], ex, ey, ez);
+        return [ex, ey, ez];
+      }
+      function laserFx(x0, y0, z0, x1, y1, z1) {
+        tracer(x0, y0, z0, x1, y1, z1, [0.35, 1, 1], 0.16, 0.07);
+        tracer(x0, y0, z0, x1, y1, z1, [0.9, 1, 1], 0.08, 0.025);
+        burst(x1, y1, z1, 8, [0.4, 1, 1], 2.5, 0.06, 1, 4, 0.35);
       }
       function applyHit(t, dmg, a, wkey, head, dx, dz, alt) {
         if (Net.client) {
@@ -6165,27 +7287,43 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (a.isPlayer)
             Net.relay("host", {
               k: "rocket",
+              w: a.cur,
               x: r2(ox),
               y: r2(oy),
               z: r2(oz),
               d: [r3(d[0]), r3(d[1]), r3(d[2])],
             });
-        } else
+        } else {
+          const rw = WEAPONS[a.cur] && WEAPONS[a.cur].type === "rocket" ? WEAPONS[a.cur] : WEAPONS.bazooka,
+            sp = rw.rocketSpeed || 34;
           FX.rockets.push({
             x: ox,
             y: oy,
             z: oz,
             d,
             owner: a,
-            life: 400 / 34, // 400 m
-            speed: 34,
+            wk: rw === WEAPONS.bazooka ? "bazooka" : a.cur,
+            dm: wmod(a, rw).dmg,
+            g: rw.rocketGrav || 0,
+            life: (rw === WEAPONS.bazooka ? 400 : rw.range) / sp,
+            speed: sp,
           });
+        }
         burst(m[0], m[1], m[2], 8, [0.8, 0.8, 0.8], 1.5, 0.2, 0, -1, 0.6);
       }
       function updateRockets(dt) {
         for (let i = FX.rockets.length - 1; i >= 0; i--) {
           const r = FX.rockets[i];
           r.life -= dt;
+          if (r.g) {
+            // v2.8: lobbed grenade-launcher shells
+            const vx = r.d[0] * r.speed,
+              vy = r.d[1] * r.speed - r.g * dt,
+              vz = r.d[2] * r.speed,
+              sp = Math.hypot(vx, vy, vz) || 1;
+            r.d = [vx / sp, vy / sp, vz / sp];
+            r.speed = sp;
+          }
           const step = r.speed * dt;
           let tw = rayWorld(r.x, r.y, r.z, r.d[0], r.d[1], r.d[2], step);
           let hitT = tw < step ? tw : -1;
@@ -6205,11 +7343,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           if (hitT >= 0 || r.life <= 0) {
             const t = Math.max(0, (hitT >= 0 ? hitT : 0) - 0.25);
+            const RW = WEAPONS[r.wk] || WEAPONS.bazooka;
             explode(
               r.x + r.d[0] * t,
               r.y + r.d[1] * t,
               r.z + r.d[2] * t,
               r.owner,
+              RW.splash,
+              RW.dmg * (r.dm || 1),
+              r.wk || "bazooka",
             );
             FX.rockets.splice(i, 1);
             continue;
@@ -6234,14 +7376,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
       }
       /* ---------- grenades: HE, molotov, smoke, flashbang ---------- */
-      const NADE_KEYS = ["he", "molotov", "smoke", "flash"];
+      const NADE_KEYS = ["he", "molotov", "smoke", "flash", "cluster", "bomblet", "toxic"];
       const NADE_COL = {
         he: [0.25, 0.36, 0.18],
         molotov: [0.42, 0.22, 0.08],
         smoke: [0.55, 0.58, 0.6],
         flash: [0.88, 0.88, 0.86],
+        cluster: [0.55, 0.25, 0.12],
+        bomblet: [0.75, 0.35, 0.15],
+        toxic: [0.35, 0.6, 0.2],
       };
-      const NADE_FUSE = { he: 1.6, flash: 1.5, smoke: 2.6, molotov: 3 };
+      const NADE_FUSE = { he: 1.6, flash: 1.5, smoke: 2.6, molotov: 3, cluster: 1.7, bomblet: 0.9, toxic: 2.4 };
       function nadeLaunch(a, yaw, pitch, speed) {
         const d = dirFrom(yaw, pitch + 0.08),
           ey = eyeY(a);
@@ -6340,7 +7485,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               if (h.ny > 0.6 && Math.hypot(n.vx, n.vz) < 0.7) n.rest += dt / 2;
             }
           }
-          if (n.type === "smoke" && n.rest > 0.25) boom = true;
+          if ((n.type === "smoke" || n.type === "toxic") && n.rest > 0.25) boom = true;
           if (n.t >= NADE_FUSE[n.type]) boom = true;
           if (n.y < -5 || n.t > 8) {
             FX.nades.splice(i, 1);
@@ -6363,7 +7508,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return false;
       }
       function addArea(type, x, y, z, owner) {
-        const a = type === "smoke" ? { r: 3.7, dur: 15 } : { r: 2.7, dur: 7 };
+        const a =
+          type === "smoke" ? { r: 3.7, dur: 15 } : type === "toxic" ? { r: 3.4, dur: 11 } : { r: 2.7, dur: 7 };
         FX.areas.push(
           Object.assign(
             { id: areaId++, type, x, y, z, age: 0, tick: 0, owner },
@@ -6377,6 +7523,26 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           z = n.z;
         if (n.type === "he") {
           explode(x, y + 0.1, z, n.owner, 6.5, 105, "he");
+          return;
+        }
+        // v2.8 cluster grenade: small blast + 4 bomblets scattered around
+        if (n.type === "cluster") {
+          explode(x, y + 0.1, z, n.owner, 4.5, 60, "cluster");
+          for (let k = 0; k < 4; k++) {
+            const an = (k / 4) * TAU + rand(-0.4, 0.4),
+              sp = rand(4, 6.5);
+            spawnNade(n.owner, "bomblet", { x, y: y + 0.3, z, vx: Math.cos(an) * sp, vy: rand(3.5, 5.5), vz: Math.sin(an) * sp });
+          }
+          return;
+        }
+        if (n.type === "bomblet") {
+          explode(x, y + 0.1, z, n.owner, 3.4, 48, "cluster");
+          return;
+        }
+        if (n.type === "toxic") {
+          Snd.play("smoke", x, z);
+          netEv(["snd", "smoke", r2(x), r2(z)]);
+          addArea("toxic", x, surfaceY(x, y, z), z, n.owner);
           return;
         }
         if (n.type === "flash") {
@@ -6418,6 +7584,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           if (a.type === "poop") {
             Skills.tickPoop(a, dt, visualOnly);
+            continue;
+          }
+          if (a.type === "toxic") {
+            // v2.8 toxic gas: damages enemies inside the cloud (owner takes a little)
+            if (visualOnly || a.age < 0.6) continue;
+            a.tick -= dt;
+            if (a.tick > 0) continue;
+            a.tick = 0.5;
+            for (const t of G.actors) {
+              if (!t.alive || Math.hypot(t.x - a.x, t.z - a.z) > a.r || t.y > a.y + 2.6 || t.y < a.y - 1) continue;
+              if (a.owner && t !== a.owner && t.team === a.owner.team) continue;
+              damage(t, t === a.owner ? 3 : 8, a.owner, "toxic", false, 0, 0);
+            }
             continue;
           }
           if (a.type !== "fire") continue;
@@ -6468,7 +7647,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       }
       function smokeBlocks(x0, y0, z0, x1, y1, z1) {
         for (const a of FX.areas) {
-          if (a.type !== "smoke" || a.age < 0.7 || a.age > a.dur - 1.2)
+          if ((a.type !== "smoke" && a.type !== "toxic") || a.age < 0.7 || a.age > a.dur - 1.2)
             continue;
           const cx = a.x,
             cy = a.y + 1.5,
@@ -6539,7 +7718,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       }
       function drawArea(b, ar) {
         const rng = seeded(ar.id * 7919 + 13);
-        if (ar.type === "smoke") {
+        if (ar.type === "smoke" || ar.type === "toxic") {
+          const tox = ar.type === "toxic";
           const grow = clamp(ar.age / 1.3, 0, 1),
             fade = clamp((ar.dur - ar.age) / 2, 0, 1),
             k = grow * fade;
@@ -6565,7 +7745,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               sz,
               sz * 0.85,
               sz,
-              [c, c, c + 0.02],
+              tox ? [c * 0.45, c * 0.95 + 0.05, c * 0.35] : [c, c, c + 0.02],
               0,
               i + G.time * 0.05,
             );
@@ -6772,7 +7952,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (t.helmet && wkey !== "bazooka") dmg *= es ? es.h.head : 0.55;
         } else if (t.armor > 0) {
           const pen = clamp(
-            (WEAPONS[wkey] && WEAPONS[wkey].armorPen) ?? 0.5,
+            ((WEAPONS[wkey] && WEAPONS[wkey].armorPen) ?? 0.5) + wmod(attacker, WEAPONS[wkey]).pen,
             0,
             1,
           );
@@ -6899,7 +8079,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       };
       const SLOW_MUL = 0.6,
         ROPE_COL = [0.72, 0.48, 0.22],
-        AREA_TYPES = ["smoke", "fire", "poop"];
+        AREA_TYPES = ["smoke", "fire", "poop", "toxic"];
       const SKILL_KF = {
         laser: "🐴 MEGA LASER",
         egg: "🐔 GIANT EGG",
@@ -7497,7 +8677,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const es = a.zombie ? null : a.eqs;
         let s =
           6.2 *
-          (w ? w.speed : 1) *
+          (w ? w.speed * wmod(a, w).speed : 1) *
           a.speedMul *
           (es ? es.speed : 1) *
           (a.slowT > 0 ? 1 - (1 - SLOW_MUL) * (1 - (es ? es.s.steady : 0)) : 1);
@@ -7533,6 +8713,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             switchWeapon(a, nx);
           }
         }
+        if (a.dropSpecial > 0) {
+          a.dropSpecial -= dt;
+          if (a.dropSpecial <= 0) removeSpecial(a);
+        }
         if (a.autoReload !== undefined && a.autoReload > 0) {
           a.autoReload -= dt;
           if (a.autoReload <= 0) {
@@ -7545,7 +8729,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (a.reloadT <= 0) {
             const w = WEAPONS[a.cur],
               s = a.inv[a.cur];
-            const need = Math.min(w.mag - s.mag, s.res);
+            const need = Math.max(0, Math.min(magOf(a, w) - s.mag, s.res));
             s.mag += need;
             s.res -= need;
             a.reloadT = 0;
@@ -7599,9 +8783,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           a.z += (a.vz * dt) / n;
           collideActor(a);
         }
-        const prevVy = a.vy;
+        const prevVy = a.vy,
+          wasGround = a.onGround;
         a.y += a.vy * dt;
+        // v2.8: bump the head on slabs / door lintels
+        const ceil = ceilAt(a),
+          bodyH = a.crouch ? 1.4 : 1.85;
+        if (a.y + bodyH > ceil) {
+          a.y = ceil - bodyH;
+          if (a.vy > 0) a.vy = 0;
+        }
         const g = groundAt(a);
+        // v2.8: walk smoothly down stairs instead of hopping
+        if (wasGround && a.vy <= 0 && a.y > g && a.y - g < STEP_UP) a.y = g;
         if (a.y <= g) {
           if (!a.onGround && prevVy < -4 && a.isPlayer) {
             Snd.play("land", a.x, a.z);
@@ -8305,7 +9499,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           yaw = 0,
           pitch = 0,
           roll = 0;
-        if (a.cur === "bazooka") {
+        if (WEAPONS[a.cur].shoulder) {
           x = 0.3;
           y = -0.22;
           z = -0.24;
@@ -8355,10 +9549,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const kc = a.kick * a.kick * (3 - 2 * a.kick);
         z +=
           kc *
-          (a.cur === "awm" || a.cur === "shotgun" || a.cur === "bazooka"
+          (["bolt", "pump", "rocket"].includes(WEAPONS[a.cur].type) || WEAPONS[a.cur].pellets || WEAPONS[a.cur].cls === "sniper"
             ? 0.1
             : 0.045);
-        pitch += kc * (a.cur === "bazooka" ? 0.06 : 0.11);
+        pitch += kc * (WEAPONS[a.cur].shoulder ? 0.06 : 0.11);
         roll += kc * 0.02 * Math.sin(a.recoilIdx * 1.7);
         if (a.switchT > 0) {
           const k = clamp(a.switchT / 0.45, 0, 1);
@@ -8404,7 +9598,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           a.throwT > 0.6
         )
           drawWeaponParts(b, _B, a.cur);
-        if (a.cur === "bazooka" && a.inv.bazooka.mag > 0 && a.reloadT <= 0)
+        if (WEAPONS[a.cur].shoulder && a.inv[a.cur] && a.inv[a.cur].mag > 0 && a.reloadT <= 0)
           part(
             b,
             _B,
@@ -8489,14 +9683,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         if (a.flashT > 0 && !meleeLike(w)) {
           const mz =
-              a.cur === "awm"
+              WEAPONS[a.cur].cls === "sniper"
                 ? -1.0
-                : a.cur === "bazooka"
+                : WEAPONS[a.cur].shoulder
                   ? -0.7
-                  : a.cur === "shotgun"
+                  : WEAPONS[a.cur].cls === "shotgun"
                     ? -0.85
-                    : -0.78,
-            my = a.cur === "bazooka" ? 0.09 : 0.035;
+                    : WEAPONS[a.cur].cls === "smg" || WEAPONS[a.cur].cls === "pistol"
+                      ? -0.45
+                      : -0.78,
+            my = WEAPONS[a.cur].shoulder ? 0.09 : 0.035;
           part(
             b,
             _B,
@@ -8670,8 +9866,69 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (best) best.spotT = G.time;
         return best;
       }
-      function navigateTo(b, gx, gz, dt) {
+      // v2.8: route between floors through staircases (W.ramps), picking a staircase that serves the right floor
+      function levelGoal(b, gx, gy, gz) {
+        if (!W.ramps || !W.ramps.length || gy === undefined) return null;
+        const ai = b.ai,
+          ci = cellIdx(cellOf(b.x), cellOf(b.z)),
+          cc = W.ch[ci],
+          onStairs = !!W.step[ci] && cc !== "F" && cc !== "E";
+        const dy = gy - b.y;
+        // already on a staircase: finish it in the chosen direction
+        if (onStairs && ai.ramp && Math.abs(dy) > 0.4)
+          return ai.rampUp ? { x: ai.ramp.tx, z: ai.ramp.tz, direct: true } : { x: ai.ramp.bx, z: ai.ramp.bz, direct: true };
+        if (Math.abs(dy) < 1.5) return null;
+        const up = dy > 0;
+        let r = ai.ramp;
+        if (!r || !(ai.rampT > 0) || ai.rampUp !== up) {
+          const reg = up ? W.upReg[cellIdx(cellOf(gx), cellOf(gz))] : W.upReg[ci];
+          let cand = W.ramps.filter((q) => reg >= 0 && q.reg === reg);
+          if (!cand.length) cand = W.ramps;
+          let bd = 1e9;
+          for (const q of cand) {
+            const c = up
+              ? Math.hypot(b.x - q.bx, b.z - q.bz) + Math.hypot(q.tx - gx, q.tz - gz)
+              : Math.hypot(b.x - q.tx, b.z - q.tz) + Math.hypot(q.bx - gx, q.bz - gz);
+            if (c < bd) {
+              bd = c;
+              r = q;
+            }
+          }
+          ai.ramp = r;
+          ai.rampUp = up;
+          ai.rampT = 4;
+        }
+        if (up) {
+          if (b.y < 0.6 && Math.hypot(b.x - r.bx, b.z - r.bz) < 1.1)
+            return { x: r.tx, z: r.tz, direct: true, via: [r.sx, r.sz] };
+          return { x: r.bx, z: r.bz, direct: false };
+        }
+        if (Math.hypot(b.x - r.tx, b.z - r.tz) < 1.1) return { x: r.bx, z: r.bz, direct: true };
+        return { x: r.tx, z: r.tz, direct: false };
+      }
+      function navigateTo(b, gx, gz, dt, gy) {
         const ai = b.ai;
+        ai.rampT = (ai.rampT || 0) - dt;
+        const lv = levelGoal(b, gx, gy, gz);
+        if (lv) {
+          if (lv.direct) {
+            // walk straight up / down the staircase (line up with the first step first)
+            let tx = lv.x, tz = lv.z;
+            if (lv.via && b.y < 0.3) {
+              const dv = Math.hypot(lv.via[0] - b.x, lv.via[1] - b.z);
+              if (dv > 0.7) {
+                tx = lv.via[0];
+                tz = lv.via[1];
+              }
+            }
+            const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz) || 1;
+            b.wishX = dx / d;
+            b.wishZ = dz / d;
+            return false;
+          }
+          gx = lv.x;
+          gz = lv.z;
+        }
         ai.repath -= dt;
         const dg = Math.hypot(gx - b.x, gz - b.z);
         if (dg < 0.6) return true;
@@ -8890,7 +10147,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           s = b.inv[b.cur];
         if (w.scope) b.scoped = dist > 7 ? 1 : 0;
         if (w.type === "melee") {
-          navigateTo(b, t.x, t.z, dt);
+          navigateTo(b, t.x, t.z, dt, t.y);
           if (dist < w.range && canFire(b) && ai.react <= 0)
             doFire(b, Math.random() < 0.3);
           return;
@@ -8947,7 +10204,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const rx = Math.cos(b.yaw),
           rz = -Math.sin(b.yaw);
         if ((w.type === "pump" && dist > 8) || dist > (w.scope ? 120 : 35)) {
-          navigateTo(b, t.x, t.z, dt);
+          navigateTo(b, t.x, t.z, dt, t.y);
           b.wishX += rx * ai.strafe * 0.3;
           b.wishZ += rz * ai.strafe * 0.3;
         } else if (!ai.stand && !b.scoped) {
@@ -8977,10 +10234,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const dx = t.x - b.x,
           dz = t.z - b.z,
           d = Math.hypot(dx, dz);
-        if (d < 6 && clearLine(b.x, b.z, t.x, t.z)) {
+        if (d < 6 && Math.abs(t.y - b.y) < 1.5 && clearLine(b.x, b.z, t.x, t.z)) {
           b.wishX = dx / d;
           b.wishZ = dz / d;
-        } else navigateTo(b, t.x, t.z, dt);
+        } else navigateTo(b, t.x, t.z, dt, t.y);
         faceDir(
           b,
           Math.atan2(-dx, -dz),
@@ -9437,6 +10694,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         /* ----- ZOMBIE ----- */
         zombie: {
           init() {
+            G.zRounds = [10, 15, 20].includes(S.zRounds) ? S.zRounds : 10;
             G.wave = 0;
             G.waveBreak = 4;
             G.bossWave = false;
@@ -9464,7 +10722,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             Snd.play("wave");
             netEv(["snd", "wave"]);
             announce(
-              G.bossWave ? "👑 BOSS WAVE " + G.wave : "WAVE " + G.wave,
+              (G.bossWave ? "👑 BOSS WAVE " : "WAVE ") + G.wave + " / " + G.zRounds,
               G.bossWave
                 ? "A giant BOSS zombie + " + G.toSpawn + " zombies incoming!"
                 : G.toSpawn + " zombies incoming",
@@ -9578,8 +10836,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 a.hp = Math.max(a.hp, 60);
               }
               for (const it of W.items) it.active = true;
+              if (G.wave >= (G.zRounds || 10)) return endMatch("S", true); // v2.8: survived every round
               announce(
-                "WAVE " + G.wave + " CLEARED",
+                "WAVE " + G.wave + " / " + G.zRounds + " CLEARED",
                 "Ammo refilled, fallen survivors revived — next wave in 10s",
                 3,
                 "#8cff5a",
@@ -9622,14 +10881,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const an = pick(ANIMAL_KEYS);
         const prim =
           Math.random() < 0.12
-            ? "awm"
+            ? pick(["awm", "ssg08", "svd"])
             : Math.random() < 0.1
-              ? "m249"
+              ? pick(["m249", "pkm", "mg42"])
+              : Math.random() < 0.18
+                ? pick(["mp5", "p90"])
               : Math.random() < 0.15
-              ? "shotgun"
+              ? pick(["shotgun", "autoshotgun", "dbarrel"])
               : team === "T"
-                ? "ak17"
-                : "m4a1";
+                ? pick(["ak17", "scarh", "famas"])
+                : pick(["m4a1", "scarh", "famas"]);
         const b = makeActor({
           name: G.botNames[G.botNi++ % G.botNames.length],
           team,
@@ -9724,7 +10985,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         document.exitPointerLock && document.exitPointerLock();
         const P = G.player || { kills: 0, team: "T" };
         let title, sub;
-        if (G.mode === "zombie") {
+        if (G.mode === "zombie" && win === "S") {
+          title = "🏆 SURVIVORS WIN!";
+          sub = "All " + (G.zRounds || 10) + " waves survived — " + G.zKills + " zombies killed (you: " + P.kills + ")";
+          Snd.play("win");
+        } else if (G.mode === "zombie") {
           title = "GAME OVER";
           sub =
             "Survived until wave " +
@@ -9968,10 +11233,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             "Digit3",
             "Digit4",
             "Digit5",
+            "Digit6",
           ].indexOf(e.code);
           if (idx >= 0) {
             const k = slotsOf(P)[idx];
-            if (hasItem(P, k)) switchWeapon(P, k);
+            if (!k) return;
+            if (hasItem(P, k) && (!WEAPONS[k].special || P.inv[k].mag > 0)) switchWeapon(P, k);
             else UI.toast("No " + WEAPONS[k].name + " left");
           }
           if (e.code === "KeyQ") switchWeapon(P, P.prev);
@@ -11006,7 +12273,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 : "");
           } else {
             const z = G.actors.filter((a) => a.zombie && a.alive).length;
-            top = `<span class="tm" style="color:#8cff5a">WAVE ${G.wave}</span>`;
+            top = `<span class="tm" style="color:#8cff5a">WAVE ${G.wave} / ${G.zRounds || 10}</span>`;
             info =
               on +
               (G.waveBreak > 0
@@ -11377,6 +12644,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             Snd.init();
             Inventory.open("menu");
           };
+          $("zrounds").innerHTML = [10, 15, 20]
+            .map((n) => `<button class="card df" data-zr="${n}"><b>${n} ROUNDS</b><small>${n === 10 ? "Short" : n === 15 ? "Medium" : "Long"}</small></button>`)
+            .join("");
+          document.querySelectorAll("[data-zr]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                S.zRounds = +b.dataset.zr;
+                saveSettings();
+                Snd.init();
+                Snd.play("click");
+                this.refresh();
+              }),
+          );
           $("diffs").innerHTML = ["easy", "normal", "hard"]
             .map(
               (d) =>
@@ -11486,6 +12766,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               b.classList.toggle("sel", b.dataset.diff === S.difficulty),
             );
           $("teamRow").style.display = G.mode === "zombie" ? "none" : "";
+          $("zrRow").style.display = G.mode === "zombie" ? "" : "none";
+          document.querySelectorAll("[data-zr]").forEach((b) => b.classList.toggle("sel", +b.dataset.zr === (S.zRounds || 10)));
           document
             .querySelectorAll("[data-bots]")
             .forEach((b) =>
@@ -11498,6 +12780,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       /* ---- Inventory (equipment) — menu & lobby only ---- */
       const Inventory = {
         from: "menu",
+        tab: "gear",
         open(from) {
           this.from = from || "menu";
           UI.showScreen("inventory");
@@ -11535,7 +12818,92 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           r.push(["Move speed", this.sign(it.speed)]);
           return r;
         },
+        modRows(m) {
+          const r = [];
+          const pc = (v, inv) => {
+            const p = Math.round((v - 1) * 100);
+            return `<span style="color:${(inv ? p < 0 : p > 0) ? "#7dff8a" : "#ff7a6a"}">${p > 0 ? "+" : ""}${p}%</span>`;
+          };
+          if (m.dmg) r.push(["Damage", pc(m.dmg)]);
+          if (m.range) r.push(["Range / damage at range", pc(m.range)]);
+          if (m.acc) r.push(["Accuracy (spread)", pc(m.acc, true)]);
+          if (m.rof) r.push(["Fire rate", pc(m.rof)]);
+          if (m.pen) r.push(["Armor penetration", `<span style="color:${m.pen > 0 ? "#7dff8a" : "#ff7a6a"}">${m.pen > 0 ? "+" : ""}${Math.round(m.pen * 100)}%</span>`]);
+          if (m.recoil) r.push(["Recoil", pc(m.recoil, true)]);
+          if (m.mag) r.push(["Magazine size", pc(m.mag)]);
+          if (m.reload) r.push(["Reload time", pc(m.reload, true)]);
+          if (m.speed) r.push(["Move speed", pc(m.speed)]);
+          if (!r.length) r.push(["—", "no change"]);
+          return r;
+        },
+        renderMods() {
+          $("invCols").className = "wcols inv4";
+          $("invCols").innerHTML = WMOD_SLOTS.map(
+            (slot) =>
+              `<div class="wcol"><h2>${WMOD_NAME[slot]}</h2>${Object.entries(WMODS[slot])
+                .map(
+                  ([k, m]) =>
+                    `<button class="card wcard ${EQ[slot] === k ? "sel" : ""}" data-mods="${slot}" data-modk="${k}"><div class="wn"><span>${m.icon} ${m.name}</span>${EQ[slot] === k ? "<small>EQUIPPED</small>" : ""}</div><div class="wd">${m.desc}</div><div class="wstats">${this.modRows(m)
+                      .map((x) => `<span>${x[0]}</span><b>${x[1]}</b>`)
+                      .join("")}</div></button>`,
+                )
+                .join("")}</div>`,
+          ).join("");
+          document.querySelectorAll("[data-modk]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                Snd.init();
+                Snd.play("click");
+                EQ[b.dataset.mods] = b.dataset.modk;
+                EQ = cleanEq(EQ);
+                saveEq();
+                if (Net.online && !Net.isHost) Net.relay("host", { k: "eq", eq: EQ });
+                this.render();
+              }),
+          );
+          const M = wmodResolve(EQ),
+            pc = (v, inv) => {
+              const p = Math.round((v - 1) * 100);
+              return [(p > 0 ? "+" : "") + p + "%", p === 0 ? "" : (inv ? p < 0 : p > 0) ? "good" : "bad"];
+            };
+          $("invSum").innerHTML = [
+            ["Damage", ...pc(M.dmg)],
+            ["Fire rate", ...pc(M.rof)],
+            ["Range", ...pc(M.range)],
+            ["Accuracy", ...pc(1 / M.acc)],
+            ["Recoil", ...pc(M.recoil, true)],
+            ["Armor pen.", (M.pen > 0 ? "+" : "") + Math.round(M.pen * 100) + "%", M.pen > 0 ? "good" : M.pen < 0 ? "bad" : ""],
+            ["Magazine", ...pc(M.mag)],
+            ["Reload time", ...pc(M.reload, true)],
+          ]
+            .map(([a, b, c]) => `<div>${a}<b class="${c}">${b}</b></div>`)
+            .join("");
+        },
         render() {
+          $("invTabs").innerHTML = [
+            ["gear", "🛡 Gear", "Helmet · vest · shoes"],
+            ["mods", "🔧 Weapon Mods", "Barrel · ammo · sight · trigger"],
+          ]
+            .map(([k, n, d]) => `<button class="wt-cat ${this.tab === k ? "on" : ""}" data-invtab="${k}"><small>${d}</small><b>${n}</b></button>`)
+            .join("");
+          document.querySelectorAll("[data-invtab]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                Snd.init();
+                Snd.play("click");
+                this.tab = b.dataset.invtab;
+                this.render();
+              }),
+          );
+          $("invDone").onclick = () => {
+            Snd.play("click");
+            if (this.from === "lobby" && Net.room) {
+              UI.showScreen("lobby");
+              OnlineUI.renderLobby();
+            } else UI.showScreen("menu");
+          };
+          if (this.tab === "mods") return this.renderMods();
+          $("invCols").className = "wcols inv3";
           $("invCols").innerHTML = EQ_SLOTS.map(
             (slot) =>
               `<div class="wcol"><h2>${EQ_NAME[slot]}</h2>${Object.entries(
@@ -11602,6 +12970,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       const QSel = {
         open: false,
         cat: -1,
+        cls: -1,
         cats: ["primary", "secondary", "nade", "util"],
         names: ["Primary", "Secondary", "Grenade", "Secondary grenade"],
         toggle() {
@@ -11611,13 +12980,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!G.player || G.player.zombie) return;
           this.open = true;
           this.cat = -1;
+          this.cls = -1;
           $("qsel").classList.add("show");
           this.render();
         },
         close() {
           this.open = false;
           this.cat = -1;
+          this.cls = -1;
           $("qsel").classList.remove("show");
+        },
+        items(ci) {
+          const cat = this.cats[ci];
+          if (cat !== "primary") return CATS[cat];
+          if (this.cls < 0) return null;
+          return CATS.primary.filter((k) => (WEAPONS[k].cls || "ar") === PRIMARY_CLS[this.cls][0]);
         },
         key(code) {
           if (code === "KeyB" || code === "Escape") {
@@ -11625,66 +13002,79 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             return true;
           }
           if (code === "Backspace") {
-            if (this.cat >= 0) {
-              this.cat = -1;
-              this.render();
-            } else this.close();
+            if (this.cls >= 0) this.cls = -1;
+            else if (this.cat >= 0) this.cat = -1;
+            else this.close();
+            this.open && this.render();
             return true;
           }
-          const n =
-            [
-              "Digit1",
-              "Digit2",
-              "Digit3",
-              "Digit4",
-              "Digit5",
-              "Digit6",
-              "Numpad1",
-              "Numpad2",
-              "Numpad3",
-              "Numpad4",
-              "Numpad5",
-              "Numpad6",
-            ].indexOf(code) % 6;
-          if (
-            n < 0 ||
-            (code.indexOf("Digit") < 0 && code.indexOf("Numpad") < 0)
-          )
-            return false;
+          const m = /^(Digit|Numpad)([1-9])$/.exec(code);
+          if (!m) return false;
+          const n = +m[2] - 1;
           if (this.cat < 0) {
             if (n < 4) {
               this.cat = n;
+              this.cls = -1;
+              Snd.play("click");
+              this.render();
+            }
+            return true;
+          }
+          if (this.cats[this.cat] === "primary" && this.cls < 0) {
+            if (n < PRIMARY_CLS.length) {
+              this.cls = n;
               Snd.play("click");
               this.render();
             }
             return true;
           }
           const cat = this.cats[this.cat],
-            k = CATS[cat][n];
+            k = (this.items(this.cat) || [])[n];
           if (k) {
             WTab.choose(cat, k);
             UI.toast(this.names[this.cat] + ": " + WEAPONS[k].name);
             this.cat = -1;
+            this.cls = -1;
             this.render();
           }
           return true;
         },
         render() {
           if (!this.open) return;
+          const hint =
+            this.cat < 0
+              ? "press <kbd>1</kbd>–<kbd>4</kbd> for a category"
+              : this.cats[this.cat] === "primary" && this.cls < 0
+                ? "press <kbd>1</kbd>–<kbd>6</kbd> for a weapon type"
+                : "press a number to equip";
           $("qsel").innerHTML =
-            `<div class="qh">QUICK SELECT · press <kbd>1</kbd>–<kbd>4</kbd> for a category, then <kbd>1</kbd>–<kbd>6</kbd> · <kbd>Backspace</kbd> back · <kbd>B</kbd> close</div>` +
+            `<div class="qh">QUICK SELECT · ${hint} · <kbd>Backspace</kbd> back · <kbd>B</kbd> close</div>` +
             this.cats
-              .map(
-                (cat, ci) =>
-                  `<div class="qc ${this.cat === ci ? "act" : this.cat >= 0 ? "dim" : ""}"><h4><kbd>${ci + 1}</kbd> ${this.names[ci]}</h4>${CATS[
-                    cat
-                  ]
+              .map((cat, ci) => {
+                const act = this.cat === ci;
+                let body;
+                if (cat === "primary" && act && this.cls < 0)
+                  body = PRIMARY_CLS.map(
+                    ([k, n, ic], i) =>
+                      `<div class="qi ${(WEAPONS[LOADOUT.primary].cls || "ar") === k ? "on" : ""}"><kbd>${i + 1}</kbd>${ic} ${n}</div>`,
+                  ).join("");
+                else {
+                  const list =
+                    cat === "primary"
+                      ? act
+                        ? this.items(ci)
+                        : CATS.primary.filter((k) => (WEAPONS[k].cls || "ar") === (WEAPONS[LOADOUT.primary].cls || "ar"))
+                      : CATS[cat];
+                  body = list
                     .map(
                       (k, i) =>
-                        `<div class="qi ${LOADOUT[cat] === k ? "on" : ""}">${this.cat === ci ? `<kbd>${i + 1}</kbd>` : ""}${WEAPONS[k].name}</div>`,
+                        `<div class="qi ${LOADOUT[cat] === k ? "on" : ""}">${act ? `<kbd>${i + 1}</kbd>` : ""}${WEAPONS[k].name}</div>`,
                     )
-                    .join("")}</div>`,
-              )
+                    .join("");
+                }
+                const sub = cat === "primary" && act && this.cls >= 0 ? " · " + PRIMARY_CLS[this.cls][1] : "";
+                return `<div class="qc ${act ? "act" : this.cat >= 0 ? "dim" : ""}"><h4><kbd>${ci + 1}</kbd> ${this.names[ci]}${sub}</h4>${body}</div>`;
+              })
               .join("");
         },
       };
@@ -11826,7 +13216,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         bar(label, v) {
           return `<div class="wbar"><span style="width:38px">${label}</span><i><b style="width:${Math.round(clamp(v, 0.04, 1) * 100)}%"></b></i></div>`;
         },
-        // v2.6 simple layout: name + ammo + 3 bars per weapon, details in one line below
+        // v2.8 layout: category tabs → (primary) weapon-class tabs → weapon cards + detail panel
+        cat: "primary",
+        cls: null,
         stats(w) {
           if (w.type === "throw") return null;
           const per = (w.dmg || 0) * (w.pellets || 1);
@@ -11837,51 +13229,103 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               ["RNG", (w.range || 1) / 3],
             ];
           return [
-            ["DMG", per / 130],
-            ["RATE", (w.rpm || 0) / 900],
+            ["DMG", per / 160],
+            ["RATE", (w.rpm || 0) / 1100],
             ["RNG", Math.log10(Math.max(10, w.range || 10)) / Math.log10(900)],
+            ["ACC", w.accuracy || 0],
+            ["MOB", ((w.speed || 1) - 0.7) / 0.35],
           ];
         },
-        line(k) {
+        clsOf(k) {
+          const w = WEAPONS[k];
+          return (w && w.cls) || "ar";
+        },
+        detail(k) {
           const w = WEAPONS[k];
           if (!w) return "";
-          const bits = [];
-          if (w.type === "melee") bits.push(`${w.dmg} / ${w.dmg2} heavy dmg`, `${(60 / w.rate).toFixed(0)} swings/min`, `${w.range} m`);
-          else if (w.type === "throw") bits.push(`×${w.count}`);
-          else
-            bits.push(
-              w.pellets ? `${w.dmg} × ${w.pellets} dmg` : `${w.dmg} dmg`,
-              `${w.rpm} RPM`,
-              `${w.mag} / ${w.reserve}`,
-              `reload ${w.reload.toFixed(1)} s`,
-              `${w.range} m`,
-              `mobility ${Math.round((w.speed || 1) * 100)}%`,
+          const P = G.player && !G.player.zombie ? G.player : { eqs: eqResolve(EQ) };
+          const M = wmod(P, w);
+          const fmt = (base, mul, dec, unit, inv) => {
+            const v = base * mul;
+            const t = (dec ? v.toFixed(dec) : Math.round(v)) + (unit || "");
+            if (Math.abs(mul - 1) < 0.005) return t;
+            const better = inv ? mul < 1 : mul > 1;
+            return `<span class="${better ? "up" : "dn"}">${t}</span>`;
+          };
+          const rows = [];
+          if (w.type === "melee") {
+            rows.push(["Damage", `${w.dmg} / ${w.dmg2} heavy`], ["Swings", `${Math.round(60 / w.rate)}/min`], ["Reach", w.range + " m"]);
+          } else if (w.type === "throw") {
+            rows.push(["Carry", "×" + w.count]);
+          } else {
+            rows.push(
+              ["Damage", (w.pellets ? fmt(w.dmg, M.dmg, 0) + " × " + w.pellets : fmt(w.dmg, M.dmg, 0))],
+              ["Fire rate", fmt(w.rpm, M.rof, 0, " RPM")],
+              ["Magazine", fmt(w.mag, M.mag, 0) + " / " + w.reserve],
+              ["Reload", fmt(w.reload, M.reload, 1, " s", true)],
+              ["Range", fmt(w.range, M.range, 0, " m")],
+              ["Accuracy", fmt((w.accuracy || 0) * 100, 1 / M.acc, 0, "%")],
+              ["Recoil", fmt((w.recoil || 0) * 100, M.recoil, 0, "%", true)],
+              ["Armor pen.", `${Math.round(clamp((w.armorPen || 0) + M.pen, 0, 1) * 100)}%`],
+              ["Mobility", fmt((w.speed || 1) * 100, M.speed, 0, "%")],
+              ["Fire mode", w.fireMode || ""],
             );
-          return `<b>${w.name}</b> — ${w.desc || ""} · ${bits.join(" · ")}`;
+          }
+          const modsOn = WMOD_SLOTS.map((m) => WMODS[m][EQ[m]]).filter((m) => m && m.icon !== "➖");
+          return (
+            `<h4>${w.name}</h4><div class="d">${w.desc || ""}</div><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>` +
+            `<div class="sep"></div><div class="lo">${SLOT_CATS.map((c, i) => `<div><span>${i + 1} · ${CAT_NAME[c]}</span><b>${WEAPONS[LOADOUT[c]].name}</b></div>`).join("")}</div>` +
+            `<div class="sep"></div><div>🔧 <b>Weapon mods:</b> ${modsOn.length ? modsOn.map((m) => m.icon + " " + m.name).join(" · ") : "none"}<br><span style="opacity:.6">Change mods in 🎒 Inventory (menu / lobby). Green = better, red = worse.</span></div>`
+          );
         },
         render() {
-          $("wcols").innerHTML = SLOT_CATS.map(
-            (cat, ci) =>
-              `<div class="wt-col"><h3><kbd>${ci + 1}</kbd>${CAT_NAME[cat]}</h3>${CATS[cat]
-                .map((k) => {
-                  const w = WEAPONS[k],
-                    st = this.stats(w);
-                  const tag =
-                    w.type === "throw" ? `×${w.count}` : w.type === "melee" ? "∞" : `${w.mag}/${w.reserve}`;
-                  const body = st
-                    ? `<div class="wt-b">${st
-                        .map((r) => `<span>${r[0]}</span><i><b style="width:${Math.round(clamp(r[1], 0.05, 1) * 100)}%"></b></i>`)
-                        .join("")}</div>`
-                    : `<div class="wt-u">${w.desc || ""}</div>`;
-                  return `<button class="wt-it ${LOADOUT[cat] === k ? "sel" : ""}" data-wcat="${cat}" data-wk="${k}"><div class="n"><span>${w.name}</span><small>${tag}</small></div>${body}</button>`;
-                })
-                .join("")}</div>`,
+          if (!this.cls) this.cls = this.clsOf(LOADOUT.primary);
+          $("wtCats").innerHTML = SLOT_CATS.map(
+            (c, i) =>
+              `<button class="wt-cat ${this.cat === c ? "on" : ""}" data-wtc="${c}"><small>${i + 1} · ${CAT_NAME[c]}</small><b>${WEAPONS[LOADOUT[c]].name}</b></button>`,
           ).join("");
+          const prim = this.cat === "primary";
+          $("wtCls").style.display = prim ? "" : "none";
+          if (prim)
+            $("wtCls").innerHTML = PRIMARY_CLS.map(
+              ([k, n, ic]) =>
+                `<button class="wt-cl ${this.cls === k ? "on" : ""}" data-wcl="${k}">${ic} ${n}${this.clsOf(LOADOUT.primary) === k ? '<span class="eq">●</span>' : ""}</button>`,
+            ).join("");
+          const list = CATS[this.cat].filter((k) => !prim || this.clsOf(k) === this.cls);
+          $("wcols").innerHTML = list
+            .map((k) => {
+              const w = WEAPONS[k],
+                st = this.stats(w);
+              const tag = w.type === "throw" ? `×${w.count}` : w.type === "melee" ? "∞" : `${w.mag}/${w.reserve}`;
+              const body = st
+                ? `<div class="wt-b">${st
+                    .map((r) => `<span>${r[0]}</span><i><b style="width:${Math.round(clamp(r[1], 0.05, 1) * 100)}%"></b></i>`)
+                    .join("")}</div>`
+                : `<div class="wt-u">${w.desc || ""}</div>`;
+              return `<button class="wt-it ${LOADOUT[this.cat] === k ? "sel" : ""}" data-wcat="${this.cat}" data-wk="${k}"><div class="n"><span>${w.name}</span><small>${tag}</small></div><div class="wt-cl-tag">${w.fireMode || ""}</div>${body}</button>`;
+            })
+            .join("");
           const info = $("wtinfo");
-          if (info) info.innerHTML = this.line(LOADOUT.primary);
+          const show = list.includes(LOADOUT[this.cat]) ? LOADOUT[this.cat] : list[0];
+          if (info) info.innerHTML = this.detail(show);
+          document.querySelectorAll("#wtCats [data-wtc]").forEach((b) => {
+            b.onclick = () => {
+              Snd.play("click");
+              this.cat = b.dataset.wtc;
+              if (this.cat === "primary") this.cls = this.clsOf(LOADOUT.primary);
+              this.render();
+            };
+          });
+          document.querySelectorAll("#wtCls [data-wcl]").forEach((b) => {
+            b.onclick = () => {
+              Snd.play("click");
+              this.cls = b.dataset.wcl;
+              this.render();
+            };
+          });
           document.querySelectorAll("#wcols [data-wk]").forEach((b) => {
             b.onclick = () => this.choose(b.dataset.wcat, b.dataset.wk);
-            b.onmouseenter = () => info && (info.innerHTML = this.line(b.dataset.wk));
+            b.onmouseenter = () => info && (info.innerHTML = this.detail(b.dataset.wk));
           });
         },
         choose(cat, k) {
@@ -12622,7 +14066,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         onRelay(from, d) {
           if (!d || typeof d.k !== "string") return;
           if (this.isHost) return this.hostRecv(from, d);
-          if (d.k === "csys" && typeof d.m === "string") return Chat.sys(d.m.slice(0, 120));
+          if (d.k === "csys" && typeof d.m === "string") {
+            if (d.toast) UI.toast(d.m.slice(0, 120), 2.5);
+            return Chat.sys(d.m.slice(0, 120));
+          }
+          if (d.k === "spw" && WEAPONS[d.w] && WEAPONS[d.w].special && G.player && G.player.alive) return giveSpecial(G.player, d.w, clamp(d.n | 0, 1, 99));
           switch (d.k) {
             case "init":
               this.startClient(d);
@@ -12632,6 +14080,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               break;
             case "lcfg":
               this.roomBots = !!d.bots;
+              this.roomZR = [10, 15, 20].includes(d.zr) ? d.zr : 10;
               OnlineUI.renderLobby();
               break;
             case "s":
@@ -12701,7 +14150,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         sendLobbyCfg(to) {
           if (this.isHost)
-            this.relay(to || "all", { k: "lcfg", bots: !!S.onlineBots });
+            this.relay(to || "all", { k: "lcfg", bots: !!S.onlineBots, zr: S.zRounds || 10 });
         },
         metaList() {
           return G.actors
@@ -12857,6 +14306,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             rt: r2(G.roundTime),
             ro: G.roundOver ? 1 : 0,
             wv: G.wave || 0,
+            zr: G.zRounds || 10,
             wb: r2(G.waveBreak),
             ts: G.toSpawn || 0,
             zk: G.zKills || 0,
@@ -13017,8 +14467,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     e[2],
                     [1, 0.88, 0.5],
                     0.07,
-                    d.w === "awm" ? 0.04 : 0.022,
+                    WEAPONS[d.w] && WEAPONS[d.w].type === "bolt" ? 0.04 : 0.022,
                   );
+                  if (w.laser) laserFx(mz[0], mz[1], mz[2], e[0], e[1], e[2]);
                 }
                 G.noise(a);
               }
@@ -13105,14 +14556,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               )
                 return;
               const l = Math.hypot(d.d[0], d.d[1], d.d[2]) || 1;
+              const rw = WEAPONS[d.w] && WEAPONS[d.w].type === "rocket" && !WEAPONS[d.w].mounted ? d.w : "bazooka",
+                RW = WEAPONS[rw],
+                sp = RW.rocketSpeed || 34;
               FX.rockets.push({
                 x: d.x,
                 y: d.y,
                 z: d.z,
                 d: [d.d[0] / l, d.d[1] / l, d.d[2] / l],
                 owner: a,
-                life: 400 / 34, // 400 m
-                speed: 34,
+                wk: rw,
+                dm: wmod(a, RW).dmg,
+                g: RW.rocketGrav || 0,
+                life: (rw === "bazooka" ? 400 : RW.range) / sp,
+                speed: sp,
               });
               a.prot = 0;
               break;
@@ -13289,6 +14746,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           G.roundTime = m.rt;
           G.roundOver = !!m.ro;
           G.wave = m.wv;
+          G.zRounds = m.zr || 10;
           G.waveBreak = m.wb;
           G.toSpawn = m.ts;
           G.zKills = m.zk;
@@ -13470,8 +14928,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     ev[5],
                     [1, 0.88, 0.5],
                     0.07,
-                    wk === "awm" ? 0.04 : 0.022,
+                    WEAPONS[wk] && WEAPONS[wk].type === "bolt" ? 0.04 : 0.022,
                   );
+                  if (WEAPONS[wk] && WEAPONS[wk].laser) laserFx(m[0], m[1], m[2], ev[3], ev[4], ev[5]);
                   burst(
                     ev[3],
                     ev[4],
@@ -13766,6 +15225,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             S.onlineBots = $("oBots").checked;
             saveSettings();
           };
+          $("lZR").onchange = () => {
+            S.zRounds = +$("lZR").value || 10;
+            saveSettings();
+            Net.sendLobbyCfg();
+            this.renderLobby();
+          };
           $("lBots").onchange = () => {
             S.onlineBots = $("lBots").checked;
             saveSettings();
@@ -13890,6 +15355,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             MODE_NAMES[r.mode] +
             " · " +
             MAPS[r.map].name +
+            (r.mode === "zombie" ? " · " + (Net.isHost ? S.zRounds || 10 : Net.roomZR || 10) + " rounds" : "") +
             " · " +
             r.players.length +
             "/10 players";
@@ -13908,6 +15374,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lMap").value = r.map;
           $("lPublic").checked = r.public;
           $("lBots").checked = !!S.onlineBots;
+          $("lZR").value = String(S.zRounds || 10);
+          $("lZRWrap").style.display = r.mode === "zombie" ? "" : "none";
           $("lTeamRow").style.display = r.mode === "zombie" ? "none" : "";
           const me = r.players.find((p) => p.id === Net.myId) || {};
           document
@@ -14139,13 +15607,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         wall: { name: "Wall", icon: "🧱", cat: "barrier", hp: 900, w: 2, d: 0.5, h: 2.6, zonly: false, desc: "Very tough · blocks your way too" },
         gate: { name: "Gate", icon: "🚪", cat: "barrier", hp: 600, w: 2, d: 0.3, h: 2.2, zonly: true, desc: "Survivors walk through, zombies don't" },
         efence: { name: "Electric Fence", icon: "⚡", cat: "barrier", hp: 350, w: 2, d: 0.25, h: 1.6, zonly: true, dmg: 25, desc: "Zaps zombies · loses HP with every zap" },
-        laser: { name: "Mega Laser", icon: "🌈", cat: "skill", desc: "G = fire a 200 m laser for 2.2 s" },
         poopbomb: { name: "Poop Bomb", icon: "💩", cat: "skill", desc: "G = throw · big poop zone (damage + slow)" },
-        smokebomb: { name: "Massive Smoke Bomb", icon: "🌫", cat: "skill", desc: "G = throw · 10 m smoke for 25 s" },
+        // v2.8: special box — a real weapon, not a skill
+        laserrifle: { name: "Laser Rifle", icon: "⚡", cat: "special", desc: "Special weapon · 40 piercing laser charges (slot 6)" },
         clone: { name: "Clone ×3", icon: "👥", cat: "skill", desc: "G = you + 2 clones (300 HP) for 60 s" },
       };
       const ZD_ITEM_KEYS = Object.keys(ZD_ITEMS);
-      const ZD_DEPLOY = ZD_ITEM_KEYS.filter((k) => ZD_ITEMS[k].cat !== "skill"),
+      const ZD_DEPLOY = ZD_ITEM_KEYS.filter((k) => ZD_ITEMS[k].cat !== "skill" && ZD_ITEMS[k].cat !== "special"),
         ZD_SKILL = ZD_ITEM_KEYS.filter((k) => ZD_ITEMS[k].cat === "skill");
       const ZD_UPS = [
         ["dmg", "Damage", "+20% damage for turrets, traps, fence & mounted guns"],
@@ -14155,6 +15623,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         ["armor", "Armor", "+15 armor for survivors · defenses take 8% less damage"],
       ];
       const SHOT_TYPES = ["egg", "poop", "mpoop", "msmoke", "mortar"];
+      const BOX_MOVE = 60; // v2.8: random boxes move every 60 s
+      function groundAtXZ(x, z) {
+        const i = cellIdx(cellOf(x), cellOf(z));
+        return inB(cellOf(x), cellOf(z)) && W.lo[i] === 0 && W.hm[i] < 20 && W.walk[i] ? W.hm[i] : 0;
+      }
       const ZD = {
         nid: 1,
         pend: [],
@@ -14176,8 +15649,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           G.zup = { dmg: 0, range: 0, rof: 0, hp: 0, armor: 0 };
           this.pend = [];
           for (const a of G.actors) a.held = null;
-          for (let i = 0; i < 3; i++) this.spawnDrop("deploy");
-          for (let i = 0; i < 2; i++) this.spawnDrop("skill");
+          // v2.8: more random boxes on large maps + special laser boxes; all boxes move every 60 s
+          const big = W.w * W.h > 2500;
+          for (let i = 0; i < (big ? 9 : 3); i++) this.spawnDrop("deploy");
+          for (let i = 0; i < (big ? 5 : 2); i++) this.spawnDrop("skill");
+          for (let i = 0; i < (big ? 2 : 1); i++) this.spawnDrop("special");
+          G.boxT = BOX_MOVE;
           this.applyWeaponUps();
         },
         clear() {
@@ -14191,16 +15668,36 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           WEAPONS.gatling.range = 150 * this.mul("range");
           WEAPONS.mortar.rpm = 45 * this.mul("rof");
         },
-        spawnDrop(kind) {
+        dropSpot(skip) {
+          const gap = W.w * W.h > 2500 ? 16 : 8;
           let c = randomReachable();
-          for (let k = 0; k < 12; k++) {
+          for (let k = 0; k < 16; k++) {
             const p = randomReachable();
-            if (!G.drops.some((d) => Math.hypot(d.x - p[0], d.z - p[1]) < 8)) {
+            if (!G.drops.some((d) => d !== skip && Math.hypot(d.x - p[0], d.z - p[1]) < gap)) {
               c = p;
               break;
             }
           }
-          G.drops.push({ id: this.nid++, item: pick(kind === "skill" ? ZD_SKILL : ZD_DEPLOY), kind, x: c[0], z: c[1], t: 60 });
+          return c;
+        },
+        spawnDrop(kind) {
+          const c = this.dropSpot();
+          const item = kind === "special" ? "laserrifle" : pick(kind === "skill" ? ZD_SKILL : ZD_DEPLOY);
+          G.drops.push({ id: this.nid++, item, kind, x: c[0], z: c[1], t: G.boxT || BOX_MOVE });
+        },
+        // v2.8: every random box jumps to a new place at the same time
+        moveBoxes() {
+          for (const d of G.drops) {
+            burst(d.x, 0.6, d.z, 10, [1, 0.9, 0.4], 3, 0.15, 1, -1, 0.5);
+            const c = this.dropSpot(d);
+            d.x = c[0];
+            d.z = c[1];
+          }
+          const m = "📦 Random boxes moved to new places!";
+          UI.toast(m, 2.5);
+          Chat.sys(m);
+          if (Net.online && Net.isHost) Net.relay("all", { k: "csys", m, toast: 1 });
+          Snd.play("pickup");
         },
         // footprint (axis-aligned half extents) of a defense
         foot(d) {
@@ -14263,21 +15760,28 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         /* ----- host / offline simulation ----- */
         update(dt) {
           if (!this.on()) return;
-          // supply crates: picked up by survivors, relocate every 60 s
+          // supply crates: picked up by survivors · ALL boxes relocate together every 60 s
+          G.boxT = (G.boxT === undefined ? BOX_MOVE : G.boxT) - dt;
+          if (G.boxT <= 0) {
+            G.boxT = BOX_MOVE;
+            this.moveBoxes();
+          }
           for (let i = G.drops.length - 1; i >= 0; i--) {
             const d = G.drops[i];
-            d.t -= dt;
-            if (d.t <= 0) {
-              burst(d.x, 0.6, d.z, 10, [1, 0.9, 0.4], 3, 0.15, 1, -1, 0.5);
-              const p = randomReachable();
-              d.x = p[0];
-              d.z = p[1];
-              d.t = 60;
-              continue;
-            }
+            d.t = G.boxT;
             for (const a of G.actors) {
-              if (!a.alive || a.zombie || a.clone || !(a.isPlayer || a.remote) || a.held) continue;
-              if (Math.hypot(a.x - d.x, a.z - d.z) > 1.3 || a.y > 1.6) continue;
+              if (!a.alive || a.zombie || a.clone || !(a.isPlayer || a.remote)) continue;
+              if (Math.hypot(a.x - d.x, a.z - d.z) > 1.3 || Math.abs(a.y - groundAtXZ(d.x, d.z)) > 1.6) continue;
+              if (d.kind === "special") {
+                if (a.special) continue;
+                G.drops.splice(i, 1);
+                this.pend.push({ kind: "special", t: 40 });
+                giveSpecial(a, d.item, WEAPONS[d.item].mag);
+                if (a.remote && a.netId) Net.relay(a.netId, { k: "spw", w: d.item, n: WEAPONS[d.item].mag });
+                notify(a, "⚡ " + WEAPONS[d.item].name + " — special weapon in slot 6!", "pickup");
+                break;
+              }
+              if (a.held) continue;
               a.held = d.item;
               G.drops.splice(i, 1);
               this.pend.push({ kind: d.kind, t: 12 });
@@ -14733,6 +16237,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return {
             d: G.deps.map((d) => [d.id, ZD_ITEM_KEYS.indexOf(d.type), r2(d.x), r2(d.z), r2(d.yaw), Math.max(0, Math.round((d.hp / d.maxHp) * 100)), d.ammo | 0, d.user || 0, r2(d.ay), d.fire ? 1 : 0]),
             p: G.drops.map((p) => [p.id, ZD_ITEM_KEYS.indexOf(p.item), r2(p.x), r2(p.z), Math.ceil(p.t)]),
+            bt: r2(G.boxT || 0),
             s: G.scrap | 0,
             u: ZD_UPS.map((u) => G.zup[u[0]]).join(""),
           };
@@ -14744,7 +16249,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             return;
           }
           G.deps = z.d.map((q) => ({ id: q[0], type: ZD_ITEM_KEYS[q[1]], x: q[2], z: q[3], yaw: q[4], hpPct: q[5], ammo: q[6], user: q[7], ay: q[8], fire: q[9] }));
-          G.drops = z.p.map((q) => ({ id: q[0], item: ZD_ITEM_KEYS[q[1]], kind: ZD_ITEMS[ZD_ITEM_KEYS[q[1]]].cat === "skill" ? "skill" : "deploy", x: q[2], z: q[3], t: q[4] }));
+          G.drops = z.p.map((q) => {
+            const cat = (ZD_ITEMS[ZD_ITEM_KEYS[q[1]]] || {}).cat;
+            return { id: q[0], item: ZD_ITEM_KEYS[q[1]], kind: cat === "skill" ? "skill" : cat === "special" ? "special" : "deploy", x: q[2], z: q[3], t: q[4] };
+          });
+          G.boxT = z.bt || 0;
           G.scrap = z.s;
           const up = {};
           ZD_UPS.forEach((u, i) => (up[u[0]] = +z.u[i] || 0));
@@ -14786,10 +16295,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             WD = [0.55, 0.38, 0.2];
           for (const p of G.drops) {
             const sk = p.kind === "skill",
-              col = sk ? [0.75, 0.4, 1] : [1, 0.82, 0.25],
+              sp = p.kind === "special",
+              col = sp ? [0.3, 1, 1] : sk ? [0.75, 0.4, 1] : [1, 0.82, 0.25],
               y = 0.55 + Math.sin(t * 2.2 + p.id) * 0.1,
               r = t * 1.4 + p.id;
-            b.box(p.x, y, p.z, 0.7, 0.7, 0.7, sk ? [0.45, 0.25, 0.6] : [0.62, 0.45, 0.2], 3, r);
+            b.box(p.x, y, p.z, 0.7, 0.7, 0.7, sp ? [0.15, 0.45, 0.55] : sk ? [0.45, 0.25, 0.6] : [0.62, 0.45, 0.2], 3, r);
+            if (sp) b.box(p.x, y, p.z, 0.5, 0.78, 0.5, [0.4, 1, 1], 1, -r);
             b.box(p.x, y, p.z, 0.74, 0.12, 0.74, col, 1, r);
             b.box(p.x, 0.02, p.z, 1.4, 0.02, 1.4, col, 1, -r * 0.5);
             b.box(p.x, 3, p.z, 0.06, 6, 0.06, col.map((v) => v * 0.6), 1.25);
@@ -14874,7 +16385,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         radar(dot) {
           if (!this.on()) return;
           for (const d of G.deps) dot(d.x, d.z, "#7fe0ff", 2.5);
-          for (const p of G.drops) dot(p.x, p.z, p.kind === "skill" ? "#d27bff" : "#ffd23f", 4);
+          for (const p of G.drops) dot(p.x, p.z, p.kind === "special" ? "#5ff" : p.kind === "skill" ? "#d27bff" : "#ffd23f", p.kind === "special" ? 5 : 4);
         },
         /* ----- HUD ----- */
         hud(P) {
@@ -14907,7 +16418,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return d.ammo < it.ammo ? `<b>E</b> refill ${it.name} (${d.ammo}/${it.ammo}) · 25 🔩` : `${it.name} · ammo ${d.ammo}/${it.ammo}`;
         },
         info() {
-          return this.on() ? ` · 🔩 ${G.scrap | 0} scrap · <b>U</b> upgrades` : "";
+          return this.on() ? ` · 🔩 ${G.scrap | 0} scrap · <b>U</b> upgrades · 📦 boxes move in ${Math.max(0, Math.ceil(G.boxT || 0))}s` : "";
         },
       };
       Skills.hud = (P) => ZD.hud(P);
