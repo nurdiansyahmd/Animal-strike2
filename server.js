@@ -18,7 +18,7 @@ const ANIMALS = ['cow', 'chicken', 'pig', 'horse', 'sheep', 'monkey'];
 
 const clients = new Map();   // id -> client
 const rooms = new Map();     // code -> room
-let nextId = 1;
+let nextId = 1, nextNo = 1;
 
 /* ---------------- HTTP (game page + static assets) ---------------- */
 const ROOT = __dirname;
@@ -130,20 +130,35 @@ server.on('upgrade', (req, socket) => {
 const clean = s => String(s || '').replace(/[<>&"'`]/g, '').trim().slice(0, 16) || 'Player';
 const send = (c, o) => c.ws.send(JSON.stringify(o));
 function newCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do { c = ''; for (let i = 0; i < 5; i++) c += A[(Math.random() * A.length) | 0]; } while (rooms.has(c)); return c; }
+// v2.9 room browser / waiting room: room number, room name, password lock, ready state, bots flag
+const cleanRoom = s => String(s || '').replace(/[<>&"'`\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+const cleanPw = s => String(s || '').replace(/[^\x21-\x7e]/g, '').slice(0, 12);
 function roomInfo(r) {
-  return { code: r.code, mode: r.mode, map: r.map, public: r.public, hostId: r.hostId, state: r.state,
-    players: [...r.players].map(id => { const c = clients.get(id); return { id, name: c.name, animal: c.animal, team: c.team }; }) };
+  return { code: r.code, no: r.no, name: r.name, lock: !!r.pw, bots: r.bots !== false, mode: r.mode, map: r.map, public: r.public, hostId: r.hostId, state: r.state,
+    players: [...r.players].map(id => { const c = clients.get(id); return { id, name: c.name, animal: c.animal, team: c.team, ready: !!c.ready }; }) };
 }
-function broadcastRoom(r, ev) { const s = JSON.stringify({ t: 'room', room: roomInfo(r), ev: ev || {} }); for (const id of r.players) clients.get(id).ws.send(s); }
-function roomList() { return [...rooms.values()].filter(r => r.public).map(r => ({ code: r.code, mode: r.mode, map: r.map, n: r.players.size, max: MAX_PLAYERS, state: r.state })); }
-function createRoom(c, mode, map, pub) {
-  const r = { code: newCode(), mode: MODES.includes(mode) ? mode : 'tdm', map: (map >= 0 && map < MAP_COUNT) ? map | 0 : (Math.random() * MAP_COUNT) | 0,
+function broadcastRoom(r, ev) {
+  const info = roomInfo(r), s = JSON.stringify({ t: 'room', room: info, ev: ev || {} });
+  const sh = JSON.stringify({ t: 'room', room: Object.assign({}, info, { pw: r.pw || '' }), ev: ev || {} }); // only the host sees the password
+  for (const id of r.players) clients.get(id).ws.send(id === r.hostId ? sh : s);
+}
+function roomList() {
+  return [...rooms.values()].filter(r => r.public).sort((a, b) => a.no - b.no).map(r => {
+    const h = clients.get(r.hostId);
+    return { code: r.code, no: r.no, name: r.name, host: h ? h.name : '', lock: !!r.pw, bots: r.bots !== false, mode: r.mode, map: r.map, n: r.players.size, max: MAX_PLAYERS, state: r.state };
+  });
+}
+function lobbyUsers() { const out = []; for (const c of clients.values()) if (!c.room && c.named) { out.push({ id: c.id, name: c.name, animal: c.animal }); if (out.length >= 60) break; } return out; }
+function createRoom(c, mode, map, pub, name, pw, bots) {
+  const no = nextNo; nextNo = nextNo >= 999 ? 1 : nextNo + 1;
+  const r = { code: newCode(), no, name: cleanRoom(name) || (c.name + "'s room").slice(0, 24), pw: cleanPw(pw), bots: bots !== false,
+    mode: MODES.includes(mode) ? mode : 'tdm', map: (map >= 0 && map < MAP_COUNT) ? map | 0 : (Math.random() * MAP_COUNT) | 0,
     public: !!pub, hostId: c.id, state: 'lobby', players: new Set(), created: Date.now() };
   rooms.set(r.code, r); return r;
 }
 function joinRoom(c, r) {
   if (c.room === r.code) return broadcastRoom(r, {});
-  leaveRoom(c); r.players.add(c.id); c.room = r.code; c.team = null;
+  leaveRoom(c); r.players.add(c.id); c.room = r.code; c.team = null; c.ready = false;
   broadcastRoom(r, { joined: c.id });
 }
 function leaveRoom(c) {
@@ -168,33 +183,40 @@ function handle(c, m) {
     case 'ping': return send(c, { t: 'pong', c: m.c });
     case 'chat': {
       // v2.7 in-game chat: validated + rate-limited, broadcast to the room (sender gets an echo)
-      if (!r) return;
+      // v2.9 outside a room the message goes to the lobby channel (everyone browsing rooms)
       const text = String(m.text || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
       if (!text) return;
       const now = Date.now();
       c.chatT = (c.chatT || []).filter(t => now - t < 5000);
       if (c.chatT.length >= 5 || now - (c.chatLast || 0) < 600) return send(c, { t: 'chat', id: 0, name: 'SERVER', tm: null, team: false, text: 'Slow down - too many messages' });
       c.chatT.push(now); c.chatLast = now;
+      if (!r) {
+        const out = JSON.stringify({ t: 'chat', id: c.id, name: c.name, tm: null, team: false, lobby: true, text });
+        for (const o of clients.values()) if (!o.room) o.ws.send(out);
+        return;
+      }
       const tm = ['T', 'CT', 'Z'].includes(m.tm) ? m.tm : null;
       const out = JSON.stringify({ t: 'chat', id: c.id, name: c.name, tm, team: !!m.team && !!tm, text });
       for (const id of r.players) clients.get(id).ws.send(out);
       return;
     }
     case 'hello':
-      c.name = clean(m.name); if (ANIMALS.includes(m.animal)) c.animal = m.animal;
+      c.name = clean(m.name); c.named = true; if (ANIMALS.includes(m.animal)) c.animal = m.animal;
       if (r) broadcastRoom(r, {}); return;
-    case 'list': return send(c, { t: 'rooms', list: roomList() });
+    case 'list': return send(c, { t: 'rooms', list: roomList(), lobby: lobbyUsers(), online: clients.size });
     case 'quick': {
       const mode = MODES.includes(m.mode) ? m.mode : 'tdm';
-      const cand = [...rooms.values()].filter(x => x.public && x.mode === mode && x.players.size < MAX_PLAYERS && x.code !== c.room)
+      const cand = [...rooms.values()].filter(x => x.public && !x.pw && x.mode === mode && x.players.size < MAX_PLAYERS && x.code !== c.room)
         .sort((a, b) => b.players.size - a.players.size);
-      return joinRoom(c, cand[0] || createRoom(c, mode, m.map, true));
+      return joinRoom(c, cand[0] || createRoom(c, mode, m.map, true, '', '', m.bots));
     }
-    case 'create': return joinRoom(c, createRoom(c, m.mode, m.map, m.pub));
+    case 'create': return joinRoom(c, createRoom(c, m.mode, m.map, m.pub, m.name, m.pw, m.bots));
     case 'join': {
       const t = rooms.get(String(m.code || '').toUpperCase().trim());
       if (!t) return send(c, { t: 'error', msg: 'Room not found' });
       if (t.players.size >= MAX_PLAYERS) return send(c, { t: 'error', msg: 'Room is full' });
+      if (t.pw && c.room !== t.code && String(m.pw || '') !== t.pw)
+        return send(c, { t: 'error', code: 'pw', room: t.code, name: t.name, msg: m.pw ? 'Wrong password' : 'This room is locked' });
       return joinRoom(c, t);
     }
     case 'leave': leaveRoom(c); return send(c, { t: 'left' });
@@ -202,21 +224,35 @@ function handle(c, m) {
       if (m.name) c.name = clean(m.name);
       if (ANIMALS.includes(m.animal)) c.animal = m.animal;
       if (m.team === 'T' || m.team === 'CT' || m.team === null) c.team = m.team;
+      if (typeof m.ready === 'boolean') c.ready = m.ready;
       if (r) broadcastRoom(r, {}); return;
+    case 'kick': {
+      if (!r || r.hostId !== c.id) return;
+      const v = clients.get(+m.id);
+      if (!v || v === c || v.room !== r.code) return;
+      leaveRoom(v); return send(v, { t: 'kicked', room: r.code, name: r.name });
+    }
     case 'cfg':
       if (!r || r.hostId !== c.id) return;
       if (MODES.includes(m.mode)) r.mode = m.mode;
       if (m.map >= 0 && m.map < MAP_COUNT) r.map = m.map | 0;
       if (typeof m.pub === 'boolean') r.public = m.pub;
+      if (typeof m.bots === 'boolean') r.bots = m.bots;
+      if (typeof m.name === 'string') r.name = cleanRoom(m.name) || r.name;
+      if (typeof m.pw === 'string') r.pw = cleanPw(m.pw);
       return broadcastRoom(r, {});
     case 'state':
       if (!r || r.hostId !== c.id || !['lobby', 'playing'].includes(m.state)) return;
-      if (r.state !== m.state) { r.state = m.state; broadcastRoom(r, {}); } return;
+      if (r.state !== m.state) {
+        r.state = m.state;
+        if (m.state === 'playing') for (const id of r.players) clients.get(id).ready = false; // back to "not ready" for the next match
+        broadcastRoom(r, {});
+      } return;
   }
 }
 
 function onConnect(ws) {
-  const c = { id: nextId++, ws, name: 'Player', animal: 'cow', team: null, room: null, n: 0, win: Date.now() };
+  const c = { id: nextId++, ws, name: 'Player', animal: 'cow', team: null, ready: false, named: false, room: null, n: 0, win: Date.now() };
   clients.set(c.id, c);
   ws.onmsg = s => {
     const now = Date.now(); if (now - c.win > 1000) { c.win = now; c.n = 0; }

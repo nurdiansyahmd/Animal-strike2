@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ovus</title>
+    <title>Animal Strike</title>
     <style>
       * {
         box-sizing: border-box;
@@ -1513,6 +1513,1112 @@
       #zup .zr small { grid-column: 2 / 5; opacity: 0.75; font-size: 10px; }
       #zup .st { color: #ffd23f; letter-spacing: 1px; }
       #zup .c { text-align: right; font-weight: 800; white-space: nowrap; }
+      /* =====================================================================
+         v2.9 ONLINE LOBBY + ROOM — tactical "room browser" layout
+         (room list · chat tabs · waiting list · team slots · room settings)
+         ===================================================================== */
+      .screen.pbs {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+        background:
+          linear-gradient(90deg, rgba(6, 10, 18, 0.08) 0%, rgba(6, 10, 18, 0.25) 30%, rgba(6, 10, 18, 0.82) 42%, rgba(6, 10, 18, 0.9) 100%),
+          linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 80%, rgba(0, 0, 0, 0.55));
+        overflow: hidden;
+      }
+      .pbs .pb-shell {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+      }
+      .pb-top {
+        height: 38px;
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 14px;
+        background: linear-gradient(180deg, #1a2333, #0c111a);
+        border-bottom: 1px solid #2c3a52;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+        font-size: 13px;
+      }
+      .pb-brand {
+        font-weight: 900;
+        letter-spacing: 2px;
+        color: #ffd23f;
+        white-space: nowrap;
+        text-shadow: 0 0 10px rgba(255, 170, 40, 0.4);
+      }
+      .pb-brand small {
+        color: #3fb3ff;
+        font-size: 11px;
+        margin-left: 4px;
+        letter-spacing: 3px;
+      }
+      .pb-crumb {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: #c9d6ea;
+      }
+      .pb-crumb b {
+        color: #fff;
+      }
+      .pb-crumb .pb-code {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 1px 8px;
+        border-radius: 3px;
+        background: #0a0e15;
+        border: 1px solid #34465f;
+        color: #ffd23f;
+        font-weight: 800;
+        letter-spacing: 3px;
+      }
+      .pb-top .ostat {
+        padding: 3px 9px;
+        font-size: 12px;
+        border-radius: 3px;
+        white-space: nowrap;
+      }
+      .pb-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        gap: 0;
+        padding: 10px 12px 8px;
+      }
+      /* left: character showcase over the live 3D map backdrop */
+      .pb-char {
+        flex: 1 1 34%;
+        min-width: 0;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: flex-start;
+        padding: 0 18px 6px 6px;
+      }
+      .pb-hero {
+        position: absolute;
+        left: 50%;
+        top: 46%;
+        transform: translate(-50%, -50%);
+        width: min(300px, 26vw);
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+      .pb-hero::before {
+        content: "";
+        position: absolute;
+        inset: 8%;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(63, 179, 255, 0.35), rgba(63, 179, 255, 0) 68%);
+      }
+      .pb-hero::after {
+        content: "";
+        position: absolute;
+        bottom: 6%;
+        left: 18%;
+        right: 18%;
+        height: 14%;
+        border-radius: 50%;
+        background: radial-gradient(ellipse, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) 70%);
+      }
+      .pb-hero span {
+        position: relative;
+        z-index: 1;
+        font-size: min(190px, 16vw);
+        line-height: 1;
+        filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.6));
+        animation: pbFloat 3.2s ease-in-out infinite;
+      }
+      @keyframes pbFloat {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+      }
+      .pb-card {
+        position: relative;
+        z-index: 2;
+        width: min(290px, 100%);
+        background: rgba(8, 12, 20, 0.86);
+        border: 1px solid #2c3a52;
+        border-top: 2px solid #3fb3ff;
+        padding: 9px 11px;
+        font-size: 12px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      }
+      .pb-card .pb-pname {
+        font-size: 16px;
+        font-weight: 800;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .pb-card .pb-pname button {
+        margin-left: auto;
+      }
+      .pb-card .pb-kv {
+        display: grid;
+        grid-template-columns: 74px 1fr;
+        gap: 2px 8px;
+        margin-top: 6px;
+        color: #9fb0c8;
+      }
+      .pb-card .pb-kv b {
+        color: #e8f0ff;
+        font-weight: 600;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .pb-anim {
+        display: flex;
+        gap: 4px;
+        margin-top: 8px;
+      }
+      .pb-anim button {
+        flex: 1;
+        font-size: 20px;
+        padding: 3px 0;
+        background: #141c2a;
+        border: 1px solid #2c3a52;
+        border-radius: 3px;
+        cursor: pointer;
+        filter: grayscale(0.6);
+        opacity: 0.7;
+      }
+      .pb-anim button:hover {
+        opacity: 1;
+        filter: none;
+      }
+      .pb-anim button.sel {
+        border-color: #3fb3ff;
+        background: #173353;
+        opacity: 1;
+        filter: none;
+        box-shadow: inset 0 0 8px rgba(63, 179, 255, 0.5);
+      }
+      /* right: main window */
+      .pb-main {
+        flex: 0 1 760px;
+        min-width: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-height: 0;
+      }
+      .pb-box {
+        background: rgba(10, 15, 24, 0.94);
+        border: 1px solid #2c3a52;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        min-height: 0;
+      }
+      .pb-boxhead {
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #cfe0f5;
+        background: linear-gradient(180deg, #24324a, #151e2d);
+        border-bottom: 1px solid #2c3a52;
+      }
+      /* room list */
+      .pb-list {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        min-height: 200px;
+      }
+      .pb-filter {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        padding: 5px 6px 0;
+      }
+      .pb-filter .pb-tab {
+        min-width: 74px;
+      }
+      .pb-filter .pb-fcount {
+        margin-left: auto;
+        font-size: 12px;
+        color: #8fa3bf;
+        padding-right: 6px;
+      }
+      .pb-rgrid {
+        display: grid;
+        grid-template-columns: 46px 92px 1fr 1.5fr 58px 58px 58px 50px;
+        align-items: center;
+        gap: 6px;
+        padding: 0 8px;
+      }
+      .pb-thead {
+        height: 26px;
+        font-size: 12px;
+        color: #a9bad3;
+        background: linear-gradient(180deg, #1d293d, #121a27);
+        border-top: 1px solid #2c3a52;
+        border-bottom: 1px solid #2c3a52;
+        margin-top: 5px;
+      }
+      .pb-tbody {
+        flex: 1;
+        overflow-y: auto;
+        min-height: 0;
+      }
+      .pb-room {
+        height: 31px;
+        font-size: 13px;
+        color: #e6eefb;
+        border-bottom: 1px solid rgba(60, 80, 110, 0.35);
+        cursor: pointer;
+      }
+      .pb-room:nth-child(even) {
+        background: rgba(255, 255, 255, 0.025);
+      }
+      .pb-room:hover {
+        background: rgba(63, 179, 255, 0.12);
+      }
+      .pb-room.sel {
+        background: linear-gradient(90deg, rgba(63, 179, 255, 0.32), rgba(63, 179, 255, 0.12));
+        outline: 1px solid #3fb3ff;
+        outline-offset: -1px;
+      }
+      .pb-room.dim {
+        color: #74849b;
+      }
+      .pb-room > span {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .pb-mb {
+        display: inline-block;
+        width: 84px;
+        text-align: center;
+        font-size: 9.5px;
+        font-weight: 900;
+        line-height: 1.05;
+        padding: 2px 0;
+        border-radius: 2px;
+        letter-spacing: 0.5px;
+        color: #fff;
+        text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+      }
+      .pb-mb.tdm {
+        background: linear-gradient(180deg, #c0393b, #7d1b1d);
+      }
+      .pb-mb.bomb {
+        background: linear-gradient(180deg, #3f9c6b, #20583b);
+      }
+      .pb-mb.zombie {
+        background: linear-gradient(180deg, #7b5bc4, #3f2a78);
+      }
+      .pb-ic {
+        display: flex;
+        gap: 3px;
+        font-size: 13px;
+      }
+      .pb-ic i {
+        font-style: normal;
+        width: 22px;
+        height: 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #0b1019;
+        border: 1px solid #34465f;
+        border-radius: 2px;
+      }
+      .pb-st-play {
+        color: #ffd23f;
+      }
+      .pb-st-wait {
+        color: #7dff9a;
+      }
+      .pb-st-lock {
+        color: #8b98ab;
+      }
+      .pb-st-full {
+        color: #ff7a6a;
+      }
+      .pb-sig {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 1.5px;
+        height: 14px;
+      }
+      .pb-sig i {
+        width: 3px;
+        background: #33404f;
+        border-radius: 1px;
+      }
+      .pb-sig i.on {
+        background: #4fe06a;
+      }
+      .pb-sig.mid i.on {
+        background: #ffd23f;
+      }
+      .pb-sig.bad i.on {
+        background: #ff5a4a;
+      }
+      .pb-empty {
+        padding: 22px;
+        text-align: center;
+        color: #7d8ca3;
+        font-size: 13px;
+      }
+      /* tabs + generic buttons */
+      .pb-tab {
+        height: 24px;
+        padding: 0 12px;
+        font: inherit;
+        font-size: 12px;
+        color: #cfe6ff;
+        background: linear-gradient(180deg, #23344f, #17233a);
+        border: 1px solid #2c3a52;
+        cursor: pointer;
+      }
+      .pb-tab.on {
+        color: #fff;
+        background: linear-gradient(180deg, #2ab0ff, #0a78d0);
+        border-color: #5cc6ff;
+      }
+      .pb-btn {
+        height: 34px;
+        padding: 0 16px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        color: #d7e6fa;
+        background: linear-gradient(180deg, #26344b, #151d2b);
+        border: 1px solid #3a4c68;
+        border-radius: 2px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .pb-btn:hover:not(:disabled) {
+        border-color: #5cc6ff;
+        color: #fff;
+      }
+      .pb-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .pb-ibtn {
+        width: 46px;
+        height: 42px;
+        font-size: 20px;
+        padding: 0;
+        color: #dfeeff;
+      }
+      /* chat + waiting list */
+      .pb-row2 {
+        flex: 0 0 196px;
+        display: flex;
+        gap: 6px;
+        min-height: 0;
+      }
+      .pb-chat {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .pb-ctabs {
+        display: flex;
+        gap: 3px;
+        padding: 4px 4px 0;
+      }
+      .pb-ctabs .pb-tab {
+        flex: 0 0 auto;
+        min-width: 70px;
+      }
+      .pb-clog {
+        flex: 1;
+        min-height: 60px;
+        overflow-y: auto;
+        margin: 4px 4px 0;
+        padding: 4px 8px;
+        background: #05080d;
+        border: 1px solid #1e2a3c;
+        font-size: 12.5px;
+        line-height: 1.5;
+        user-select: text;
+      }
+      .pb-clog .m-sys {
+        color: #ffb347;
+      }
+      .pb-clog .m-info {
+        color: #4fb8ff;
+      }
+      .pb-clog .m-gen {
+        color: #e8eef8;
+      }
+      .pb-clog .m-team {
+        color: #7dff8a;
+      }
+      .pb-clog .m-me {
+        color: #ffe680;
+      }
+      .pb-clog .m-lobby {
+        color: #7dffb0;
+      }
+      .pb-clog b {
+        font-weight: 700;
+      }
+      .pb-cbar {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+      }
+      .pb-cbar select,
+      .pb-cbar input {
+        height: 26px;
+        font: inherit;
+        font-size: 12.5px;
+        color: #e8eef8;
+        background: #0a0f17;
+        border: 1px solid #2c3a52;
+        border-radius: 2px;
+        padding: 0 6px;
+      }
+      .pb-cbar select {
+        width: 96px;
+      }
+      .pb-cbar input {
+        flex: 1;
+        min-width: 0;
+        user-select: text;
+      }
+      .pb-cbar input:focus,
+      .pb-in:focus {
+        outline: none;
+        border-color: #3fb3ff;
+      }
+      .pb-wait {
+        flex: 0 0 220px;
+        display: flex;
+        flex-direction: column;
+      }
+      .pb-wlist {
+        flex: 1;
+        overflow-y: auto;
+        min-height: 0;
+      }
+      .pb-wrow {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 26px;
+        padding: 0 8px;
+        font-size: 12.5px;
+        border-bottom: 1px solid rgba(60, 80, 110, 0.3);
+      }
+      .pb-wrow .pa {
+        width: 22px;
+        height: 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #0b1019;
+        border: 1px solid #34465f;
+        font-size: 13px;
+      }
+      .pb-wrow.me {
+        background: rgba(255, 210, 63, 0.12);
+        color: #ffe680;
+      }
+      /* bottom actions */
+      .pb-actions {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .pb-actions .pb-sp {
+        flex: 1;
+      }
+      .pb-quick {
+        height: 46px;
+        min-width: 150px;
+        padding: 0 18px;
+        font: inherit;
+        font-size: 20px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 1px;
+        line-height: 1;
+        color: #fff;
+        background: linear-gradient(180deg, #2bb5ff, #0767c2);
+        border: 1px solid #7fd4ff;
+        border-radius: 2px;
+        cursor: pointer;
+        text-align: left;
+        box-shadow: 0 0 14px rgba(43, 181, 255, 0.35);
+      }
+      .pb-quick small {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 2px;
+        opacity: 0.85;
+      }
+      .pb-quick:hover {
+        filter: brightness(1.12);
+      }
+      .pb-botbtn {
+        min-width: 120px;
+        background: linear-gradient(180deg, #46d46a, #1d7a35);
+        border-color: #8ff0a6;
+        box-shadow: 0 0 14px rgba(70, 212, 106, 0.35);
+      }
+      .pb-qmode {
+        height: 46px;
+        font: inherit;
+        font-size: 12px;
+        color: #dfeeff;
+        background: #0e1520;
+        border: 1px solid #3a4c68;
+        padding: 0 6px;
+      }
+      .pb-start {
+        height: 46px;
+        min-width: 150px;
+        font: inherit;
+        font-size: 19px;
+        font-weight: 900;
+        letter-spacing: 2px;
+        color: #fff;
+        background: linear-gradient(180deg, #8f9aa9, #4f5a69);
+        border: 1px solid #c3ccd8;
+        border-radius: 2px;
+        cursor: pointer;
+      }
+      .pb-start.go {
+        background: linear-gradient(180deg, #2bb5ff, #0767c2);
+        border-color: #7fd4ff;
+        box-shadow: 0 0 14px rgba(43, 181, 255, 0.4);
+      }
+      .pb-start.ready {
+        background: linear-gradient(180deg, #46d46a, #1d7a35);
+        border-color: #8ff0a6;
+      }
+      .pb-start:hover:not(:disabled) {
+        filter: brightness(1.12);
+      }
+      .pb-start:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .pb-exit {
+        height: 46px;
+        min-width: 96px;
+        font-size: 16px;
+      }
+      .pb-wait-txt {
+        font-size: 12px;
+        color: #9fb0c8;
+        max-width: 230px;
+        line-height: 1.3;
+      }
+      /* bottom nav bar */
+      .pb-nav {
+        flex: 0 0 auto;
+        height: 52px;
+        display: flex;
+        justify-content: flex-end;
+        align-items: stretch;
+        gap: 2px;
+        padding: 0 12px;
+        background: linear-gradient(180deg, #1a2333, #0b1018);
+        border-top: 1px solid #2c3a52;
+      }
+      .pb-nav button {
+        min-width: 78px;
+        font: inherit;
+        font-size: 10.5px;
+        color: #b9c9de;
+        background: linear-gradient(180deg, #1f2b3f, #121a27);
+        border: 1px solid #2c3a52;
+        border-top: 0;
+        border-bottom: 0;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+      }
+      .pb-nav button b {
+        font-size: 20px;
+        font-weight: 400;
+        line-height: 1.1;
+      }
+      .pb-nav button:hover {
+        color: #fff;
+        background: linear-gradient(180deg, #2ab0ff, #0a78d0);
+      }
+      .pb-nav .pb-pw:hover {
+        background: linear-gradient(180deg, #e24a3b, #8c1d14);
+      }
+      .pb-nav .pb-navl {
+        margin-right: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        color: #8fa3bf;
+      }
+      /* ---- room: team slots ---- */
+      .pb-slots {
+        flex: 0 0 auto;
+        padding: 4px;
+      }
+      .pb-teamhead {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        margin-bottom: 3px;
+      }
+      .pb-th {
+        height: 24px;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 1.5px;
+        color: #fff;
+        border: 1px solid transparent;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 10px;
+      }
+      .pb-th.T {
+        background: linear-gradient(90deg, #8e2420, #4a1311);
+        border-color: #b4423a;
+      }
+      .pb-th.CT {
+        background: linear-gradient(90deg, #1d4a96, #10284f);
+        border-color: #3d6fc4;
+      }
+      .pb-th.Z {
+        background: linear-gradient(90deg, #3d6b23, #1f3812);
+        border-color: #5f9a3a;
+        cursor: default;
+      }
+      .pb-th small {
+        font-weight: 600;
+        opacity: 0.85;
+        letter-spacing: 0;
+      }
+      .pb-th:hover:not(.Z):not(:disabled) {
+        filter: brightness(1.2);
+      }
+      .pb-slotgrid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-auto-flow: column;
+        grid-template-rows: repeat(5, 30px);
+        gap: 2px 4px;
+      }
+      .pb-slot {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 6px 0 4px;
+        font-size: 13px;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        min-width: 0;
+      }
+      .pb-slot.T {
+        background: linear-gradient(90deg, rgba(120, 28, 24, 0.75), rgba(70, 18, 16, 0.6));
+      }
+      .pb-slot.CT {
+        background: linear-gradient(90deg, rgba(26, 58, 118, 0.75), rgba(16, 34, 70, 0.6));
+      }
+      .pb-slot.Z {
+        background: linear-gradient(90deg, rgba(48, 84, 30, 0.72), rgba(26, 46, 18, 0.6));
+      }
+      .pb-slot.empty {
+        background: rgba(12, 17, 26, 0.85);
+        color: #5d6b80;
+        font-size: 12px;
+      }
+      .pb-slot.empty.join {
+        cursor: pointer;
+      }
+      .pb-slot.empty.join:hover {
+        color: #cfe6ff;
+        border-color: #3fb3ff;
+      }
+      .pb-slot.me {
+        outline: 1px solid #ffd23f;
+        outline-offset: -1px;
+        box-shadow: inset 0 0 10px rgba(255, 210, 63, 0.25);
+      }
+      .pb-slot .sn {
+        width: 18px;
+        font-size: 10.5px;
+        font-weight: 800;
+        color: rgba(255, 255, 255, 0.55);
+        text-align: right;
+      }
+      .pb-slot .sa {
+        width: 24px;
+        height: 22px;
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        font-size: 15px;
+      }
+      .pb-slot .snm {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-weight: 600;
+        color: #fff;
+      }
+      .pb-slot .snm small {
+        font-weight: 400;
+        color: #ffe680;
+      }
+      .pb-slot .sst {
+        flex: 0 0 auto;
+        width: 50px;
+        height: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.5px;
+        border-radius: 2px;
+        color: #fff;
+        background: #3a4352;
+      }
+      .pb-slot .sst.play {
+        background: linear-gradient(180deg, #e2453b, #9a1d16);
+      }
+      .pb-slot .sst.host {
+        background: linear-gradient(180deg, #ffcf3f, #b8860b);
+        color: #2a1a00;
+      }
+      .pb-slot .sst.ready {
+        background: linear-gradient(180deg, #2ab0ff, #0a6fc0);
+      }
+      .pb-slot .sst.bot {
+        background: #2a3240;
+        color: #8d9bb0;
+      }
+      .pb-slot .skick {
+        position: absolute;
+        right: 60px;
+        width: 20px;
+        height: 18px;
+        font-size: 11px;
+        line-height: 1;
+        padding: 0;
+        color: #fff;
+        background: #8c1d14;
+        border: 1px solid #e2453b;
+        border-radius: 2px;
+        cursor: pointer;
+        display: none;
+      }
+      .pb-slot:hover .skick {
+        display: block;
+      }
+      /* ---- room: map + settings ---- */
+      .pb-cfg {
+        flex: 0 0 auto;
+        display: flex;
+        gap: 8px;
+        padding: 6px;
+      }
+      .pb-mapcol {
+        flex: 0 0 214px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .pb-mapprev {
+        position: relative;
+        height: 120px;
+        border: 1px solid #3a4c68;
+        background: #000;
+        overflow: hidden;
+      }
+      .pb-mapprev canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        object-fit: cover;
+      }
+      .pb-mapprev .pb-mb {
+        position: absolute;
+        right: 4px;
+        bottom: 4px;
+      }
+      .pb-mapprev .pb-mapn {
+        position: absolute;
+        left: 0;
+        top: 0;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        background: rgba(0, 0, 0, 0.65);
+        color: #fff;
+      }
+      .pb-mapsel {
+        display: flex;
+        gap: 4px;
+      }
+      .pb-mapsel .pb-btn {
+        width: 34px;
+        height: 28px;
+        padding: 0;
+        font-size: 15px;
+        font-weight: 900;
+      }
+      .pb-mapsel select {
+        flex: 1;
+        min-width: 0;
+        height: 28px;
+        font: inherit;
+        font-size: 13px;
+        color: #e8eef8;
+        background: linear-gradient(180deg, #26344b, #151d2b);
+        border: 1px solid #3a4c68;
+        border-radius: 2px;
+        padding: 0 6px;
+        text-align-last: center;
+      }
+      .pb-cfggrid {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px 12px;
+        align-content: start;
+      }
+      .pb-f {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .pb-f > label {
+        font-size: 11px;
+        color: #8fa3bf;
+      }
+      .pb-f.wide {
+        grid-column: span 2;
+      }
+      .pb-inrow {
+        display: flex;
+        gap: 3px;
+      }
+      .pb-in {
+        flex: 1;
+        min-width: 0;
+        height: 24px;
+        font: inherit;
+        font-size: 12.5px;
+        color: #e8eef8;
+        background: #0a0f17;
+        border: 1px solid #2c3a52;
+        border-radius: 2px;
+        padding: 0 7px;
+        user-select: text;
+      }
+      .pb-in:disabled {
+        color: #8d9bb0;
+      }
+      .pb-inrow .pb-btn {
+        height: 24px;
+        width: 28px;
+        padding: 0;
+      }
+      .pb-step {
+        display: flex;
+        align-items: stretch;
+        height: 24px;
+      }
+      .pb-step button {
+        width: 24px;
+        font-size: 10px;
+        color: #cfe6ff;
+        background: linear-gradient(180deg, #2b3b55, #172235);
+        border: 1px solid #3a4c68;
+        cursor: pointer;
+        padding: 0;
+      }
+      .pb-step button:hover:not(:disabled) {
+        background: linear-gradient(180deg, #2ab0ff, #0a78d0);
+      }
+      .pb-step button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .pb-step span {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12.5px;
+        color: #fff;
+        background: #0a0f17;
+        border-top: 1px solid #2c3a52;
+        border-bottom: 1px solid #2c3a52;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .pb-room-chat {
+        flex: 1 1 auto;
+        min-height: 130px;
+      }
+      /* ---- modal ---- */
+      #pbModal {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      #pbModal.show {
+        display: flex;
+      }
+      .pb-dlg {
+        width: min(420px, 94vw);
+        background: #0d131e;
+        border: 1px solid #3a4c68;
+        border-top: 2px solid #3fb3ff;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
+      }
+      .pb-dlg .pb-boxhead {
+        height: 30px;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 1.5px;
+      }
+      .pb-dlgb {
+        padding: 12px 14px;
+        display: grid;
+        gap: 9px;
+        font-size: 13px;
+        color: #cfdcef;
+      }
+      .pb-dlgb .pb-in {
+        height: 30px;
+        font-size: 14px;
+      }
+      .pb-dlgb .pb-step {
+        height: 28px;
+      }
+      .pb-dlgf {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+        padding: 0 14px 12px;
+      }
+      .pb-dlgf .pb-btn.go {
+        background: linear-gradient(180deg, #2bb5ff, #0767c2);
+        border-color: #7fd4ff;
+        color: #fff;
+      }
+      .pb-err {
+        color: #ff8a7a;
+        font-size: 12px;
+        min-height: 14px;
+      }
+      @media (max-width: 1000px) {
+        .pb-char {
+          display: none;
+        }
+        .pb-main {
+          flex: 1 1 auto;
+        }
+        .screen.pbs {
+          background: rgba(6, 10, 18, 0.82);
+        }
+      }
+      @media (max-width: 700px), (max-height: 640px) {
+        .screen.pbs {
+          overflow: auto;
+        }
+        .pbs .pb-shell {
+          height: auto;
+          min-height: 100%;
+        }
+        .pb-body {
+          padding: 6px;
+        }
+        .pb-list {
+          min-height: 260px;
+        }
+        .pb-row2 {
+          flex: 0 0 auto;
+          flex-direction: column;
+        }
+        .pb-row2 .pb-chat {
+          height: 190px;
+        }
+        .pb-wait {
+          flex: 0 0 150px;
+        }
+        .pb-rgrid {
+          grid-template-columns: 36px 84px 1fr 52px 48px;
+        }
+        .pb-rgrid > :nth-child(3),
+        .pb-rgrid > :nth-child(5),
+        .pb-rgrid > :nth-child(8) {
+          display: none;
+        }
+        .pb-cfg {
+          flex-direction: column;
+        }
+        .pb-mapcol {
+          flex: 0 0 auto;
+        }
+        .pb-room-chat {
+          min-height: 190px;
+        }
+        .pb-actions {
+          flex-wrap: wrap;
+        }
+        .pb-nav button {
+          min-width: 58px;
+        }
+        .pb-nav .pb-navl {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1596,172 +2702,154 @@
       </div>
     </div>
 
-    <div id="menu" class="screen show">
-      <div class="panel">
-        <h1>🐮 ANIMAL STRIKE</h1>
-        <div class="tag">
-          Counter-Strike style FPS — farm animals with guns. Play offline with
-          bots, or online with friends.
-        </div>
-        <h2>Game mode</h2>
-        <div id="modes" class="grid"></div>
-        <h2>Map</h2>
-        <div id="maps" class="grid"></div>
-        <div class="row2">
-          <div>
-            <h2>Your animal</h2>
-            <div id="animals" class="grid"></div>
-          </div>
-          <div>
-            <div id="teamRow">
-              <h2>Team</h2>
-              <div id="teams" class="grid"></div>
-            </div>
-            <h2>Bots</h2>
-            <div id="botsOpt" class="grid"></div>
-            <div id="diffRow">
-              <h2>Bot difficulty</h2>
-              <div id="diffs" class="grid"></div>
-            </div>
-            <div id="zrRow">
-              <h2>Zombie rounds</h2>
-              <div id="zrounds" class="grid"></div>
-            </div>
-          </div>
-        </div>
-        <div id="skillGuide" class="sguide"></div>
-        <div class="actions">
-          <button id="play" class="big">▶ PLAY OFFLINE</button
-          ><button id="openOnline" class="big alt">🌐 PLAY ONLINE</button
-          ><button id="openLoadout" class="ghost">🔫 Weapon Tab (T)</button
-          ><button id="openInv" class="ghost">🎒 Inventory (equipment)</button
-          ><button id="openSettings" class="ghost">
-            ⚙ Settings (mouse · crosshair · graphics · FPS)
-          </button>
-        </div>
-        <div class="keys">
-          <kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim · <kbd>LMB</kbd> fire /
-          attack / throw · <kbd>RMB</kbd> aim (ADS) / scope — all weapons ·
-          <kbd>RMB</kbd>+<kbd>LMB</kbd> heavy melee · <kbd>T</kbd> Weapon Tab ·
-          <kbd>B</kbd> quick select · <kbd>1</kbd> primary ·
-          <kbd>2</kbd> secondary · <kbd>3</kbd> melee · <kbd>4</kbd> grenade ·
-          <kbd>5</kbd> smoke/flash · <kbd>Q</kbd> last weapon ·
-          <kbd>Space</kbd> jump · <kbd>Shift</kbd> walk · <kbd>C</kbd> crouch ·
-          <kbd>R</kbd> reload · <kbd>G</kbd> use item / place defense (zombie) · <kbd>U</kbd> upgrades (zombie) ·
-          <kbd>E</kbd> plant/defuse · use / refill defense · <kbd>Tab</kbd> scores ·
-          <kbd>Esc</kbd> pause<br />
-          Primary: AK17 · M4A1 · AWM · SHOTGUN · BAZOOKA — Secondary: GLOCK-18 ·
-          DUAL BERETTAS · TEC-9 · DESERT EAGLE · R8 REVOLVER — Melee: KNIFE ·
-          BASEBALL STICK · KATANA · SWORD · GOLF STICK — Grenade: HE GRENADE ·
-          MOLOTOV — Smoke: SMOKE · FLASHBANG — Items: ➕ Medikit, 🦺 Armor
-          refill, ⛑ Armor patch +25 — 🎒 Inventory: helmet · vest · shoes
-        </div>
-      </div>
-    </div>
-
-    <div id="online" class="screen">
-      <div class="panel">
-        <h1 style="font-size: 32px">🌐 ONLINE MULTIPLAYER</h1>
-        <div class="tag">
-          Quick Match puts you into a live game with other players (bots fill
-          empty slots), or create a room and share its code with friends. Up to
-          10 players per room.
-        </div>
-        <div class="orow">
-          <label
-            >Server<input id="oServer" type="text" spellcheck="false"
-          /></label>
-          <label
-            >Your name<input id="oName" type="text" maxlength="16"
-          /></label>
+    <!-- ===================== v2.9 ONLINE LOBBY (room browser) ===================== -->
+    <div id="online" class="screen pbs show">
+      <div class="pb-shell">
+        <div class="pb-top">
+          <div class="pb-brand">🐮 ANIMAL STRIKE<small>ONLINE</small></div>
+          <div class="pb-crumb" id="oCrumb">Lobby</div>
           <span id="oStatus" class="ostat">Not connected</span>
         </div>
-        <div class="orow">
-          <label>Mode<select id="oMode"></select></label>
-          <label>Map<select id="oMap"></select></label>
-          <label class="chk"
-            ><input id="oPublic" type="checkbox" /> List my room publicly</label
-          >
-          <label class="chk"
-            ><input id="oBots" type="checkbox" /> Fill empty slots with
-            bots</label
-          >
+        <div class="pb-body">
+          <aside class="pb-char" id="oChar"></aside>
+          <main class="pb-main">
+            <section class="pb-box pb-list">
+              <div class="pb-filter" id="oFilter">
+                <button class="pb-tab on" data-ofilter="all">All</button
+                ><button class="pb-tab" data-ofilter="tdm">Team DM</button
+                ><button class="pb-tab" data-ofilter="bomb">Bomb</button
+                ><button class="pb-tab" data-ofilter="zombie">Zombie</button>
+                <span class="pb-fcount" id="oCount"></span>
+              </div>
+              <div class="pb-thead pb-rgrid">
+                <span>No.</span><span>Game</span><span>Stage</span><span>Room Name</span><span></span><span>Status</span><span>Players</span><span>Ping</span>
+              </div>
+              <div id="oRooms" class="pb-tbody">
+                <div class="pb-empty">Connecting to server…</div>
+              </div>
+            </section>
+            <div class="pb-row2">
+              <section class="pb-box pb-chat" data-chat="o">
+                <div class="pb-ctabs">
+                  <button class="pb-tab on" data-ctab="all">All</button
+                  ><button class="pb-tab" data-ctab="sys">Notice</button
+                  ><button class="pb-tab" data-ctab="gen">General</button
+                  ><button class="pb-tab" data-ctab="team">Team</button>
+                </div>
+                <div class="pb-clog"></div>
+                <div class="pb-cbar">
+                  <select class="pb-cch"><option value="gen">General</option></select
+                  ><input class="pb-cin" type="text" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Press Enter to chat with players in the lobby" />
+                </div>
+              </section>
+              <section class="pb-box pb-wait">
+                <div class="pb-boxhead">Waiting List <span id="oWaitN"></span></div>
+                <div id="oWait" class="pb-wlist"></div>
+              </section>
+            </div>
+            <div class="pb-actions">
+              <button id="oQuick" class="pb-quick" title="Join the busiest public room (or create one)"><small>QUICK</small>START »</button
+              ><select id="oMode" class="pb-qmode" title="Quick Start / BOT mode"></select
+              ><button id="oBot" class="pb-quick pb-botbtn" title="Play offline against bots — no server needed"><small>OFFLINE</small>🤖 BOT</button>
+              <span class="pb-sp"></span>
+              <button id="oJoinSel" class="pb-btn" style="height: 42px" disabled>Join Room</button
+              ><button id="oCodeBtn" class="pb-btn pb-ibtn" title="Join with room code">🔑</button
+              ><button id="oRefresh" class="pb-btn pb-ibtn" title="Refresh room list">↻</button
+              ><button id="oServerBtn" class="pb-btn pb-ibtn" title="Server & player name">🌐</button
+              ><button id="oCreate" class="pb-btn pb-ibtn" title="Create room">🏠</button>
+            </div>
+          </main>
         </div>
-        <div class="actions">
-          <button id="oQuick" class="big alt">⚡ QUICK MATCH</button>
-          <button id="oCreate" class="ghost">➕ Create room</button>
-          <input id="oCode" placeholder="CODE" maxlength="5" /><button
-            id="oJoin"
-            class="ghost"
-          >
-            Join with code
-          </button>
-        </div>
-        <h2>
-          Public rooms <button id="oRefresh" class="mini">↻ Refresh</button>
-        </h2>
-        <div id="oRooms" class="rooms">
-          <div class="empty">Connect to see rooms.</div>
-        </div>
-        <div class="actions">
-          <button id="oBack" class="ghost">← Back</button>
-        </div>
+        <nav class="pb-nav">
+          <div class="pb-navl" id="oNavInfo"></div>
+          <button data-pbnav="loadout"><b>🔫</b>Loadout</button
+          ><button data-pbnav="inv"><b>🎒</b>Inventory</button
+          ><button data-pbnav="settings"><b>⚙</b>Settings</button
+          ><button id="oFull"><b>⛶</b>Fullscreen</button>
+        </nav>
       </div>
     </div>
 
-    <div id="lobby" class="screen">
-      <div class="panel">
-        <div class="lhead">
-          <div>
-            <h1 id="lCode" style="font-size: 30px"></h1>
-            <div class="tag" id="lInfo"></div>
-          </div>
-          <div>
-            <button id="lCopy" class="mini">📋 Copy code</button>
-            <span id="lPing" class="ostat"></span>
-          </div>
+    <!-- ===================== v2.9 ROOM (waiting room) ===================== -->
+    <div id="lobby" class="screen pbs">
+      <div class="pb-shell">
+        <div class="pb-top">
+          <div class="pb-brand">🐮 ANIMAL STRIKE<small>ROOM</small></div>
+          <div class="pb-crumb" id="lCode"></div>
+          <button id="lCopy" class="pb-btn" style="height: 24px; padding: 0 10px; font-size: 12px">📋 Copy code</button>
+          <span id="lPing" class="ostat"></span>
         </div>
-        <div class="row2">
-          <div>
-            <h2>Players</h2>
-            <div id="lPlayers"></div>
-          </div>
-          <div>
-            <div id="lHostCfg">
-              <h2>Match settings (host)</h2>
-              <div class="orow" style="margin-top: 0">
-                <label>Mode<select id="lMode"></select></label
-                ><label>Map<select id="lMap"></select></label
-                ><label class="chk"
-                  ><input id="lPublic" type="checkbox" /> Public</label
-                ><label class="chk"
-                  ><input id="lBots" type="checkbox" /> Bots</label
-                ><label id="lZRWrap"
-                  >Rounds<select id="lZR">
-                    <option value="10">10</option>
-                    <option value="15">15</option>
-                    <option value="20">20</option>
-                  </select></label
-                >
+        <div class="pb-body">
+          <aside class="pb-char" id="lChar"></aside>
+          <main class="pb-main">
+            <section class="pb-box pb-slots">
+              <div class="pb-teamhead" id="lTeamHead"></div>
+              <div id="lPlayers" class="pb-slotgrid"></div>
+            </section>
+            <section class="pb-box pb-cfg">
+              <div class="pb-mapcol">
+                <div class="pb-mapprev">
+                  <canvas id="lMapCv" width="150" height="90"></canvas>
+                  <span class="pb-mapn" id="lMapName"></span>
+                  <span class="pb-mb" id="lModeBadge"></span>
+                </div>
+                <div class="pb-mapsel">
+                  <button id="lMapRnd" class="pb-btn" title="Random map">R</button
+                  ><select id="lMap"></select>
+                </div>
               </div>
+              <div class="pb-cfggrid">
+                <div class="pb-f">
+                  <label>Room Name</label>
+                  <div class="pb-inrow"><input id="lName" class="pb-in" maxlength="24" spellcheck="false" /><button id="lNameOk" class="pb-btn" title="Apply">↵</button></div>
+                </div>
+                <div class="pb-f" id="lPwWrap">
+                  <label>Password <small style="opacity: 0.7">(empty = open)</small></label>
+                  <div class="pb-inrow"><input id="lPw" class="pb-in" maxlength="12" spellcheck="false" /><button id="lPwOk" class="pb-btn" title="Apply">↵</button></div>
+                </div>
+                <div class="pb-f"><label>Mode</label><div class="pb-step" id="lModeS"></div></div>
+                <div class="pb-f" id="lZRWrap"><label>Zombie Rounds</label><div class="pb-step" id="lZRS"></div></div>
+                <div class="pb-f"><label>Bots (fill empty slots)</label><div class="pb-step" id="lBotsS"></div></div>
+                <div class="pb-f" id="lPubWrap"><label>Visibility</label><div class="pb-step" id="lPubS"></div></div>
+                <div class="pb-f" id="lTeamRow"><label>Your Team</label><div class="pb-step" id="lTeamS"></div></div>
+                <div class="pb-f"><label>Your Animal</label><div class="pb-step" id="lAnimS"></div></div>
+                <div class="pb-f" id="lDiffWrap"><label>Bot Difficulty</label><div class="pb-step" id="lDiffS"></div></div>
+              </div>
+            </section>
+            <section class="pb-box pb-chat pb-room-chat" data-chat="l">
+              <div class="pb-ctabs">
+                <button class="pb-tab on" data-ctab="all">All</button
+                ><button class="pb-tab" data-ctab="sys">Notice</button
+                ><button class="pb-tab" data-ctab="gen">General</button
+                ><button class="pb-tab" data-ctab="team">Team</button>
+              </div>
+              <div class="pb-clog"></div>
+              <div class="pb-cbar">
+                <select class="pb-cch"><option value="gen">General</option><option value="team">Team</option></select
+                ><input class="pb-cin" type="text" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Press Enter to chat with the room" />
+              </div>
+            </section>
+            <div class="pb-actions">
+              <button id="lInvite" class="pb-btn" style="height: 46px" title="Copy an invite link">Invite</button
+              ><button id="lInv" class="pb-btn" style="height: 46px">🎒 Inventory</button>
+              <span id="lWait" class="pb-wait-txt"></span>
+              <span class="pb-sp"></span>
+              <button id="lStart" class="pb-start">START</button
+              ><button id="lLeave" class="pb-btn pb-exit">Exit</button>
             </div>
-            <div id="lTeamRow">
-              <h2>Your team</h2>
-              <div id="lTeams" class="grid"></div>
-            </div>
-            <h2>Your animal</h2>
-            <div id="lAnimals" class="grid"></div>
-          </div>
+          </main>
         </div>
-        <div class="actions">
-          <button id="lStart" class="big">▶ START MATCH</button
-          ><span id="lWait" class="tag" style="margin: 0"></span
-          ><button id="lInv" class="ghost" style="margin-left: auto">
-            🎒 Inventory</button
-          ><button id="lLeave" class="ghost">Leave room</button>
-        </div>
+        <nav class="pb-nav">
+          <div class="pb-navl" id="lNavInfo"></div>
+          <button data-pbnav="loadout"><b>🔫</b>Loadout</button
+          ><button data-pbnav="inv"><b>🎒</b>Inventory</button
+          ><button data-pbnav="settings"><b>⚙</b>Settings</button
+          ><button data-pbnav="leave" class="pb-pw"><b>⏻</b>Leave Room</button>
+        </nav>
       </div>
     </div>
+
+    <div id="pbModal"><div class="pb-dlg" id="pbDlg"></div></div>
 
     <div id="inventory" class="screen">
       <div class="panel">
@@ -3106,7 +4194,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "2.8";
+      const GAME_VERSION = "3.0";
       const DEF_LOADOUT = {
         primary: "ak17",
         secondary: "glock18",
@@ -11013,7 +12101,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         $("again").textContent = Net.online
           ? "▶ NEXT MATCH NOW"
           : "↻ PLAY AGAIN";
-        $("toMenu").textContent = Net.online ? "Leave room" : "Main menu";
+        $("toMenu").textContent = Net.online ? "Leave room" : "Back to room";
         $("rnext").textContent = "";
       }
       function tickOver() {
@@ -11039,7 +12127,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         } else {
           G.state = "menu";
           G.paused = false;
-          UI.showScreen("menu");
+          document.exitPointerLock && document.exitPointerLock();
+          if (OnlineUI.local && Net.room) OnlineUI.showLobby();
+          else UI.showScreen("online");
         }
       }
 
@@ -12067,7 +13157,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         showScreen(name) {
           this.screen = name;
           for (const s of [
-            "menu",
             "settings",
             "pause",
             "results",
@@ -12082,6 +13171,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               : "none";
           if (name === "settings") Settings.open();
           if (name === "lobby") OnlineUI.renderLobby();
+          if (name === "online") OnlineUI.renderBrowser();
         },
         center(title, sub, dur, color) {
           $("ctitle").textContent = title;
@@ -12584,142 +13674,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       }
 
       /* ---- menus ---- */
+      /* v3.0: no start page — lobby & room are the whole front-end. Menu only wires shared buttons. */
       const Menu = {
+        from: "online",
         build() {
-          const modes = [
-            [
-              "tdm",
-              "⚔️",
-              "Team Deathmatch",
-              "5v5 · respawn · first to 40 kills",
-            ],
-            [
-              "bomb",
-              "💣",
-              "Bomb Mission",
-              "Plant or defuse · rounds · first to 7",
-            ],
-            [
-              "zombie",
-              "🧟",
-              "Zombie Mode",
-              "Survive endless waves of undead animals",
-            ],
-          ];
-          $("modes").innerHTML = modes
-            .map(
-              ([k, i, n, d]) =>
-                `<button class="card" data-mode="${k}"><div class="ic">${i}</div><b>${n}</b><small>${d}</small></button>`,
-            )
-            .join("");
-          $("maps").innerHTML = MAPS.map((m, i) => {
-            const t = THEMES[m.theme];
-            const c1 = `rgb(${t.sky.map((v) => (v * 255) | 0)})`,
-              c2 = `rgb(${t.floor.map((v) => (v * 255) | 0)})`,
-              c3 = `rgb(${t.wall.map((v) => (v * 255) | 0)})`;
-            return `<button class="card map" data-map="${i}" style="background:linear-gradient(160deg,${c1} 0%,${c3} 55%,${c2} 100%)"><b>${m.name}</b><small>${m.desc}</small></button>`;
-          }).join("");
-          $("animals").innerHTML = ANIMAL_KEYS.map(
-            (k) =>
-              `<button class="card an" data-animal="${k}"><div class="ic">${ANIMALS[k].emoji}</div><b>${ANIMALS[k].name}</b></button>`,
-          ).join("");
-          $("skillGuide").style.display = "none";
-          if (0) $("skillGuide").innerHTML =
-            `<b>⚡ CHARACTER SKILL — press F</b> · ready when the skill box (bottom-left) is green<div class="sg">${ANIMAL_KEYS.map((k) => `<div>${ANIMALS[k].emoji} <b>${SKILLS[k].name}</b><br>${SKILLS[k].desc} · ${SKILLS[k].cd}s cooldown</div>`).join("")}</div>`;
-          $("teams").innerHTML =
-            `<button class="card tm" data-team="T"><b style="color:#ff9a55">Red Barn (T)</b><small>Attack · plant the bomb</small></button><button class="card tm" data-team="CT"><b style="color:#6fb0ff">Blue Fence (CT)</b><small>Defend · defuse the bomb</small></button>`;
-          $("botsOpt").innerHTML =
-            `<button class="card" data-bots="1"><b>🤖 With bots</b><small>5 vs 5 · bots fill the teams</small></button><button class="card" data-bots="0"><b>🚫 No bots</b><small>Practice / free roam (zombies still come)</small></button>`;
-          document.querySelectorAll("[data-bots]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                S.bots = b.dataset.bots === "1";
-                saveSettings();
-                Snd.init();
-                Snd.play("click");
-                this.refresh();
-              }),
-          );
-          $("openInv").onclick = () => {
-            Snd.init();
-            Inventory.open("menu");
-          };
-          $("zrounds").innerHTML = [10, 15, 20]
-            .map((n) => `<button class="card df" data-zr="${n}"><b>${n} ROUNDS</b><small>${n === 10 ? "Short" : n === 15 ? "Medium" : "Long"}</small></button>`)
-            .join("");
-          document.querySelectorAll("[data-zr]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                S.zRounds = +b.dataset.zr;
-                saveSettings();
-                Snd.init();
-                Snd.play("click");
-                this.refresh();
-              }),
-          );
-          $("diffs").innerHTML = ["easy", "normal", "hard"]
-            .map(
-              (d) =>
-                `<button class="card df" data-diff="${d}"><b>${d.toUpperCase()}</b></button>`,
-            )
-            .join("");
-          document.querySelectorAll("[data-mode]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                G.mode = b.dataset.mode;
-                Snd.init();
-                Snd.play("click");
-                this.refresh();
-              }),
-          );
-          document.querySelectorAll("[data-map]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                G.mapIdx = +b.dataset.map;
-                Snd.init();
-                Snd.play("click");
-                loadMap(G.mapIdx);
-                this.refresh();
-              }),
-          );
-          document.querySelectorAll("[data-animal]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                G.animal = b.dataset.animal;
-                Snd.init();
-                Snd.play("click");
-                if (Net.connected) Net.send({ t: "set", animal: G.animal });
-                this.refresh();
-              }),
-          );
-          document.querySelectorAll("[data-team]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                G.team = b.dataset.team;
-                Snd.init();
-                Snd.play("click");
-                this.refresh();
-              }),
-          );
-          document.querySelectorAll("[data-diff]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                S.difficulty = b.dataset.diff;
-                saveSettings();
-                Snd.init();
-                Snd.play("click");
-                this.refresh();
-              }),
-          );
-          $("play").onclick = () => startMatch();
-          $("openSettings").onclick = () => {
-            this.from = "menu";
-            UI.showScreen("settings");
-          };
-          $("openLoadout").onclick = () => {
-            Snd.init();
-            WTab.show();
-          };
           $("wClose").onclick = () => WTab.close();
           $("pSettings").onclick = () => {
             this.from = "pause";
@@ -12735,54 +13693,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("toMenu").onclick = () => leaveToMenu();
           $("sBack").onclick = () => {
             saveSettings();
-            UI.showScreen(this.from || "menu");
+            UI.showScreen(this.from || "online");
           };
-          this.refresh();
         },
-        refresh() {
-          document
-            .querySelectorAll("[data-mode]")
-            .forEach((b) =>
-              b.classList.toggle("sel", b.dataset.mode === G.mode),
-            );
-          document
-            .querySelectorAll("[data-map]")
-            .forEach((b) =>
-              b.classList.toggle("sel", +b.dataset.map === G.mapIdx),
-            );
-          document
-            .querySelectorAll("[data-animal]")
-            .forEach((b) =>
-              b.classList.toggle("sel", b.dataset.animal === G.animal),
-            );
-          document
-            .querySelectorAll("[data-team]")
-            .forEach((b) =>
-              b.classList.toggle("sel", b.dataset.team === G.team),
-            );
-          document
-            .querySelectorAll("[data-diff]")
-            .forEach((b) =>
-              b.classList.toggle("sel", b.dataset.diff === S.difficulty),
-            );
-          $("teamRow").style.display = G.mode === "zombie" ? "none" : "";
-          $("zrRow").style.display = G.mode === "zombie" ? "" : "none";
-          document.querySelectorAll("[data-zr]").forEach((b) => b.classList.toggle("sel", +b.dataset.zr === (S.zRounds || 10)));
-          document
-            .querySelectorAll("[data-bots]")
-            .forEach((b) =>
-              b.classList.toggle("sel", (b.dataset.bots === "1") === !!S.bots),
-            );
-          $("diffRow").style.opacity = S.bots || G.mode === "zombie" ? 1 : 0.4;
-        },
+        refresh() {},
       };
 
       /* ---- Inventory (equipment) — menu & lobby only ---- */
       const Inventory = {
-        from: "menu",
+        from: "online",
         tab: "gear",
         open(from) {
-          this.from = from || "menu";
+          this.from = from || "online";
           UI.showScreen("inventory");
           this.render();
         },
@@ -12900,7 +13822,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (this.from === "lobby" && Net.room) {
               UI.showScreen("lobby");
               OnlineUI.renderLobby();
-            } else UI.showScreen("menu");
+            } else UI.showScreen("online");
           };
           if (this.tab === "mods") return this.renderMods();
           $("invCols").className = "wcols inv3";
@@ -12961,7 +13883,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (this.from === "lobby" && Net.room) {
               UI.showScreen("lobby");
               OnlineUI.renderLobby();
-            } else UI.showScreen("menu");
+            } else UI.showScreen("online");
           };
         },
       };
@@ -13947,6 +14869,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           this.room = null;
         },
         onDisconnect(was) {
+          if (OnlineUI.local) {
+            // offline BOT room keeps running — only the lobby list goes away
+            this.status(was ? "Disconnected from server" : "Offline", "err");
+            OnlineUI.list = [];
+            OnlineUI.lobbyUsers = [];
+            return;
+          }
           const inGame = this.online;
           this.online = false;
           this.isHost = false;
@@ -13956,6 +14885,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             was ? "Disconnected from server" : "Could not connect",
             "err",
           );
+          if (was) LChat.sys("Disconnected from server");
+          OnlineUI.list = [];
+          OnlineUI.lobbyUsers = [];
+          if (UI.screen === "online") OnlineUI.renderBrowser();
           if (inGame || UI.screen === "lobby") {
             if (G.state === "play" || G.state === "over") {
               G.state = "menu";
@@ -13965,6 +14898,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
         },
         send(o) {
+          if (OnlineUI.local && OnlineUI.localMsg(o)) return; // BOT room: handled locally
           if (this.ws && this.ws.readyState === 1)
             this.ws.send(JSON.stringify(o));
         },
@@ -13972,6 +14906,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           this.send({ t: "relay", to, d });
         },
         leave() {
+          if (OnlineUI.local) return OnlineUI.exitLocal(true);
           this.send({ t: "leave" });
           this.online = false;
           this.isHost = false;
@@ -13986,7 +14921,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         onMsg(m) {
           switch (m.t) {
             case "chat":
-              Chat.recv(m);
+              if (G.state === "play" || G.state === "over") Chat.recv(m);
+              LChat.recv(m);
+              return;
+            case "kicked":
+              OnlineUI.kicked(m);
               return;
             case "pong":
               this.ping = Math.round(performance.now() - m.c);
@@ -13994,9 +14933,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             case "error":
               this.status(m.msg, "err");
               this.pendingQuick = false;
+              OnlineUI.onError(m);
               break;
             case "rooms":
-              OnlineUI.rooms(m.list);
+              OnlineUI.rooms(m.list, m.lobby, m.online);
               break;
             case "room":
               this.onRoom(m.room, m.ev || {});
@@ -14017,6 +14957,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             this.status("In room " + room.code, "ok");
             this.peerEq = {};
           }
+          OnlineUI.roomEvent(room, ev, first);
           if (this.pendingQuick) {
             this.pendingQuick = false;
             if (this.isHost && room.state === "lobby") {
@@ -14092,6 +15033,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
 
         /* ================= HOST ================= */
         hostStart() {
+          if (OnlineUI.local) return OnlineUI.startLocal();
           if (!this.room || !this.isHost) return;
           G.mode = this.room.mode;
           G.mapIdx = this.room.map;
@@ -14146,6 +15088,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         peerEq: {},
         botsOn() {
+          if (OnlineUI.local) return !!(this.room && this.room.bots);
           return this.isHost ? !!S.onlineBots : this.roomBots !== false;
         },
         sendLobbyCfg(to) {
@@ -15158,159 +16101,328 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         Net.clientTick(dt);
       }
 
-      /* =================== ONLINE MENUS =================== */
+      /* =================== ONLINE MENUS (v2.9 room browser + waiting room) =================== */
+      const MODE_BADGE = {
+        tdm: "TEAM<br>DEATHMATCH",
+        bomb: "BOMB<br>MISSION",
+        zombie: "ZOMBIE<br>MODE",
+      };
+      const MODE_SHORT = { tdm: "Team DM", bomb: "Bomb Mission", zombie: "Zombie" };
+      const pad3 = (n) => String(n | 0).padStart(3, "0");
+      const pad2 = (n) => String(n | 0).padStart(2, "0");
+      function pingBars(ms) {
+        const n = !ms ? 0 : ms < 60 ? 5 : ms < 100 ? 4 : ms < 160 ? 3 : ms < 250 ? 2 : 1;
+        const cls = n >= 4 ? "" : n >= 2 ? "mid" : "bad";
+        let h = "";
+        for (let i = 1; i <= 5; i++) h += `<i class="${i <= n ? "on" : ""}" style="height:${2 + i * 2.4}px"></i>`;
+        return `<span class="pb-sig ${cls}" title="${ms ? ms + " ms" : "—"}">${h}</span>`;
+      }
+
+      /* ---- lobby / room chat (separate from the in-game chat overlay) ---- */
+      const LChat = {
+        hist: [],
+        tabs: { o: "all", l: "all" },
+        lastSend: 0,
+        add(kind, html) {
+          this.hist.push({ k: kind, h: html });
+          if (this.hist.length > 200) this.hist.shift();
+          this.render();
+        },
+        sys(t) {
+          this.add("sys", `<span class="m-sys">${esc(t)}</span>`);
+        },
+        info(t) {
+          this.add("sys", `<span class="m-info">${esc(t)}</span>`);
+        },
+        recv(m) {
+          if (!m || typeof m.text !== "string") return;
+          if (!m.id) return this.sys("[" + (m.name || "SERVER") + "] " + m.text);
+          const inGame = (G.state === "play" || G.state === "over") && G.player;
+          const mt = inGame ? G.player.team : OnlineUI.myTeam();
+          if (m.team && m.tm && mt && m.tm !== mt) return; // other team's team-chat
+          const me = m.id === Net.myId;
+          const col = m.tm === "T" ? "#ff8a3d" : m.tm === "CT" ? "#5fa8ff" : "";
+          const cls = me ? "m-me" : m.team ? "m-team" : m.lobby ? "m-lobby" : "m-gen";
+          const tag = m.team ? "[Team] " : m.lobby ? "[Lobby] " : "";
+          this.add(
+            m.team ? "team" : "gen",
+            `<span class="${cls}">${tag}<b${col && !me ? ` style="color:${col}"` : ""}>${esc(String(m.name || "Player").slice(0, 16))}</b> : ${esc(Chat.clean(m.text))}</span>`,
+          );
+          if (!me && !inGame && (UI.screen === "online" || UI.screen === "lobby")) Snd.play("click");
+        },
+        render() {
+          document.querySelectorAll("[data-chat]").forEach((box) => {
+            const tab = this.tabs[box.dataset.chat] || "all",
+              log = box.querySelector(".pb-clog");
+            const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+            log.innerHTML = this.hist
+              .filter((x) => tab === "all" || x.k === tab)
+              .map((x) => `<div>${x.h}</div>`)
+              .join("");
+            if (atEnd || this._force) log.scrollTop = log.scrollHeight;
+            box.querySelectorAll("[data-ctab]").forEach((b) => b.classList.toggle("on", b.dataset.ctab === tab));
+          });
+          this._force = false;
+        },
+        send(box) {
+          const inp = box.querySelector(".pb-cin"),
+            ch = box.querySelector(".pb-cch").value;
+          const text = Chat.clean(inp.value);
+          inp.value = "";
+          if (!text) return;
+          const now = performance.now();
+          if (now - this.lastSend < 700) return this.sys("Slow down — wait a moment before sending again");
+          if (!Net.connected) return this.sys("Not connected to the server");
+          this.lastSend = now;
+          this._force = true;
+          if (Net.room) {
+            const team = ch === "team";
+            Net.send({ t: "chat", text, team, tm: team ? OnlineUI.myTeam() : null });
+          } else Net.send({ t: "chat", text });
+        },
+        bind() {
+          document.querySelectorAll("[data-chat]").forEach((box) => {
+            const inp = box.querySelector(".pb-cin");
+            inp.addEventListener("keydown", (e) => {
+              e.stopPropagation();
+              if (e.code === "Enter" || e.code === "NumpadEnter") {
+                e.preventDefault();
+                this.send(box);
+              } else if (e.code === "Escape") inp.blur();
+            });
+            inp.addEventListener("keyup", (e) => e.stopPropagation());
+            box.querySelectorAll("[data-ctab]").forEach(
+              (b) =>
+                (b.onclick = () => {
+                  Snd.play("click");
+                  this.tabs[box.dataset.chat] = b.dataset.ctab;
+                  this._force = true;
+                  this.render();
+                }),
+            );
+          });
+        },
+      };
+
       const OnlineUI = {
+        list: [],
+        lobbyUsers: [],
+        onlineN: 0,
+        filter: "all",
+        sel: null,
+        bgMap: -1,
+        mapDrawn: null,
+        welcomed: false,
+        serverUrl() {
+          return localStorage.getItem("animalStrike.server") || Net.defaultUrl();
+        },
+        playerName() {
+          let n = localStorage.getItem("animalStrike.name");
+          if (!n) {
+            n = "Player" + ((Math.random() * 900 + 100) | 0);
+            localStorage.setItem("animalStrike.name", n);
+          }
+          return n;
+        },
         build() {
-          $("oServer").value =
-            localStorage.getItem("animalStrike.server") || Net.defaultUrl();
-          $("oName").value =
-            localStorage.getItem("animalStrike.name") ||
-            "Player" + ((Math.random() * 900 + 100) | 0);
-          const modeOpts = Object.entries(MODE_NAMES)
+          Net.name = this.playerName();
+          $("oMode").innerHTML = Object.entries(MODE_NAMES)
             .map(([k, n]) => `<option value="${k}">${n}</option>`)
             .join("");
-          const mapOpts = MAPS.map(
-            (m, i) => `<option value="${i}">${m.name}</option>`,
-          ).join("");
-          $("oMode").innerHTML = modeOpts;
-          $("oMap").innerHTML =
-            '<option value="-1">Random map</option>' + mapOpts;
-          $("lMode").innerHTML = modeOpts;
-          $("lMap").innerHTML = mapOpts;
-          $("lAnimals").innerHTML = ANIMAL_KEYS.map(
-            (k) =>
-              `<button class="card an" data-lanimal="${k}"><div class="ic">${ANIMALS[k].emoji}</div><b>${ANIMALS[k].name}</b></button>`,
-          ).join("");
-          $("lTeams").innerHTML =
-            `<button class="card tm" data-lteam="T"><b style="color:#ff9a55">Red Barn (T)</b></button><button class="card tm" data-lteam="CT"><b style="color:#6fb0ff">Blue Fence (CT)</b></button><button class="card tm" data-lteam="">Auto</button>`;
-          $("openOnline").onclick = () => {
+          $("lMap").innerHTML = MAPS.map((m, i) => `<option value="${i}">${m.name}</option>`).join("");
+          LChat.bind();
+
+          /* ---- room browser ---- */
+          $("oMode").value = G.mode;
+          $("oBot").onclick = () => {
             Snd.init();
-            $("oMode").value = G.mode;
-            UI.showScreen("online");
-            this.ensure(true);
+            Snd.play("click");
+            this.openLocal({ mode: $("oMode").value || G.mode });
           };
+          $("oFull").onclick = () => {
+            try {
+              if (document.fullscreenElement) document.exitFullscreen();
+              else document.documentElement.requestFullscreen();
+            } catch (e) {}
+          };
+          document.querySelectorAll("[data-ofilter]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                Snd.play("click");
+                this.filter = b.dataset.ofilter;
+                if (this.filter !== "all") $("oMode").value = this.filter;
+                document.querySelectorAll("[data-ofilter]").forEach((x) => x.classList.toggle("on", x === b));
+                this.renderRooms();
+              }),
+          );
           $("oQuick").onclick = () =>
             this.go(() => {
               Net.pendingQuick = true;
-              Net.send({
-                t: "quick",
-                mode: $("oMode").value,
-                map: +$("oMap").value,
-              });
+              Net.send({ t: "quick", mode: $("oMode").value, map: -1, bots: !!S.onlineBots });
               Net.status("Finding a match…");
             });
-          $("oCreate").onclick = () =>
-            this.go(() =>
-              Net.send({
-                t: "create",
-                mode: $("oMode").value,
-                map: +$("oMap").value,
-                pub: $("oPublic").checked,
-              }),
-            );
-          $("oJoin").onclick = () =>
-            this.go(() =>
-              Net.send({
-                t: "join",
-                code: $("oCode").value.trim().toUpperCase(),
-              }),
-            );
-          $("oCode").onkeydown = (e) => {
-            if (e.key === "Enter") $("oJoin").click();
+          $("oCreate").onclick = () => this.createDlg();
+          $("oCodeBtn").onclick = () => this.codeDlg();
+          $("oServerBtn").onclick = () => this.serverDlg();
+          $("oJoinSel").onclick = () => {
+            const r = this.list.find((x) => x.code === this.sel);
+            if (r) this.joinRoom(r);
           };
           $("oRefresh").onclick = () => this.go(() => Net.send({ t: "list" }));
-          $("oBack").onclick = () => UI.showScreen("menu");
-          $("oBots").checked = !!S.onlineBots;
-          $("oBots").onchange = () => {
-            S.onlineBots = $("oBots").checked;
-            saveSettings();
+
+          /* ---- waiting room ---- */
+          $("lLeave").onclick = () => {
+            Snd.play("click");
+            if (this.local) return this.exitLocal(true);
+            Net.leave();
+            LChat.info("— You left the room —");
+            UI.showScreen("online");
+            Net.status("Connected", "ok");
+            Net.send({ t: "list" });
           };
-          $("lZR").onchange = () => {
-            S.zRounds = +$("lZR").value || 10;
-            saveSettings();
-            Net.sendLobbyCfg();
-            this.renderLobby();
+          $("lStart").onclick = () => this.startOrReady();
+          $("lMap").onchange = () => Net.send({ t: "cfg", map: +$("lMap").value });
+          $("lMapRnd").onclick = () => {
+            if (!Net.isHost || !Net.room) return;
+            Snd.play("click");
+            let m = (Math.random() * MAPS.length) | 0;
+            if (m === Net.room.map) m = (m + 1) % MAPS.length;
+            Net.send({ t: "cfg", map: m });
           };
-          $("lBots").onchange = () => {
-            S.onlineBots = $("lBots").checked;
-            saveSettings();
-            $("oBots").checked = S.onlineBots;
-            Net.sendLobbyCfg();
-            this.renderLobby();
+          const applyName = () => {
+            if (!Net.isHost) return;
+            const v = $("lName").value.trim();
+            if (v) Net.send({ t: "cfg", name: v });
+            $("lName").blur();
+            UI.toast("Room name updated");
+          };
+          const applyPw = () => {
+            if (!Net.isHost) return;
+            Net.send({ t: "cfg", pw: $("lPw").value.trim() });
+            $("lPw").blur();
+            UI.toast($("lPw").value.trim() ? "🔒 Password set" : "🔓 Password removed");
+          };
+          $("lNameOk").onclick = applyName;
+          $("lPwOk").onclick = applyPw;
+          for (const [id, fn] of [["lName", applyName], ["lPw", applyPw]]) {
+            $(id).addEventListener("keydown", (e) => {
+              e.stopPropagation();
+              if (e.code === "Enter" || e.code === "NumpadEnter") fn();
+              if (e.code === "Escape") $(id).blur();
+            });
+          }
+          $("lCopy").onclick = () => this.copy(Net.room && Net.room.code, "Room code copied");
+          $("lInvite").onclick = () => {
+            if (!Net.room) return;
+            if (this.local) return UI.toast("BOT room is offline — create an online room to invite friends", 2.5);
+            const web = /^https?:/.test(location.protocol);
+            const link = web ? location.origin + location.pathname + "?room=" + Net.room.code : Net.room.code;
+            this.copy(link, web ? "Invite link copied" : "Room code copied");
+            LChat.info("Invite: " + link + (Net.room.lock ? "  (password required)" : ""));
           };
           $("lInv").onclick = () => {
             Snd.init();
             Inventory.open("lobby");
           };
-          $("oName").onchange = () => {
-            Net.name = $("oName").value.trim().slice(0, 16) || "Player";
-            localStorage.setItem("animalStrike.name", Net.name);
-            if (Net.connected)
-              Net.send({ t: "hello", name: Net.name, animal: G.animal });
+
+          /* ---- shared: bottom nav, character card, slots ---- */
+          document.querySelectorAll("[data-pbnav]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                Snd.init();
+                Snd.play("click");
+                const k = b.dataset.pbnav;
+                if (k === "loadout") WTab.show();
+                else if (k === "inv") Inventory.open(UI.screen === "lobby" ? "lobby" : "online");
+                else if (k === "settings") {
+                  Menu.from = UI.screen;
+                  UI.showScreen("settings");
+                } else if (k === "leave") $("lLeave").click();
+              }),
+          );
+          document.addEventListener("click", (e) => {
+            const t = e.target.closest("[data-pbanim],[data-pbname],[data-pbteam],[data-pbkick]");
+            if (!t || !t.closest(".pbs")) return;
+            Snd.init();
+            if (t.dataset.pbanim) this.setAnimal(t.dataset.pbanim);
+            else if (t.dataset.pbname !== undefined && t.hasAttribute("data-pbname")) this.serverDlg();
+            else if (t.dataset.pbkick) {
+              const p = Net.room && Net.room.players.find((q) => q.id === +t.dataset.pbkick);
+              if (p)
+                this.confirm("KICK PLAYER", `Kick <b>${esc(p.name)}</b> from the room?`, "Kick", () =>
+                  Net.send({ t: "kick", id: p.id }),
+                );
+            } else if (t.dataset.pbteam) this.setTeam(t.dataset.pbteam);
+          });
+          const _wclose = WTab.close.bind(WTab);
+          WTab.close = () => {
+            _wclose();
+            if (UI.screen === "online" || UI.screen === "lobby") this.renderChar();
           };
-          $("lLeave").onclick = () => {
-            Net.leave();
-            UI.showScreen("online");
-            Net.status("Connected", "ok");
-            Net.send({ t: "list" });
-          };
-          $("lStart").onclick = () => {
-            if (Net.isHost) {
-              Snd.init();
-              Net.hostStart();
+
+          /* ---- keyboard: Enter focuses chat, Esc closes dialogs ---- */
+          window.addEventListener("keydown", (e) => {
+            if (UI.screen !== "online" && UI.screen !== "lobby") return;
+            if ($("pbModal").classList.contains("show")) {
+              if (e.code === "Escape") this.closeModal();
+              return;
             }
-          };
-          $("lMode").onchange = () =>
-            Net.send({ t: "cfg", mode: $("lMode").value });
-          $("lMap").onchange = () =>
-            Net.send({ t: "cfg", map: +$("lMap").value });
-          $("lPublic").onchange = () =>
-            Net.send({ t: "cfg", pub: $("lPublic").checked });
-          $("lCopy").onclick = () => {
-            try {
-              navigator.clipboard.writeText(Net.room.code);
-              UI.toast("Copied");
-            } catch (e) {}
-          };
-          document.querySelectorAll("[data-lteam]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                Snd.play("click");
-                Net.send({ t: "set", team: b.dataset.lteam || null });
-              }),
-          );
-          document.querySelectorAll("[data-lanimal]").forEach(
-            (b) =>
-              (b.onclick = () => {
-                Snd.play("click");
-                G.animal = b.dataset.lanimal;
-                Menu.refresh();
-                Net.send({ t: "set", animal: G.animal });
-                this.renderLobby();
-              }),
-          );
+            if (WTab.open) return;
+            const ae = document.activeElement;
+            if ((e.code === "Enter" || e.code === "NumpadEnter") && !(ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName))) {
+              e.preventDefault();
+              const box = document.querySelector(`[data-chat="${UI.screen === "lobby" ? "l" : "o"}"] .pb-cin`);
+              if (box) box.focus();
+            }
+          });
+          $("pbModal").addEventListener("mousedown", (e) => {
+            if (e.target.id === "pbModal") this.closeModal();
+          });
+
           setInterval(() => {
-            if (UI.screen === "online" && Net.connected)
-              Net.send({ t: "list" });
+            if (UI.screen === "online" && Net.connected) Net.send({ t: "list" });
           }, 3000);
+          setInterval(() => {
+            if (UI.screen === "lobby") {
+              $("lPing").textContent = Net.ping ? "Ping " + Net.ping + " ms" : "";
+              this.renderChar();
+            }
+          }, 2000);
+
+          // invite link: ?room=CODE joins that room directly
+          const qp = new URLSearchParams(location.search).get("room");
+          if (qp && /^[A-Z0-9]{5}$/i.test(qp)) {
+            try {
+              history.replaceState(null, "", location.pathname);
+            } catch (e) {}
+            setTimeout(() => {
+              UI.showScreen("online");
+              this.go(() => Net.send({ t: "join", code: qp.toUpperCase() }));
+            }, 400);
+          }
         },
         async ensure(quiet) {
-          const url = $("oServer").value.trim() || Net.defaultUrl();
-          localStorage.setItem("animalStrike.server", url);
-          Net.name = $("oName").value.trim().slice(0, 16) || "Player";
-          localStorage.setItem("animalStrike.name", Net.name);
+          const url = this.serverUrl();
+          Net.name = this.playerName();
           try {
             await Net.connect(url);
             Net.send({ t: "hello", name: Net.name, animal: G.animal });
             Net.send({ t: "list" });
+            if (!this.welcomed) {
+              this.welcomed = true;
+              LChat.info("Welcome to Animal Strike Online, " + Net.name + "!");
+              LChat.info("Double-click a room to join · QUICK START drops you into the busiest public match.");
+              LChat.info("🔒 rooms need a password · 🔑 joins with a 5-letter room code.");
+              LChat.info("🤖 BOT = play offline against bots (no server needed).");
+            }
+            this.renderBrowser();
             return true;
           } catch (e) {
             Net.status(
-              quiet
-                ? "Server offline — start it with:  node server.js"
-                : "Cannot reach " + url + " — is server.js running?",
+              quiet ? "Server offline — press 🤖 BOT to play offline" : "Cannot reach " + url + " — is server.js running?",
               "err",
             );
+            this.renderBrowser();
             return false;
           }
         },
@@ -15319,85 +16431,715 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           Snd.play("click");
           if (await this.ensure()) fn();
         },
-        rooms(list) {
+        copy(text, msg) {
+          if (!text) return;
+          try {
+            navigator.clipboard.writeText(text);
+            UI.toast(msg || "Copied");
+          } catch (e) {}
+        },
+
+        /* ---------- seats: same assignment rules as Net.buildActors ---------- */
+        seats(r) {
+          const z = r.mode === "zombie",
+            T = [],
+            CT = [],
+            cnt = { T: 0, CT: 0 };
+          for (const p of r.players) {
+            if (z) {
+              (T.length < 5 ? T : CT).push(p);
+              continue;
+            }
+            const team =
+              (p.team === "T" || p.team === "CT") && cnt[p.team] < 5 ? p.team : cnt.T <= cnt.CT ? "T" : "CT";
+            cnt[team]++;
+            (team === "T" ? T : CT).push(p);
+          }
+          return { T, CT, z };
+        },
+        myTeam() {
+          const r = Net.room;
+          if (!r) return null;
+          if (r.mode === "zombie") return "CT";
+          const s = this.seats(r);
+          return s.T.some((p) => p.id === Net.myId) ? "T" : s.CT.some((p) => p.id === Net.myId) ? "CT" : null;
+        },
+        setTeam(t) {
+          const r = Net.room;
+          if (!r || r.mode === "zombie") return;
+          const team = t === "T" || t === "CT" ? t : null;
+          if (team && this.myTeam() !== team && this.seats(r)[team].length >= 5) return UI.toast("That team is full");
+          Snd.play("click");
+          Net.send({ t: "set", team });
+        },
+        setAnimal(k) {
+          if (!ANIMALS[k]) return;
+          Snd.play("click");
+          G.animal = k;
+          try {
+            localStorage.setItem("animalStrike.animal", k);
+          } catch (e) {}
+          if (Net.connected) Net.send({ t: "set", animal: k });
+          this.renderChar();
+          this.renderLobby();
+        },
+
+        /* ---------- character showcase (left side) ---------- */
+        renderChar() {
+          const A = ANIMALS[G.animal] || ANIMALS.cow;
+          const wn = (c) => {
+            const w = WEAPONS[LOADOUT[c]];
+            return w ? esc(w.name) : "—";
+          };
+          const html =
+            `<div class="pb-hero"><span>${A.emoji}</span></div>` +
+            `<div class="pb-card"><div class="pb-pname">${esc(Net.name || this.playerName())}<button class="pb-btn" data-pbname style="height:22px;padding:0 8px;font-size:11px">Edit</button></div>` +
+            `<div class="pb-kv"><span>Animal</span><b>${A.name}</b><span>Primary</span><b>${wn("primary")}</b><span>Secondary</span><b>${wn("secondary")}</b><span>Melee</span><b>${wn("melee")}</b><span>Ping</span><b>${Net.connected ? (Net.ping ? Net.ping + " ms" : "…") : "offline"}</b></div>` +
+            `<div class="pb-anim">${ANIMAL_KEYS.map((k) => `<button class="${k === G.animal ? "sel" : ""}" data-pbanim="${k}" title="${ANIMALS[k].name}">${ANIMALS[k].emoji}</button>`).join("")}</div></div>`;
+          for (const id of ["oChar", "lChar"]) {
+            const el = $(id);
+            if (el && el.closest(".screen").classList.contains("show")) el.innerHTML = html;
+          }
+        },
+
+        /* ---------- room browser ---------- */
+        rooms(list, lobby, online) {
+          this.list = Array.isArray(list) ? list : [];
+          if (Array.isArray(lobby)) this.lobbyUsers = lobby;
+          if (online) this.onlineN = online;
+          this.renderRooms();
+          this.renderWait();
+          this.renderTop();
+        },
+        renderBrowser() {
+          this.renderTop();
+          this.renderRooms();
+          this.renderWait();
+          this.renderChar();
+          LChat.render();
+        },
+        renderTop() {
+          let host = "";
+          try {
+            host = new URL(this.serverUrl().replace(/^ws/, "http")).host;
+          } catch (e) {}
+          $("oCrumb").innerHTML = Net.connected
+            ? `Lobby · <b>${this.onlineN || 1}</b> online · <b>${this.list.length}</b> public room${this.list.length === 1 ? "" : "s"} · ${esc(host)}`
+            : "Lobby · offline";
+          $("oNavInfo").innerHTML = Net.connected ? pingBars(Net.ping) + `<span>${Net.ping ? Net.ping + " ms" : ""}</span>` : "";
+        },
+        renderRooms() {
           const el = $("oRooms");
           if (!el) return;
-          if (!list.length) {
-            el.innerHTML =
-              '<div class="empty">No public rooms yet — press QUICK MATCH to create one.</div>';
+          const L = this.list.filter((r) => this.filter === "all" || r.mode === this.filter);
+          $("oCount").textContent = Net.connected ? L.length + " room" + (L.length === 1 ? "" : "s") : "";
+          if (!this.list.some((r) => r.code === this.sel)) this.sel = null;
+          $("oJoinSel").disabled = !this.sel;
+          if (!Net.connected) {
+            el.innerHTML = '<div class="pb-empty">Not connected — check the server address with 🌐, then press ↻.<br>Press <b>🤖 BOT</b> to play offline against bots.</div>';
             return;
           }
-          el.innerHTML = list
-            .map(
-              (r) =>
-                `<div class="rrow"><b>${esc(r.code)}</b><span>${MODE_NAMES[r.mode] || r.mode}</span><span>${MAPS[r.map] ? MAPS[r.map].name : ""}</span><span>${r.n}/${r.max} 👥</span><span class="${r.state === "playing" ? "live" : ""}">${r.state === "playing" ? "● LIVE" : "Lobby"}</span><button class="mini" data-jcode="${esc(r.code)}" ${r.n >= r.max ? "disabled" : ""}>Join</button></div>`,
-            )
-            .join("");
-          el.querySelectorAll("[data-jcode]").forEach(
-            (b) =>
-              (b.onclick = () =>
-                this.go(() => Net.send({ t: "join", code: b.dataset.jcode }))),
+          if (!L.length) {
+            el.innerHTML = `<div class="pb-empty">No ${this.filter === "all" ? "" : MODE_SHORT[this.filter] + " "}rooms yet — press <b>QUICK START</b> or create one with 🏠.</div>`;
+            return;
+          }
+          el.innerHTML = L.map((r) => {
+            const full = r.n >= r.max,
+              play = r.state === "playing";
+            const st = full
+              ? ["Full", "pb-st-full"]
+              : r.lock
+                ? ["Lock", "pb-st-lock"]
+                : play
+                  ? ["Play", "pb-st-play"]
+                  : ["Waiting", "pb-st-wait"];
+            const ic =
+              (r.bots !== false ? '<i title="Bots fill empty slots">🤖</i>' : '<i title="Humans only">👤</i>') +
+              (r.lock ? '<i title="Password">🔒</i>' : "");
+            return (
+              `<div class="pb-room pb-rgrid ${r.code === this.sel ? "sel" : ""} ${r.lock || full ? "dim" : ""}" data-rcode="${esc(r.code)}" title="Host: ${esc(r.host || "?")} · code ${esc(r.code)}">` +
+              `<span>${pad3(r.no)}</span><span><span class="pb-mb ${r.mode}">${MODE_BADGE[r.mode] || r.mode}</span></span>` +
+              `<span>${MAPS[r.map] ? MAPS[r.map].name : "?"}</span><span>${esc(r.name || r.code)}</span>` +
+              `<span class="pb-ic">${ic}</span><span class="${st[1]}">${st[0]}</span><span>${pad2(r.n)}/${pad2(r.max)}</span><span>${pingBars(Net.ping)}</span></div>`
+            );
+          }).join("");
+          el.querySelectorAll("[data-rcode]").forEach((row) => {
+            row.onclick = () => {
+              this.sel = row.dataset.rcode;
+              el.querySelectorAll("[data-rcode]").forEach((x) => x.classList.toggle("sel", x === row));
+              $("oJoinSel").disabled = false;
+            };
+            row.ondblclick = () => {
+              const r = this.list.find((x) => x.code === row.dataset.rcode);
+              if (r) this.joinRoom(r);
+            };
+          });
+        },
+        renderWait() {
+          const el = $("oWait");
+          if (!el) return;
+          const L = this.lobbyUsers || [];
+          $("oWaitN").textContent = L.length ? "(" + L.length + ")" : "";
+          el.innerHTML = L.length
+            ? L.map(
+                (u) =>
+                  `<div class="pb-wrow ${u.id === Net.myId ? "me" : ""}"><span class="pa">${ANIMALS[u.animal] ? ANIMALS[u.animal].emoji : "🐾"}</span><span>${esc(u.name)}${u.id === Net.myId ? " (you)" : ""}</span></div>`,
+              ).join("")
+            : '<div class="pb-empty" style="padding:12px">Nobody waiting</div>';
+        },
+        joinRoom(r) {
+          if (r.n >= r.max) return UI.toast("Room is full");
+          if (r.lock) return this.pwDlg(r.code, r.name);
+          this.go(() => Net.send({ t: "join", code: r.code }));
+        },
+
+        /* ---------- dialogs ---------- */
+        modal(title, body, buttons, focusSel) {
+          $("pbDlg").innerHTML =
+            `<div class="pb-boxhead">${title}</div><div class="pb-dlgb">${body}<div class="pb-err" id="pbErr"></div></div>` +
+            `<div class="pb-dlgf">${buttons.map((b, i) => `<button class="pb-btn ${b.go ? "go" : ""}" data-dlg="${i}">${b.label}</button>`).join("")}</div>`;
+          $("pbDlg").querySelectorAll("[data-dlg]").forEach((b) => {
+            b.onclick = () => {
+              Snd.play("click");
+              const fn = buttons[+b.dataset.dlg].fn;
+              if (!fn || fn() !== false) this.closeModal();
+            };
+          });
+          const primary = buttons.findIndex((b) => b.go);
+          $("pbDlg").querySelectorAll("input").forEach((inp) =>
+            inp.addEventListener("keydown", (e) => {
+              e.stopPropagation();
+              if ((e.code === "Enter" || e.code === "NumpadEnter") && primary >= 0)
+                $("pbDlg").querySelector(`[data-dlg="${primary}"]`).click();
+              if (e.code === "Escape") this.closeModal();
+            }),
           );
+          $("pbModal").classList.add("show");
+          const f = focusSel && $("pbDlg").querySelector(focusSel);
+          if (f) setTimeout(() => (f.focus(), f.select && f.select()), 0);
+        },
+        closeModal() {
+          $("pbModal").classList.remove("show");
+        },
+        dlgErr(t) {
+          const e = $("pbErr");
+          if (e) e.textContent = t || "";
+        },
+        confirm(title, html, okLabel, fn) {
+          this.modal(title, `<div>${html}</div>`, [
+            { label: "Cancel" },
+            { label: okLabel || "OK", go: true, fn },
+          ]);
+        },
+        // simple ◀ value ▶ selector used in dialogs and the room settings
+        stepper(el, opts, cur, enabled, onPick) {
+          if (typeof el === "string") el = $(el);
+          if (!el) return;
+          let i = opts.findIndex((o) => o[0] === cur);
+          if (i < 0) i = 0;
+          el.innerHTML = `<button data-d="-1" ${enabled ? "" : "disabled"}>◀</button><span>${esc(opts[i][1])}</span><button data-d="1" ${enabled ? "" : "disabled"}>▶</button>`;
+          el.dataset.v = String(opts[i][0]);
+          el.querySelectorAll("button").forEach(
+            (b) =>
+              (b.onclick = () => {
+                const n = (i + +b.dataset.d + opts.length) % opts.length;
+                Snd.play("click");
+                onPick(opts[n][0]);
+              }),
+          );
+        },
+        createDlg() {
+          const st = { type: "online", mode: $("oMode").value || G.mode, pub: true, bots: !!S.onlineBots };
+          this.modal(
+            "CREATE ROOM",
+            `<div class="pb-f"><label>Room Type</label><div class="pb-step" id="dType"></div></div>` +
+              `<div class="pb-f"><label>Room Name</label><input id="dName" class="pb-in" maxlength="24" spellcheck="false" value="${esc((Net.name || this.playerName()) + "'s room")}" /></div>` +
+              `<div class="pb-f"><label>Password (optional — locks the room)</label><input id="dPw" class="pb-in" maxlength="12" spellcheck="false" /></div>` +
+              `<div class="pb-f"><label>Mode</label><div class="pb-step" id="dMode"></div></div>` +
+              `<div class="pb-f"><label>Map</label><select id="dMap" class="pb-in"><option value="-1">Random map</option>${MAPS.map((m, i) => `<option value="${i}">${m.name}</option>`).join("")}</select></div>` +
+              `<div class="pb-f"><label>Visibility</label><div class="pb-step" id="dPub"></div></div>` +
+              `<div class="pb-f"><label>Bots</label><div class="pb-step" id="dBots"></div></div>`,
+            [
+              { label: "Cancel" },
+              {
+                label: "Create",
+                go: true,
+                fn: () => {
+                  if (st.type === "bot")
+                    return void this.openLocal({ mode: st.mode, map: +$("dMap").value, name: $("dName").value.trim(), bots: st.bots });
+                  S.onlineBots = st.bots;
+                  saveSettings();
+                  const msg = {
+                    t: "create",
+                    mode: st.mode,
+                    map: +$("dMap").value,
+                    pub: st.pub,
+                    bots: st.bots,
+                    name: $("dName").value.trim(),
+                    pw: $("dPw").value.trim(),
+                  };
+                  this.go(() => Net.send(msg));
+                },
+              },
+            ],
+            "#dName",
+          );
+          const draw = () => {
+            this.stepper("dType", [["online", "🌐 Online room"], ["bot", "🤖 BOT room (offline)"]], st.type, true, (v) => ((st.type = v), draw()));
+            const pw = $("dPw").closest(".pb-f"), pub = $("dPub").closest(".pb-f");
+            pw.style.display = pub.style.display = st.type === "bot" ? "none" : "";
+            this.stepper("dMode", Object.entries(MODE_NAMES), st.mode, true, (v) => ((st.mode = v), draw()));
+            this.stepper("dPub", [[true, "Public (listed)"], [false, "Hidden (code only)"]], st.pub, true, (v) => ((st.pub = v), draw()));
+            this.stepper("dBots", [[true, "On — fill empty slots"], [false, "Off — humans only"]], st.bots, true, (v) => ((st.bots = v), draw()));
+          };
+          draw();
+        },
+        codeDlg() {
+          this.modal(
+            "JOIN WITH CODE",
+            `<div class="pb-f"><label>Room code (5 letters)</label><input id="dCode" class="pb-in" maxlength="5" spellcheck="false" style="text-transform:uppercase;letter-spacing:5px;font-weight:800" /></div>` +
+              `<div class="pb-f"><label>Password (if the room is locked)</label><input id="dPw" class="pb-in" maxlength="12" spellcheck="false" /></div>`,
+            [
+              { label: "Cancel" },
+              {
+                label: "Join",
+                go: true,
+                fn: () => {
+                  const code = $("dCode").value.trim().toUpperCase();
+                  if (code.length !== 5) {
+                    this.dlgErr("Enter the 5-letter room code");
+                    return false;
+                  }
+                  const pw = $("dPw").value.trim();
+                  this.go(() => Net.send({ t: "join", code, pw }));
+                },
+              },
+            ],
+            "#dCode",
+          );
+        },
+        pwDlg(code, name, err) {
+          this.modal(
+            "🔒 LOCKED ROOM",
+            `<div>Room <b>${esc(name || code)}</b> needs a password.</div><div class="pb-f"><label>Password</label><input id="dPw" class="pb-in" maxlength="12" spellcheck="false" /></div>`,
+            [
+              { label: "Cancel" },
+              {
+                label: "Join",
+                go: true,
+                fn: () => {
+                  const pw = $("dPw").value.trim();
+                  this.go(() => Net.send({ t: "join", code, pw }));
+                },
+              },
+            ],
+            "#dPw",
+          );
+          if (err) this.dlgErr(err);
+        },
+        serverDlg() {
+          this.modal(
+            "PLAYER & SERVER",
+            `<div class="pb-f"><label>Your name</label><input id="dNm" class="pb-in" maxlength="16" spellcheck="false" value="${esc(Net.name || this.playerName())}" /></div>` +
+              `<div class="pb-f"><label>Server address</label><input id="dSrv" class="pb-in" spellcheck="false" value="${esc(this.serverUrl())}" /></div>` +
+              `<div style="font-size:11.5px;opacity:.65">Default: ${esc(Net.defaultUrl())}</div>`,
+            [
+              { label: "Cancel" },
+              {
+                label: "Save",
+                go: true,
+                fn: () => {
+                  const nm = $("dNm").value.trim().slice(0, 16) || "Player",
+                    url = $("dSrv").value.trim() || Net.defaultUrl();
+                  const urlChanged = url !== this.serverUrl();
+                  localStorage.setItem("animalStrike.name", nm);
+                  localStorage.setItem("animalStrike.server", url);
+                  Net.name = nm;
+                  if (urlChanged) {
+                    if (Net.room) {
+                      Net.leave();
+                      UI.showScreen("online");
+                    }
+                    Net.disconnect();
+                    this.list = [];
+                    this.lobbyUsers = [];
+                    this.ensure();
+                  } else if (Net.connected) Net.send({ t: "hello", name: nm, animal: G.animal });
+                  this.renderChar();
+                },
+              },
+            ],
+            "#dNm",
+          );
+        },
+
+        /* ---------- room events → notice chat ---------- */
+        roomEvent(room, ev, first) {
+          const nm = (id) => {
+            const p = room.players.find((q) => q.id === id);
+            return p ? p.name : "A player";
+          };
+          if (first) {
+            LChat.info(`— Entered room #${pad3(room.no)} "${room.name || room.code}" · code ${room.code} —`);
+            if (room.hostId === Net.myId && room.state === "lobby")
+              LChat.info("You are the host: set up the match, then press START.");
+            this.bgMap = -1;
+            return;
+          }
+          if (ev.joined && ev.joined !== Net.myId) LChat.sys(nm(ev.joined) + " joined the room");
+          if (ev.leftName) LChat.sys(ev.leftName + " left the room");
+          if (ev.hostChanged) LChat.sys("Host is now " + nm(room.hostId) + (room.hostId === Net.myId ? " (you)" : ""));
+        },
+        kicked(m) {
+          Net.online = false;
+          Net.isHost = false;
+          Net.room = null;
+          Net.inMatch = false;
+          LChat.sys("You were kicked from the room" + (m && m.name ? ' "' + m.name + '"' : ""));
+          UI.showScreen("online");
+          Net.status("Kicked from room", "err");
+          Net.send({ t: "list" });
+        },
+        onError(m) {
+          if (m.code === "pw") {
+            this.pwDlg(m.room, m.name, m.msg);
+            return;
+          }
+          UI.toast(m.msg || "Error", 2.5);
+          LChat.sys(m.msg || "Error");
+        },
+
+        /* ---------- waiting room ---------- */
+        startOrReady() {
+          const r = Net.room;
+          if (!r || r.state !== "lobby") return;
+          Snd.init();
+          if (Net.isHost) {
+            const notReady = r.players.filter((p) => p.id !== r.hostId && !p.ready);
+            if (notReady.length)
+              return this.confirm(
+                "START MATCH",
+                `${notReady.length} player${notReady.length > 1 ? "s are" : " is"} not ready yet:<br><b>${notReady.map((p) => esc(p.name)).join(", ")}</b><br><br>Start anyway?`,
+                "Start",
+                () => Net.hostStart(),
+              );
+            Snd.play("click");
+            Net.hostStart();
+          } else {
+            const me = r.players.find((p) => p.id === Net.myId);
+            Snd.play("click");
+            Net.send({ t: "set", ready: !(me && me.ready) });
+          }
+        },
+        /* ---------- v3.0 BOT room: an offline room, same screen, no server ---------- */
+        local: false,
+        openLocal(o) {
+          o = o || {};
+          if (Net.room && !this.local) Net.leave();
+          if (Net.myId == null) Net.myId = -1;
+          const mode = MODE_NAMES[o.mode] ? o.mode : G.mode || "tdm";
+          const map = o.map >= 0 && MAPS[o.map] ? o.map : (Math.random() * MAPS.length) | 0;
+          this.local = true;
+          Net.online = false;
+          Net.isHost = true;
+          Net.room = {
+            code: "BOT",
+            no: 0,
+            name: o.name || "Training vs Bots",
+            lock: false,
+            bots: o.bots !== false,
+            mode,
+            map,
+            public: false,
+            hostId: Net.myId,
+            state: "lobby",
+            players: [{ id: Net.myId, name: Net.name || this.playerName(), animal: G.animal, team: null, ready: true }],
+          };
+          this.bgMap = -1;
+          LChat.info(`— BOT room "${Net.room.name}" · offline — set up the match, then press START —`);
+          this.showLobby();
+        },
+        exitLocal(toBrowser) {
+          this.local = false;
+          Net.room = null;
+          Net.isHost = false;
+          Net.online = false;
+          G.state = "menu";
+          G.paused = false;
+          if (toBrowser) {
+            LChat.info("— You left the BOT room —");
+            UI.showScreen("online");
+            if (Net.connected) {
+              Net.status("Connected", "ok");
+              Net.send({ t: "list" });
+            } else this.ensure(true);
+          }
+        },
+        // messages the room UI would send to the server — applied locally in a BOT room
+        localMsg(o) {
+          const r = Net.room;
+          if (!r) return false;
+          const me = r.players[0];
+          switch (o.t) {
+            case "cfg":
+              if (MODE_NAMES[o.mode]) r.mode = o.mode;
+              if (o.map >= 0 && MAPS[o.map]) r.map = o.map | 0;
+              if (typeof o.name === "string" && o.name.trim()) r.name = o.name.trim().slice(0, 24);
+              if (typeof o.bots === "boolean") r.bots = o.bots;
+              break;
+            case "set":
+              if (o.team === "T" || o.team === "CT" || o.team === null) me.team = o.team;
+              if (ANIMALS[o.animal]) me.animal = o.animal;
+              break;
+            case "chat":
+              LChat.recv({ id: Net.myId, name: me.name, text: o.text, team: false, tm: null });
+              return true;
+            case "relay":
+            case "state":
+            case "kick":
+            case "leave":
+              return true;
+            default:
+              return false; // ping / hello / list still go to the server when connected
+          }
+          if (UI.screen === "lobby") this.renderLobby();
+          return true;
+        },
+        startLocal() {
+          const r = Net.room;
+          if (!r) return;
+          G.mode = r.mode;
+          G.mapIdx = r.map;
+          S.bots = !!r.bots;
+          saveSettings();
+          const t = this.myTeam();
+          G.team = t === "T" || t === "CT" ? t : Math.random() < 0.5 ? "T" : "CT";
+          Snd.init();
+          startMatch();
         },
         showLobby() {
           if (UI.screen !== "lobby") UI.showScreen("lobby");
           this.renderLobby();
         },
+        drawMap(idx) {
+          const cv = $("lMapCv"),
+            m = MAPS[idx];
+          if (!cv || !m || this.mapDrawn === idx) return;
+          this.mapDrawn = idx;
+          const th = THEMES[m.theme] || THEMES.dust,
+            g = Array.isArray(m.grid) ? m.grid : [],
+            h = g.length || 1,
+            w = Math.max(1, ...g.map((r) => r.length)),
+            S2 = 6;
+          cv.width = w * S2;
+          cv.height = h * S2;
+          const x = cv.getContext("2d"),
+            c = (a, k) => `rgb(${(a || [0.5, 0.5, 0.5]).map((v) => Math.round(Math.min(1, v * (k || 1)) * 255)).join(",")})`;
+          x.fillStyle = c(th.floor, 0.85);
+          x.fillRect(0, 0, cv.width, cv.height);
+          const sites = {};
+          for (let z = 0; z < h; z++)
+            for (let i = 0; i < w; i++) {
+              const ch = g[z][i] || ".";
+              let col = null;
+              if ("#HDOUE".includes(ch)) col = c(th.wall, 0.55);
+              else if ("xXKvPkyf".includes(ch)) col = c(th.crate, 0.9);
+              else if ("pb".includes(ch)) col = "rgb(46,104,40)";
+              else if (ch === "w") col = c(th.water || [0.12, 0.32, 0.46]);
+              else if ("123456".includes(ch)) col = c(th.floor, 1.1);
+              else if (ch === "A" || ch === "B") {
+                col = c(th.site, 0.95);
+                (sites[ch] = sites[ch] || []).push([i, z]);
+              } else if (ch === "T") col = "rgb(200,90,40)";
+              else if (ch === "C") col = "rgb(45,100,210)";
+              if (col) {
+                x.fillStyle = col;
+                x.fillRect(i * S2, z * S2, S2, S2);
+              }
+            }
+          x.font = `900 ${S2 * 3}px Segoe UI, sans-serif`;
+          x.textAlign = "center";
+          x.textBaseline = "middle";
+          for (const k in sites) {
+            const L = sites[k],
+              cx = L.reduce((s, p) => s + p[0], 0) / L.length,
+              cz = L.reduce((s, p) => s + p[1], 0) / L.length;
+            x.fillStyle = "rgba(0,0,0,.55)";
+            x.fillText(k, (cx + 0.5) * S2 + 1, (cz + 0.5) * S2 + 1);
+            x.fillStyle = "#fff";
+            x.fillText(k, (cx + 0.5) * S2, (cz + 0.5) * S2);
+          }
+          const gr = x.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.3, cv.width / 2, cv.height / 2, cv.width * 0.7);
+          gr.addColorStop(0, "rgba(0,0,0,0)");
+          gr.addColorStop(1, "rgba(0,0,0,.55)");
+          x.fillStyle = gr;
+          x.fillRect(0, 0, cv.width, cv.height);
+        },
         renderLobby() {
           const r = Net.room;
           if (!r || UI.screen !== "lobby") return;
-          if (Net.isHost) Net.roomBots = !!S.onlineBots;
-          $("lCode").innerHTML =
-            'ROOM <span class="code">' + esc(r.code) + "</span>";
-          $("lInfo").textContent =
-            (r.public ? "Public" : "Private") +
-            " · " +
-            MODE_NAMES[r.mode] +
-            " · " +
-            MAPS[r.map].name +
-            (r.mode === "zombie" ? " · " + (Net.isHost ? S.zRounds || 10 : Net.roomZR || 10) + " rounds" : "") +
-            " · " +
-            r.players.length +
-            "/10 players";
-          $("lPlayers").innerHTML =
-            r.players
-              .map(
-                (p) =>
-                  `<div class="prow ${p.id === Net.myId ? "me" : ""}"><span class="pe">${ANIMALS[p.animal] ? ANIMALS[p.animal].emoji : "🐾"}</span><b>${esc(p.name)}</b>${p.id === r.hostId ? ' <span title="Host">👑</span>' : ""}${p.id === Net.myId ? " <small>(you)</small>" : ""}<span class="pt ${p.team || ""}">${r.mode === "zombie" ? "Survivor" : p.team === "T" ? "T" : p.team === "CT" ? "CT" : "Auto"}</span></div>`,
-              )
-              .join("") +
-            `<div class="tag" style="margin-top:6px">${Net.botsOn() ? "🤖 Empty slots are filled with bots (5 vs 5)." : "🚫 No bots — humans only."} Friends can join with the code anytime.</div>`;
           const host = Net.isHost,
-            lobby = r.state === "lobby";
-          $("lHostCfg").style.display = host && lobby ? "" : "none";
-          $("lMode").value = r.mode;
+            lobby = r.state === "lobby",
+            z = r.mode === "zombie",
+            edit = host && lobby;
+          const L = this.local;
+          if (host && !L) {
+            Net.roomBots = !!S.onlineBots;
+            const want = !!S.onlineBots;
+            if (r.bots !== undefined && r.bots !== want && this._botsSent !== want + r.code) {
+              this._botsSent = want + r.code;
+              Net.send({ t: "cfg", bots: want });
+            }
+          }
+          const bots = Net.botsOn();
+          // live 3D backdrop follows the room's map
+          if (G.state === "menu" && this.bgMap !== r.map && MAPS[r.map]) {
+            this.bgMap = r.map;
+            if (G.mapIdx !== r.map || !W.ch) {
+              G.mapIdx = r.map;
+              try {
+                loadMap(r.map);
+                Menu.refresh();
+              } catch (e) {}
+            }
+          }
+          const hostP = r.players.find((p) => p.id === r.hostId);
+          $("lCopy").style.display = L ? "none" : "";
+          $("lPing").style.display = L ? "none" : "";
+          $("lPwWrap").style.display = $("lPubWrap").style.display = L ? "none" : "";
+          $("lInvite").disabled = L;
+          if (L)
+            $("lCode").innerHTML = `<b>🤖 BOT ROOM</b> · <b>${esc(r.name)}</b> · ${MODE_NAMES[r.mode]} · ${MAPS[r.map] ? MAPS[r.map].name : ""} · <span style="color:#7dff9a">offline</span>`;
+          else $("lCode").innerHTML =
+            `<b>#${pad3(r.no)}</b> · <b>${esc(r.name || "Room")}</b>${r.lock ? " 🔒" : ""} · ${MODE_NAMES[r.mode]} · ${MAPS[r.map] ? MAPS[r.map].name : ""} · ${r.players.length}/10` +
+            `<span class="pb-code">${esc(r.code)}</span>${r.public ? "" : ' <span style="opacity:.6">(hidden)</span>'}`;
+          $("lPing").textContent = Net.ping ? "Ping " + Net.ping + " ms" : "";
+          $("lNavInfo").innerHTML = `${pingBars(Net.ping)}<span>Host: ${esc(hostP ? hostP.name : "?")}</span>`;
+
+          /* team headers + slots */
+          const s = this.seats(r),
+            mine = this.myTeam();
+          $("lTeamHead").innerHTML = z
+            ? `<div class="pb-th Z" style="grid-column:span 2">🧟 SURVIVORS — everyone on one team <small>${r.players.length}/10</small></div>`
+            : `<button class="pb-th T" data-pbteam="T" title="Join Red Barn">🔴 RED BARN (T) <small>${s.T.length}/5${mine === "T" ? " · you" : ""}</small></button>` +
+              `<button class="pb-th CT" data-pbteam="CT" title="Join Blue Fence">🔵 BLUE FENCE (CT) <small>${s.CT.length}/5${mine === "CT" ? " · you" : ""}</small></button>`;
+          let zBots = z && bots ? Math.max(0, 4 - r.players.length) : 0;
+          const slot = (p, side, i) => {
+            const n = `<span class="sn">${i + 1}</span>`;
+            if (!p) {
+              const isBot = z ? zBots-- > 0 : bots;
+              const canJoin = !z && mine !== side;
+              return (
+                `<div class="pb-slot empty ${canJoin ? "join" : ""}" ${canJoin ? `data-pbteam="${side}" title="Switch to this team"` : ""}>${n}` +
+                `<span class="sa">${isBot ? "🤖" : ""}</span><span class="snm" style="color:inherit;font-weight:400">${isBot ? "Bot (auto-fill)" : canJoin ? "— click to join —" : "— empty —"}</span>${isBot ? '<span class="sst bot">BOT</span>' : ""}</div>`
+              );
+            }
+            const st = !lobby
+              ? ["PLAY", "play"]
+              : p.id === r.hostId
+                ? ["HOST", "host"]
+                : p.ready
+                  ? ["READY", "ready"]
+                  : ["WAIT", ""];
+            const me = p.id === Net.myId;
+            return (
+              `<div class="pb-slot ${z ? "Z" : side} ${me ? "me" : ""}">${n}<span class="sa">${ANIMALS[p.animal] ? ANIMALS[p.animal].emoji : "🐾"}</span>` +
+              `<span class="snm">${p.id === r.hostId ? "👑 " : ""}${esc(p.name)}${me ? "<small> (you)</small>" : ""}${!z && !p.team ? ' <small style="color:#9fb0c8">auto</small>' : ""}</span>` +
+              (edit && !me ? `<button class="skick" data-pbkick="${p.id}" title="Kick">✕</button>` : "") +
+              `<span class="sst ${st[1]}">${st[0]}</span></div>`
+            );
+          };
+          let html = "";
+          for (let i = 0; i < 5; i++) html += slot(s.T[i], "T", i);
+          for (let i = 0; i < 5; i++) html += slot(s.CT[i], "CT", i + (z ? 5 : 0));
+          $("lPlayers").innerHTML = html;
+
+          /* map + settings */
+          this.drawMap(r.map);
+          $("lMapName").textContent = MAPS[r.map] ? MAPS[r.map].name.toUpperCase() : "";
+          $("lModeBadge").className = "pb-mb " + r.mode;
+          $("lModeBadge").innerHTML = MODE_BADGE[r.mode] || "";
           $("lMap").value = r.map;
-          $("lPublic").checked = r.public;
-          $("lBots").checked = !!S.onlineBots;
-          $("lZR").value = String(S.zRounds || 10);
-          $("lZRWrap").style.display = r.mode === "zombie" ? "" : "none";
-          $("lTeamRow").style.display = r.mode === "zombie" ? "none" : "";
-          const me = r.players.find((p) => p.id === Net.myId) || {};
-          document
-            .querySelectorAll("[data-lteam]")
-            .forEach((b) =>
-              b.classList.toggle(
-                "sel",
-                (b.dataset.lteam || null) === (me.team || null),
-              ),
-            );
-          document
-            .querySelectorAll("[data-lanimal]")
-            .forEach((b) =>
-              b.classList.toggle("sel", b.dataset.lanimal === G.animal),
-            );
-          $("lStart").style.display = host && lobby ? "" : "none";
-          $("lWait").textContent = !lobby
+          $("lMap").disabled = !edit;
+          $("lMapRnd").disabled = !edit;
+          const nameIn = $("lName"),
+            pwIn = $("lPw");
+          if (document.activeElement !== nameIn) nameIn.value = r.name || "";
+          if (document.activeElement !== pwIn) pwIn.value = host ? r.pw || "" : r.lock ? "••••••" : "";
+          nameIn.disabled = pwIn.disabled = !edit;
+          $("lNameOk").disabled = $("lPwOk").disabled = !edit;
+          this.stepper("lModeS", Object.entries(MODE_NAMES), r.mode, edit, (v) => Net.send({ t: "cfg", mode: v }));
+          $("lZRWrap").style.display = z ? "" : "none";
+          this.stepper(
+            "lZRS",
+            [[10, "10 rounds"], [15, "15 rounds"], [20, "20 rounds"]],
+            host ? S.zRounds || 10 : Net.roomZR || 10,
+            edit,
+            (v) => {
+              S.zRounds = v;
+              saveSettings();
+              Net.sendLobbyCfg();
+              this.renderLobby();
+            },
+          );
+          this.stepper("lBotsS", [[true, "On"], [false, "Off"]], bots, edit, (v) => {
+            if (L) return Net.send({ t: "cfg", bots: v });
+            S.onlineBots = v;
+            saveSettings();
+            Net.sendLobbyCfg();
+            this.renderLobby();
+          });
+          this.stepper("lPubS", [[true, "Public"], [false, "Hidden (code)"]], !!r.public, edit, (v) =>
+            Net.send({ t: "cfg", pub: v }),
+          );
+          $("lTeamRow").style.display = z ? "none" : "";
+          $("lDiffWrap").style.display = host && bots ? "" : "none";
+          this.stepper("lDiffS", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], S.difficulty || "normal", edit, (v) => {
+            S.difficulty = v;
+            saveSettings();
+            this.renderLobby();
+          });
+          const meP = r.players.find((p) => p.id === Net.myId) || {};
+          this.stepper(
+            "lTeamS",
+            [["", "Auto"], ["T", "Red Barn (T)"], ["CT", "Blue Fence (CT)"]],
+            meP.team || "",
+            lobby,
+            (v) => this.setTeam(v),
+          );
+          this.stepper(
+            "lAnimS",
+            ANIMAL_KEYS.map((k) => [k, ANIMALS[k].emoji + " " + ANIMALS[k].name]),
+            G.animal,
+            true,
+            (v) => this.setAnimal(v),
+          );
+
+          /* start / ready */
+          const others = r.players.filter((p) => p.id !== r.hostId),
+            readyN = others.filter((p) => p.ready).length,
+            btn = $("lStart");
+          btn.disabled = !lobby;
+          if (!lobby) {
+            btn.textContent = "IN GAME";
+            btn.className = "pb-start";
+          } else if (host) {
+            btn.textContent = "START";
+            btn.className = "pb-start go";
+          } else {
+            btn.textContent = meP.ready ? "READY ✓" : "READY";
+            btn.className = "pb-start " + (meP.ready ? "ready" : "go");
+            btn.title = meP.ready ? "Click to cancel" : "Tell the host you are ready";
+          }
+          $("lWait").innerHTML = !lobby
             ? "Match in progress — joining…"
-            : host
-              ? "You are the host. Start whenever you are ready."
-              : "Waiting for the host to start…";
-          $("lPing").textContent = Net.ping ? Net.ping + " ms" : "";
+            : L
+              ? `Offline match vs ${bots ? (S.difficulty || "normal") + " bots" : "nobody (free roam)"} · press <b>START</b>`
+              : host
+              ? `You are the host · Ready <b>${readyN}/${others.length}</b>${bots ? " · bots fill empty slots" : " · humans only"}`
+              : `Waiting for <b>${esc(hostP ? hostP.name : "the host")}</b> to start · Ready ${readyN}/${others.length}`;
+          this.renderChar();
+          LChat.render();
         },
       };
 
@@ -16557,18 +18299,23 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           "Animal Strike " + GAME_VERSION + " · renderer: " + Renderer.backend,
         );
         if (!ok) {
-          document.getElementById("menu").innerHTML =
-            '<div class="panel"><h1>WebGL2 not available</h1><p>Please open this game in a recent Chrome, Edge or Firefox with hardware acceleration enabled.</p></div>';
+          document.body.insertAdjacentHTML("beforeend",
+            '<div class="screen show" style="z-index:99"><div class="panel"><h1>WebGL2 not available</h1><p>Please open this game in a recent Chrome, Edge or Firefox with hardware acceleration enabled.</p></div></div>');
           return;
         }
         G.baseVFov = 1.2;
         for (const c of SLOT_CATS)
           if (!CATS[c].includes(LOADOUT[c])) LOADOUT[c] = DEF_LOADOUT[c];
         setupInput();
+        try {
+          const sa = localStorage.getItem("animalStrike.animal");
+          if (ANIMALS[sa]) G.animal = sa;
+        } catch (e) {}
         Menu.build();
         OnlineUI.build();
         loadMap(G.mapIdx);
-        UI.showScreen("menu");
+        UI.showScreen("online"); // v3.0: the lobby is the first page
+        OnlineUI.ensure(true);
         requestAnimationFrame(frame);
       })();
     </script>
