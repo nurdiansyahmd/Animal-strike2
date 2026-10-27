@@ -13,7 +13,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, 'AnimalStrike.html');
-const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie', 'type'], MAP_COUNT = 6;
+const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie', 'type', 'ffa'], MAP_COUNT = 6;
 // v3.2 Counter Type is played on every map except the large ones (Grand Valley = 5)
 const TYPE_BANNED = new Set([5]);
 const fixTypeMap = r => { if (r.mode === 'type' && TYPE_BANNED.has(r.map)) { const ok = []; for (let i = 0; i < MAP_COUNT; i++) if (!TYPE_BANNED.has(i)) ok.push(i); r.map = ok[(Math.random() * ok.length) | 0]; } };

@@ -1921,6 +1921,9 @@
       .pb-mb.zombie {
         background: linear-gradient(180deg, #7b5bc4, #3f2a78);
       }
+      .pb-mb.ffa {
+        background: linear-gradient(180deg, #e0a32a, #8a5a0c);
+      }
       .pb-mb.type {
         background: linear-gradient(180deg, #1fa3b8, #0d5866);
       }
@@ -2820,6 +2823,7 @@
                 <button class="pb-tab on" data-ofilter="all">All</button
                 ><button class="pb-tab" data-ofilter="tdm">Team DM</button
                 ><button class="pb-tab" data-ofilter="bomb">Bomb</button
+                ><button class="pb-tab" data-ofilter="ffa">FFA</button
                 ><button class="pb-tab" data-ofilter="zombie">Zombie</button
                 ><button class="pb-tab" data-ofilter="type">Counter Type</button>
                 <span class="pb-fcount" id="oCount"></span>
@@ -2912,6 +2916,8 @@
                 </div>
                 <div class="pb-f"><label>Mode</label><div class="pb-step" id="lModeS"></div></div>
                 <div class="pb-f" id="lZRWrap"><label>Zombie Rounds</label><div class="pb-step" id="lZRS"></div></div>
+                <div class="pb-f" id="lKLWrap"><label>Kill Limit</label><div class="pb-step" id="lKLS"></div></div>
+                <div class="pb-f" id="lBRWrap"><label>Rounds</label><div class="pb-step" id="lBRS"></div></div>
                 <div class="pb-f"><label>Bots (fill empty slots)</label><div class="pb-step" id="lBotsS"></div></div>
                 <div class="pb-f" id="lPubWrap"><label>Visibility</label><div class="pb-step" id="lPubS"></div></div>
                 <div class="pb-f" id="lTeamRow"><label>Your Team</label><div class="pb-step" id="lTeamS"></div></div>
@@ -4288,6 +4294,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         bots: true,
         onlineBots: true,
         zRounds: 10, // v2.8: zombie mode length (10 / 15 / 20 waves)
+        killLimit: 40, // v3.4: TDM / FFA kill limit (40 / 60 / 80 / 100 / 200)
+        bombRounds: 7, // v3.4: Bomb Mission length (3 / 5 / 7 / 9 rounds)
       };
       let S = Object.assign({}, DEFAULTS);
       let SAVED_S = {};
@@ -4297,7 +4305,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "3.3";
+      const GAME_VERSION = "3.4";
+      // v3.4 match-length options
+      const KILL_OPTS = [40, 60, 80, 100, 200],
+        ROUND_OPTS = [3, 5, 7, 9];
+      const killLimitOf = (v) => (KILL_OPTS.includes(+v) ? +v : 40);
+      const bombRoundsOf = (v) => (ROUND_OPTS.includes(+v) ? +v : 7);
+      const timeForKills = (k) => Math.max(300, k * 6); // 40 → 5 min … 200 → 20 min
       const DEF_LOADOUT = {
         primary: "ak17",
         secondary: "glock18",
@@ -6573,6 +6587,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         CT: [0.15, 0.4, 0.9],
         Z: [0.35, 0.5, 0.2],
       };
+      // v3.4 FFA: one shirt colour per player
+      const FFA_HUES = [
+        [0.9, 0.2, 0.2], [0.15, 0.45, 0.95], [0.95, 0.75, 0.1], [0.2, 0.75, 0.3], [0.65, 0.3, 0.9],
+        [0.95, 0.5, 0.1], [0.1, 0.8, 0.85], [0.95, 0.4, 0.7], [0.55, 0.55, 0.6], [0.45, 0.25, 0.1],
+      ];
+      for (let i = 0; i < 20; i++) TEAM_COL["F" + i] = FFA_HUES[i % FFA_HUES.length];
+      const isFfaTeam = (t) => typeof t === "string" && t[0] === "F";
       const TEAM_NAME = {
         T: "Red Barn (T)",
         CT: "Blue Fence (CT)",
@@ -8417,7 +8438,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         a.hp = a.maxHp;
         a.alive = true;
         a.deadT = 0;
-        a.prot = G.mode === "tdm" || G.mode === "type" ? 1.6 : 0;
+        a.prot = G.mode === "tdm" || G.mode === "type" || G.mode === "ffa" ? 1.6 : 0;
         a.skillT = 0;
         a.skillTick = 0;
         a.slowT = 0;
@@ -12099,6 +12120,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return team === "T" ? W.spawnT : W.spawnC;
       }
       function spawnPoint(team) {
+        if (isFfaTeam(team)) {
+          // v3.4 FFA: random point on the map, as far as possible from every other player
+          let best = null,
+            bs = -1e9;
+          for (let k = 0; k < 14; k++) {
+            const p = randomReachable();
+            let md = 1e9;
+            for (const a of G.actors) if (a.alive && a.team !== team) md = Math.min(md, Math.hypot(a.x - p[0], a.z - p[1]));
+            if (md > bs) {
+              bs = md;
+              best = p;
+            }
+          }
+          return best;
+        }
         const list = spawnList(team);
         let best = null,
           bs = -1e9;
@@ -12186,8 +12222,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         tdm: {
           init() {
             G.score = { T: 0, CT: 0 };
-            G.timeLeft = 300;
-            G.scoreLimit = 40;
+            G.scoreLimit = killLimitOf(S.killLimit);
+            G.timeLeft = timeForKills(G.scoreLimit);
             G.freeze = false;
             for (const a of G.actors) respawn(a);
             announce(
@@ -12240,6 +12276,41 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           },
         },
 
+        /* ----- v3.4 FREE FOR ALL — everyone against everyone ----- */
+        ffa: {
+          init() {
+            G.score = { T: 0, CT: 0 };
+            G.scoreLimit = killLimitOf(S.killLimit);
+            G.timeLeft = timeForKills(G.scoreLimit);
+            G.freeze = false;
+            for (const a of G.actors) respawn(a);
+            announce("FREE FOR ALL", "Everyone is your enemy · first to " + G.scoreLimit + " kills wins", 2.8, "#ffc43a");
+          },
+          leader() {
+            let best = null;
+            for (const a of G.actors) if (!a.clone && (!best || a.kills > best.kills)) best = a;
+            return best;
+          },
+          update(dt) {
+            G.timeLeft -= dt;
+            for (const a of G.actors) if (!a.alive && a.deadT > 3) respawn(a);
+            updateItems(dt);
+            const L = this.leader();
+            if (L && (L.kills >= G.scoreLimit || G.timeLeft <= 0)) endMatch(L.team);
+          },
+          onKill() {},
+          goal(b) {
+            const ai = b.ai;
+            if (ai.alert && G.time - ai.alert.t < 6) return (ai.goal = [ai.alert.x, ai.alert.z]);
+            if (!ai.goal || Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 1.2 || (ai.goalT = (ai.goalT || 0) - 1 / 60) < 0) {
+              ai.goalT = rand(6, 12);
+              const foes = G.actors.filter((a) => a.alive && a !== b);
+              ai.goal = foes.length && Math.random() < 0.55 ? (({ x, z }) => randomReachable(x, z, 12))(pick(foes)) : randomReachable();
+            }
+            return ai.goal;
+          },
+        },
+
         /* ----- v3.2 COUNTER TYPE (team deathmatch, kill by typing codes) ----- */
         type: {
           init() {
@@ -12268,14 +12339,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           init() {
             G.score = { T: 0, CT: 0 };
             G.roundNum = 0;
-            G.winTo = 7;
+            // v3.4: N rounds in total → the first team to win the majority wins
+            G.bombRounds = bombRoundsOf(S.bombRounds);
+            G.winTo = Math.ceil(G.bombRounds / 2);
             this.newRound();
           },
           roundIntro() {
             const P = G.player;
-            if (!P) return ["ROUND " + G.roundNum, "", 3];
+            if (!P) return ["ROUND " + G.roundNum + " / " + (G.bombRounds || 7), "", 3];
             return [
-              "ROUND " + G.roundNum,
+              "ROUND " + G.roundNum + " / " + (G.bombRounds || 7),
               P.team === "T"
                 ? P.carrying
                   ? "You carry the BOMB — plant it at site A or B (hold E)"
@@ -12808,7 +12881,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         G.botNi = 0;
         if (Net.online) Net.buildActors();
         else {
-          const pteam = G.mode === "zombie" ? "CT" : G.team;
+          const pteam = G.mode === "zombie" ? "CT" : G.mode === "ffa" ? "F0" : G.team;
           const P = makeActor({
             name: "You",
             isPlayer: true,
@@ -12821,6 +12894,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (S.bots) {
             if (G.mode === "zombie") {
               for (let i = 0; i < 3; i++) makeBot("CT");
+            } else if (G.mode === "ffa") {
+              for (let i = 1; i < 8; i++) makeBot("F" + i);
             } else {
               const other = pteam === "T" ? "CT" : "T";
               for (let i = 0; i < 4; i++) makeBot(pteam);
@@ -12871,6 +12946,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             P.kills +
             ")";
           Snd.play("lose");
+        } else if (G.mode === "ffa") {
+          const W = G.actors.find((a) => a.team === win),
+            rank = [...G.actors].filter((a) => !a.clone).sort((a, b) => b.kills - a.kills).indexOf(P) + 1;
+          title = win === P.team ? "🏆 YOU WIN!" : "DEFEAT";
+          sub = (W ? W.name + " wins with " + W.kills + " kills" : "Time up") + " · you finished #" + rank + " (" + P.kills + " kills)";
+          Snd.play(win === P.team ? "win" : "lose");
         } else {
           title =
             win === null ? "DRAW" : win === P.team ? "VICTORY!" : "DEFEAT";
@@ -14002,6 +14083,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             a
               ? a.zombie
                 ? "#8cff5a"
+                : isFfaTeam(a.team)
+                  ? a.isPlayer ? "#ffd23f" : "#ff7a6a"
                 : a.team === "T"
                   ? "#ff9a55"
                   : "#6fb0ff"
@@ -14154,7 +14237,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             Net.online && Net.room
               ? `🌐 ${Net.room.code} · ${Net.room.players.length} online · `
               : "";
-          if (G.mode === "tdm" || G.mode === "type") {
+          if (G.mode === "ffa") {
+            const tl = Math.max(0, G.timeLeft || 0),
+              L = Mode.ffa.leader(),
+              rank = [...G.actors].filter((a) => !a.clone).sort((a, b) => b.kills - a.kills).indexOf(P) + 1;
+            top = `<span class="tT" style="background:#3a2f12;color:#ffc43a">${P.kills}</span><span class="tm">${fmtT(tl)}</span><span class="tCT" style="background:#3a1616;color:#ff8a7a">${L ? L.kills : 0}</span>`;
+            info = on + `FREE FOR ALL · first to ${G.scoreLimit} · you #${rank} · leader ${L ? esc(L.name) : "-"}`;
+          } else if (G.mode === "tdm" || G.mode === "type") {
             const tl = Math.max(0, G.timeLeft || 0);
             top = `<span class="tT">${G.score.T}</span><span class="tm">${fmtT(tl)}</span><span class="tCT">${G.score.CT}</span>`;
             info = on + (G.mode === "type" ? "⌨ COUNTER TYPE" : "TEAM DEATHMATCH") + " · first to " + G.scoreLimit;
@@ -14171,7 +14260,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             top = `<span class="tT">${G.score.T}</span><span class="tm">${tl}</span><span class="tCT">${G.score.CT}</span>`;
             info =
               on +
-              `ROUND ${G.roundNum} · first to ${G.winTo} · alive T ${aT} vs ${aC} CT` +
+              `ROUND ${G.roundNum} / ${G.bombRounds || 7} · first to ${G.winTo} · alive T ${aT} vs ${aC} CT` +
               (P.carrying
                 ? ' · <b style="color:#ff7a45">YOU HAVE THE BOMB</b>'
                 : "");
@@ -14213,7 +14302,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           if (!P.alive) {
             hint =
-              G.mode === "tdm" || G.mode === "type"
+              G.mode === "tdm" || G.mode === "type" || G.mode === "ffa"
                 ? `Respawning in ${Math.max(0, 3 - P.deadT).toFixed(1)}s`
                 : G.mode === "bomb"
                   ? G.spectating
@@ -14296,6 +14385,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           `<tr class="${a.isPlayer ? "me" : ""}${a.alive ? "" : " dead"}"><td>${ANIMALS[a.animal].emoji} ${esc(a.name)}${Net.online && isHuman(a) ? ' <span class="hum">★</span>' : ""}</td><td>${a.kills}</td><td>${a.assists || 0}</td><td>${a.deaths}</td><td>${a.hs}</td><td>${Math.round(a.dmgDone)}</td><td>${a.mvps ? "⭐" + a.mvps : ""}</td></tr>`;
         const head =
           "<tr><th>Player</th><th>K</th><th>A</th><th>D</th><th>HS</th><th>DMG</th><th>MVP</th></tr>";
+        if (G.mode === "ffa")
+          return (
+            `<h3 class="sbT">FREE FOR ALL — first to ${G.scoreLimit}</h3><table>${head}${G.actors
+              .filter((a) => !a.clone)
+              .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
+              .map(row)
+              .join("")}</table>` + (Net.online ? '<div class="tag">★ = human player · others are bots</div>' : "")
+          );
         const teams =
           G.mode === "zombie"
             ? [["CT", "Survivors"]]
@@ -15740,12 +15837,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
    rendered 100 ms in the past with interpolation so movement looks smooth.
 =================================================================================== */
       const WKEYS = Object.keys(WEAPONS),
-        TEAMS = ["T", "CT", "Z"];
+        TEAMS = ["T", "CT", "Z"].concat(Array.from({ length: 20 }, (_, i) => "F" + i));
       const MODE_NAMES = {
         tdm: "Team Deathmatch",
         bomb: "Bomb Mission",
         zombie: "Zombie Mode",
         type: "Counter Type",
+        ffa: "Free For All",
       };
       const r2 = (v) => Math.round((+v || 0) * 100) / 100,
         r3 = (v) => Math.round((+v || 0) * 1000) / 1000;
@@ -16181,6 +16279,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             case "lcfg":
               this.roomBots = !!d.bots;
               this.roomZR = [10, 15, 20].includes(d.zr) ? d.zr : 10;
+              this.roomKL = killLimitOf(d.kl);
+              this.roomBR = bombRoundsOf(d.br);
               OnlineUI.renderLobby();
               break;
             case "s":
@@ -16202,9 +16302,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         buildActors() {
           const players = this.room.players.slice(),
             cnt = { T: 0, CT: 0 };
+          let ffaN = 0;
           for (const p of players) {
             let team = "CT";
-            if (G.mode !== "zombie") {
+            if (G.mode === "ffa") team = "F" + ffaN++;
+            else if (G.mode !== "zombie") {
               team =
                 (p.team === "T" || p.team === "CT") && cnt[p.team] < 5
                   ? p.team
@@ -16232,6 +16334,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!this.botsOn()) return;
           if (G.mode === "zombie") {
             while (G.actors.length < 4) makeBot("CT");
+          } else if (G.mode === "ffa") {
+            while (G.actors.length < 8) makeBot("F" + ffaN++);
           } else
             for (const t of ["T", "CT"]) {
               while (G.actors.filter((a) => a.team === t).length < 5)
@@ -16252,7 +16356,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         sendLobbyCfg(to) {
           if (this.isHost)
-            this.relay(to || "all", { k: "lcfg", bots: !!S.onlineBots, zr: S.zRounds || 10 });
+            this.relay(to || "all", { k: "lcfg", bots: !!S.onlineBots, zr: S.zRounds || 10, kl: killLimitOf(S.killLimit), br: bombRoundsOf(S.bombRounds) });
         },
         metaList() {
           return G.actors
@@ -16299,6 +16403,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 : hc("T") <= hc("CT")
                   ? "T"
                   : "CT";
+          }
+          if (G.mode === "ffa") {
+            // v3.4 FFA: take over any bot, otherwise use a free personal team
+            const bot = this.botsOn() ? G.actors.find((x) => x.ai && !x.zombie) : null;
+            if (bot) team = bot.team;
+            else {
+              let i = 0;
+              while (G.actors.some((x) => x.team === "F" + i)) i++;
+              team = "F" + Math.min(i, 19);
+            }
           }
           let a = this.botsOn()
             ? G.actors.find((b) => b.ai && !b.zombie && b.team === team)
@@ -16404,6 +16518,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             sl: G.scoreLimit || 0,
             rn: G.roundNum || 0,
             wt: G.winTo || 0,
+            br: G.bombRounds || 0,
             fz: G.freeze ? 1 : 0,
             ft: r2(G.freezeT),
             rt: r2(G.roundTime),
@@ -16851,6 +16966,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           G.scoreLimit = m.sl;
           G.roundNum = m.rn;
           G.winTo = m.wt;
+          G.bombRounds = m.br || 0;
           G.freeze = !!m.fz;
           G.freezeT = m.ft;
           G.roundTime = m.rt;
@@ -17276,8 +17392,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         bomb: "BOMB<br>MISSION",
         zombie: "ZOMBIE<br>MODE",
         type: "COUNTER<br>TYPE",
+        ffa: "FREE<br>FOR ALL",
       };
-      const MODE_SHORT = { tdm: "Team DM", bomb: "Bomb Mission", zombie: "Zombie", type: "Counter Type" };
+      const MODE_SHORT = { tdm: "Team DM", bomb: "Bomb Mission", zombie: "Zombie", type: "Counter Type", ffa: "FFA" };
       const pad3 = (n) => String(n | 0).padStart(3, "0");
       const pad2 = (n) => String(n | 0).padStart(2, "0");
       function pingBars(ms) {
@@ -17612,7 +17729,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
 
         /* ---------- seats: same assignment rules as Net.buildActors ---------- */
         seats(r) {
-          const z = r.mode === "zombie",
+          const z = r.mode === "zombie" || r.mode === "ffa",
             T = [],
             CT = [],
             cnt = { T: 0, CT: 0 };
@@ -17637,7 +17754,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         setTeam(t) {
           const r = Net.room;
-          if (!r || r.mode === "zombie") return;
+          if (!r || r.mode === "zombie" || r.mode === "ffa") return;
           const team = t === "T" || t === "CT" ? t : null;
           if (team && this.myTeam() !== team && this.seats(r)[team].length >= 5) return UI.toast("That team is full");
           Snd.play("click");
@@ -18153,7 +18270,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!r || UI.screen !== "lobby") return;
           const host = Net.isHost,
             lobby = r.state === "lobby",
-            z = r.mode === "zombie",
+            z = r.mode === "zombie" || r.mode === "ffa", // one shared list (no teams)
+            zm = r.mode === "zombie",
             edit = host && lobby;
           const L = this.local;
           if (host && !L) {
@@ -18193,10 +18311,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const s = this.seats(r),
             mine = this.myTeam();
           $("lTeamHead").innerHTML = z
-            ? `<div class="pb-th Z" style="grid-column:span 2">🧟 SURVIVORS — everyone on one team <small>${r.players.length}/10</small></div>`
+            ? zm
+              ? `<div class="pb-th Z" style="grid-column:span 2">🧟 SURVIVORS — everyone on one team <small>${r.players.length}/10</small></div>`
+              : `<div class="pb-th Z" style="grid-column:span 2">⚔ FREE FOR ALL — every player for himself <small>${r.players.length}/10</small></div>`
             : `<button class="pb-th T" data-pbteam="T" title="Join Red Barn">🔴 RED BARN (T) <small>${s.T.length}/5${mine === "T" ? " · you" : ""}</small></button>` +
               `<button class="pb-th CT" data-pbteam="CT" title="Join Blue Fence">🔵 BLUE FENCE (CT) <small>${s.CT.length}/5${mine === "CT" ? " · you" : ""}</small></button>`;
-          let zBots = z && bots ? Math.max(0, 4 - r.players.length) : 0;
+          let zBots = z && bots ? Math.max(0, (zm ? 4 : 8) - r.players.length) : 0;
           const slot = (p, side, i) => {
             const n = `<span class="sn">${i + 1}</span>`;
             if (!p) {
@@ -18248,7 +18368,34 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           nameIn.disabled = pwIn.disabled = !edit;
           $("lNameOk").disabled = $("lPwOk").disabled = !edit;
           this.stepper("lModeS", Object.entries(MODE_NAMES), r.mode, edit, (v) => Net.send({ t: "cfg", mode: v }));
-          $("lZRWrap").style.display = z ? "" : "none";
+          $("lZRWrap").style.display = zm ? "" : "none";
+          // v3.4: kill limit (TDM / FFA) and number of rounds (Bomb Mission)
+          $("lKLWrap").style.display = r.mode === "tdm" || r.mode === "ffa" ? "" : "none";
+          $("lBRWrap").style.display = r.mode === "bomb" ? "" : "none";
+          this.stepper(
+            "lKLS",
+            KILL_OPTS.map((k) => [k, k + " kills"]),
+            host ? killLimitOf(S.killLimit) : Net.roomKL || 40,
+            edit,
+            (v) => {
+              S.killLimit = v;
+              saveSettings();
+              Net.sendLobbyCfg();
+              this.renderLobby();
+            },
+          );
+          this.stepper(
+            "lBRS",
+            ROUND_OPTS.map((k) => [k, k + " rounds"]),
+            host ? bombRoundsOf(S.bombRounds) : Net.roomBR || 7,
+            edit,
+            (v) => {
+              S.bombRounds = v;
+              saveSettings();
+              Net.sendLobbyCfg();
+              this.renderLobby();
+            },
+          );
           this.stepper(
             "lZRS",
             [[10, "10 rounds"], [15, "15 rounds"], [20, "20 rounds"]],
