@@ -246,6 +246,82 @@
         transition: opacity 0.3s;
         white-space: nowrap;
       }
+      /* ---- v3.2 Counter Type HUD ---- */
+      #ctBox {
+        position: absolute;
+        left: 50%;
+        bottom: 22px;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        pointer-events: none;
+      }
+      #ctBox .ctMine {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 14px;
+        border-radius: 10px;
+        background: rgba(8, 10, 16, 0.75);
+        border: 2px solid #5fa8ff;
+        box-shadow: 0 0 18px rgba(95, 168, 255, 0.35);
+      }
+      #ctBox .ctMine.t {
+        border-color: #ff8a3d;
+        box-shadow: 0 0 18px rgba(255, 138, 61, 0.35);
+      }
+      #ctBox .ctMine small {
+        font-size: 11px;
+        letter-spacing: 2px;
+        opacity: 0.75;
+      }
+      #ctBox .ctMine b {
+        font: 900 34px Consolas, "Courier New", monospace;
+        letter-spacing: 6px;
+        color: #fff;
+      }
+      #ctBox .ctIn {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      #ctBox .ctIn i {
+        width: 44px;
+        height: 54px;
+        border-radius: 8px;
+        background: rgba(8, 10, 16, 0.78);
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        font: 900 34px/50px Consolas, "Courier New", monospace;
+        text-align: center;
+        font-style: normal;
+        color: #fff;
+      }
+      #ctBox .ctIn i.cur {
+        border-color: #ffd23f;
+      }
+      #ctBox .ctIn.ok i {
+        border-color: #5fe35f;
+        background: rgba(40, 140, 50, 0.6);
+      }
+      #ctBox .ctIn.bad i,
+      #ctBox .ctIn.lock i {
+        border-color: #ff4a3a;
+        background: rgba(150, 30, 30, 0.55);
+      }
+      #ctBox .ctIn em {
+        font-style: normal;
+        font-weight: 800;
+        color: #ff7a6a;
+        margin-left: 8px;
+        text-shadow: 0 1px 3px #000;
+      }
+      #ctBox .ctHelp {
+        font-size: 12px;
+        opacity: 0.85;
+        text-shadow: 0 1px 3px #000;
+      }
       #hint {
         position: absolute;
         bottom: 120px;
@@ -1845,6 +1921,9 @@
       .pb-mb.zombie {
         background: linear-gradient(180deg, #7b5bc4, #3f2a78);
       }
+      .pb-mb.type {
+        background: linear-gradient(180deg, #1fa3b8, #0d5866);
+      }
       .pb-ic {
         display: flex;
         gap: 3px;
@@ -2663,6 +2742,11 @@
       </div>
       <div id="toast"></div>
       <div id="hint"></div>
+      <div id="ctBox" style="display: none">
+        <div id="ctMineWrap" class="ctMine"><small>YOUR CODE</small><b id="ctMine">----</b></div>
+        <div id="ctIn" class="ctIn"></div>
+        <div class="ctHelp"><kbd>0</kbd>–<kbd>9</kbd> type a code · <kbd>Backspace</kbd> delete · <kbd>F</kbd> flashbang · <kbd>G</kbd> smoke · <kbd>Q</kbd> back to keyboard</div>
+      </div>
       <div id="progress">
         <div id="progbar"></div>
         <span id="progtxt"></span>
@@ -2736,7 +2820,8 @@
                 <button class="pb-tab on" data-ofilter="all">All</button
                 ><button class="pb-tab" data-ofilter="tdm">Team DM</button
                 ><button class="pb-tab" data-ofilter="bomb">Bomb</button
-                ><button class="pb-tab" data-ofilter="zombie">Zombie</button>
+                ><button class="pb-tab" data-ofilter="zombie">Zombie</button
+                ><button class="pb-tab" data-ofilter="type">Counter Type</button>
                 <span class="pb-fcount" id="oCount"></span>
               </div>
               <div class="pb-thead pb-rgrid">
@@ -4212,7 +4297,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "3.1";
+      const GAME_VERSION = "3.2";
       const DEF_LOADOUT = {
         primary: "ak17",
         secondary: "glock18",
@@ -7481,6 +7566,27 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           lh: null,
         },
         // v2.6: hammer — in zombie mode each hit repairs a defense by +50 HP
+        // v3.2 Counter Type: the only "weapon" is your keyboard — it cannot attack
+        typer: {
+          name: "KEYBOARD",
+          type: "melee",
+          noAttack: true,
+          dmg: 0,
+          dmg2: 0,
+          rate: 1,
+          rate2: 1,
+          range: 30,
+          speed: 1.0,
+          snd: "click",
+          desc: "Counter Type · type an enemy's 4-digit code",
+          fireMode: "Typing",
+          parts: [
+            [0, -0.06, -0.08, 0.12, 0.016, 0.075, C_DARK, -0.5],
+            [0, -0.05, -0.083, 0.105, 0.008, 0.06, [0.82, 0.84, 0.88], -0.5],
+            [0.035, -0.045, -0.06, 0.025, 0.008, 0.018, [0.2, 0.85, 0.95], -0.5],
+          ],
+          lh: null,
+        },
         hammer: {
           name: "HAMMER",
           type: "melee",
@@ -8245,6 +8351,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return a;
       }
       function giveLoadout(a, primary) {
+        if (G.mode === "type" && !a.zombie) {
+          // v3.2 Counter Type: no guns at all — keyboard, 2 flashbangs, 2 smokes
+          a.inv = { typer: { mag: 0, res: 0 }, flash: { mag: 2, res: 0 }, smoke: { mag: 2, res: 0 } };
+          a.slots = ["typer", "flash", "smoke"];
+          a.cur = "typer";
+          a.prev = "flash";
+          a.ads = false;
+          a.throwT = 0;
+          a.autoSwitch = 0;
+          a.reloadT = 0;
+          a.switchT = 0;
+          a.scoped = 0;
+          a.special = null;
+          return;
+        }
         a.inv = {};
         for (const k of WEAPON_ORDER) {
           const w = WEAPONS[k];
@@ -8296,7 +8417,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         a.hp = a.maxHp;
         a.alive = true;
         a.deadT = 0;
-        a.prot = G.mode === "tdm" ? 1.6 : 0;
+        a.prot = G.mode === "tdm" || G.mode === "type" ? 1.6 : 0;
         a.skillT = 0;
         a.skillTick = 0;
         a.slowT = 0;
@@ -8485,6 +8606,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       function doFire(a, alt) {
         const w = WEAPONS[a.cur],
           s = a.inv[a.cur];
+        if (G.mode === "type" && a.cur !== "flash" && a.cur !== "smoke") return; // v3.2: typing only
+        if (w && w.noAttack) return;
         if (w.type === "throw") {
           if (!s || s.mag <= 0) return;
           s.mag--;
@@ -8492,7 +8615,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           a.throwT = 1;
           a.prot = 0;
           throwNade(a, w.nade, a.yaw, a.pitch, 18);
-          if (s.mag <= 0) a.autoSwitch = 0.45;
+          if (s.mag <= 0 || G.mode === "type") a.autoSwitch = 0.45;
           return;
         }
         if (w.type === "melee") {
@@ -9549,6 +9672,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (a.cur === "claw") Snd.play("growl", a.x, a.z);
       }
       function damage(t, amount, attacker, wkey, head, dx, dz) {
+        if (G.mode === "type" && wkey !== "typer") return; // v3.2: only a typed code can eliminate
         if (!t.alive || t.prot > 0 || G.state !== "play" || G.roundOver) return;
         let dmg = amount;
         const es = t.zombie ? null : t.eqs;
@@ -10332,7 +10456,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (a.autoSwitch <= 0) {
             a.autoSwitch = 0;
             const sl = slotsOf(a);
-            const nx = hasItem(a, a.prev) && a.prev !== a.cur ? a.prev : sl[0];
+            const nx = G.mode === "type" ? "typer" : hasItem(a, a.prev) && a.prev !== a.cur ? a.prev : sl[0];
             switchWeapon(a, nx);
           }
         }
@@ -11633,6 +11757,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         b.pitch += (pitch - b.pitch) * Math.min(1, rate * dt);
       }
       function pickBotWeapon(b) {
+        if (G.mode === "type") return "typer";
         for (const k of [b.primary, "ak17", "m4a1", "shotgun", "awm"])
           if (k && b.inv[k] && (b.inv[k].mag > 0 || b.inv[k].res > 0)) return k;
         return pick(["knife", "bat"]);
@@ -11956,7 +12081,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               : a.cur
             : a.primary,
         );
-        if (a.ai && a.primary) a.cur = a.primary;
+        if (a.ai && a.primary && G.mode !== "type") a.cur = a.primary;
+        if (G.mode === "type" && !Net.client) CT.newCode(a); // v3.2: new code every respawn
       }
       function inSite(a, letter) {
         const c = W.ch[cellIdx(cellOf(a.x), cellOf(a.z))];
@@ -12051,6 +12177,29 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   : randomReachable();
             }
             return ai.goal;
+          },
+        },
+
+        /* ----- v3.2 COUNTER TYPE (team deathmatch, kill by typing codes) ----- */
+        type: {
+          init() {
+            G.score = { T: 0, CT: 0 };
+            G.timeLeft = 300;
+            G.scoreLimit = 30;
+            G.freeze = false;
+            CT.reset();
+            for (const a of G.actors) respawn(a);
+            announce("⌨ COUNTER TYPE", "Type an enemy's 4-digit code to eliminate them · first team to " + G.scoreLimit, 3.2, "#5fe4f5");
+          },
+          update(dt) {
+            Mode.tdm.update(dt);
+            CT.botTick(dt);
+          },
+          onKill(v, k) {
+            if (k && k.team !== v.team) G.score[k.team]++;
+          },
+          goal(b) {
+            return Mode.tdm.goal(b);
           },
         },
 
@@ -12564,7 +12713,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         G.actors.push(b);
         return b;
       }
+      // v3.2: Counter Type is not played on large maps (Grand Valley)
+      const typeMapOk = (i) => !!MAPS[i] && !MAPS[i].large;
+      function typeSafeMap(i) {
+        if (typeMapOk(i)) return i;
+        const ok = MAPS.map((m, k) => k).filter(typeMapOk);
+        return ok[(Math.random() * ok.length) | 0];
+      }
       function startMatch() {
+        if (G.mode === "type" && !typeMapOk(G.mapIdx)) G.mapIdx = typeSafeMap(G.mapIdx);
         if (typeof Chat !== "undefined") Chat.clear();
         Snd.init();
         loadMap(G.mapIdx);
@@ -12870,6 +13027,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             (e.ctrlKey && e.code !== "ControlLeft")
           )
             e.preventDefault();
+          // v3.2 Counter Type: number keys type a code; loadout / quick select are locked
+          if (G.mode === "type") {
+            if ((e.code === "KeyB" || e.code === "KeyT") && !e.repeat) {
+              UI.toast("⌨ Counter Type — weapons are locked (flashbang F · smoke G)");
+              return;
+            }
+            if (!e.repeat && CT.key(e.code)) {
+              e.preventDefault();
+              return;
+            }
+            if (/^(Digit|Numpad)/.test(e.code) || e.code === "Backspace") return;
+          }
           G.keys[e.code] = true;
           const P = G.player;
           if (QSel.open && !e.repeat && QSel.key(e.code)) {
@@ -13065,6 +13234,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         lastT = now;
         if (dt > 0.1) dt = 0.1;
         if (dt <= 0) dt = 0.001;
+        if (G.mode === "type") CT.tick(dt);
         fpsAcc += dt;
         fpsN++;
         if (fpsAcc > 0.5) {
@@ -13777,7 +13947,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   : "#6fb0ff"
               : "#ccc";
           const wn =
-            w === "bomb"
+            w === "typer"
+              ? "⌨ " + (v.ctCode || "")
+              : w === "bomb"
               ? "💣 BOMB"
               : SKILL_KF[w] || (WEAPONS[w] ? WEAPONS[w].name : w);
           const nm = (a) =>
@@ -13881,6 +14053,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ) + "%";
           this.set("animal", ANIMALS[P.animal].emoji);
           Skills.hud(P);
+          CT.hud(P);
           $("invisov").style.opacity = isInvis(P) ? 1 : 0;
           this.set(
             "wname",
@@ -13895,7 +14068,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           );
           this.set(
             "ammo",
-            w.type === "melee"
+            w.noAttack
+              ? `<b style="font-size:26px">⌨ ${P.ctCode || ""}</b>`
+              : w.type === "melee"
               ? "∞"
               : w.type === "throw"
                 ? `<b class="${s.mag <= 0 ? "low" : ""}">×${s.mag}</b>`
@@ -13911,7 +14086,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               : wk.type !== "melee" && ws && ws.mag + ws.res === 0;
             sl += `<span class="${k === P.cur ? "on" : ""}${empty ? " empty" : ""}">${i + 1} ${wk.name}${isThrow(k) && ws ? " ×" + ws.mag : ""}</span>`;
           });
-          sl += "<span>T · Weapon Tab · B · Quick select</span>";
+          sl += G.mode === "type" ? "<span>F flashbang · G smoke · Q keyboard</span>" : "<span>T · Weapon Tab · B · Quick select</span>";
           this.set("slots", sl);
           let top = "",
             info = "";
@@ -13919,10 +14094,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             Net.online && Net.room
               ? `🌐 ${Net.room.code} · ${Net.room.players.length} online · `
               : "";
-          if (G.mode === "tdm") {
+          if (G.mode === "tdm" || G.mode === "type") {
             const tl = Math.max(0, G.timeLeft || 0);
             top = `<span class="tT">${G.score.T}</span><span class="tm">${fmtT(tl)}</span><span class="tCT">${G.score.CT}</span>`;
-            info = on + "TEAM DEATHMATCH · first to " + G.scoreLimit;
+            info = on + (G.mode === "type" ? "⌨ COUNTER TYPE" : "TEAM DEATHMATCH") + " · first to " + G.scoreLimit;
           } else if (G.mode === "bomb") {
             const B = G.bomb;
             const tl =
@@ -13978,7 +14153,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           if (!P.alive) {
             hint =
-              G.mode === "tdm"
+              G.mode === "tdm" || G.mode === "type"
                 ? `Respawning in ${Math.max(0, 3 - P.deadT).toFixed(1)}s`
                 : G.mode === "bomb"
                   ? G.spectating
@@ -14100,6 +14275,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (!P) return;
         x.font = 'bold 13px "Segoe UI", sans-serif';
         x.textAlign = "center";
+        if (G.mode === "type") {
+          CT.drawTags(x, W2, H2);
+          return;
+        }
         for (const a of G.actors) {
           if (a === P || !a.alive || a === G.spectating || a.team !== P.team)
             continue;
@@ -14503,6 +14682,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             this.close();
             return true;
           }
+          if (G.mode === "type") return false;
           if (code === "Backspace") {
             if (this.cls >= 0) this.cls = -1;
             else if (this.cat >= 0) this.cat = -1;
@@ -14581,6 +14761,290 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
       };
 
+      /* =================== v3.2 COUNTER TYPE =================== */
+      const CT_BOT = {
+        easy: { t: 2.5, err: 0.15, smoke: 0.12 },
+        normal: { t: 1.6, err: 0.08, smoke: 0.18 },
+        hard: { t: 1.0, err: 0.04, smoke: 0.25 },
+      };
+      const CT = {
+        buf: "",
+        lockT: 0,
+        fx: 0,
+        fxOk: false,
+        hits: 0,
+        miss: 0,
+        on() {
+          return G.mode === "type";
+        },
+        reset() {
+          this.buf = "";
+          this.lockT = 0;
+          this.fx = 0;
+          this.hits = this.miss = 0;
+        },
+        newCode(a) {
+          const used = new Set(G.actors.filter((x) => x !== a).map((x) => x.ctCode));
+          let c;
+          do c = 1000 + ((Math.random() * 9000) | 0);
+          while (used.has(c) || c === a.ctCode);
+          a.ctCode = c;
+        },
+        headY(t) {
+          return t.y + (t.crouch ? 1.35 : 1.85);
+        },
+        // can viewer v read target t's code right now? (front of t · line of sight · no smoke · not blinded)
+        readable(v, t, loose) {
+          if (!v || !t || v === t || !v.alive || !t.alive || !t.ctCode) return false;
+          const dx = v.x - t.x,
+            dz = v.z - t.z,
+            d = Math.hypot(dx, dz);
+          if (d < 0.05 || d > (loose ? 48 : 40)) return false;
+          const ft = dirFrom(t.yaw, 0),
+            fl = Math.hypot(ft[0], ft[2]) || 1;
+          if ((ft[0] * dx + ft[2] * dz) / (fl * d) < (loose ? 0.25 : 0.5)) return false; // ~±60° in front of the target
+          const fv = dirFrom(v.yaw, 0),
+            vl = Math.hypot(fv[0], fv[2]) || 1;
+          if ((-fv[0] * dx - fv[2] * dz) / (vl * d) < (loose ? -0.2 : 0.25)) return false; // the reader must look towards it
+          if (!loose) {
+            if (v.isPlayer && (G.blindT || 0) > 0.4) return false;
+            if (v.ai && (v.ai.blindT || 0) > 0.4) return false;
+          }
+          const ey = eyeY(v),
+            hy = this.headY(t);
+          if (!los(v.x, ey, v.z, t.x, hy, t.z)) return false;
+          if (smokeBlocks(v.x, ey, v.z, t.x, hy, t.z)) return false;
+          return true;
+        },
+        // only checks line of sight (used to show "????" on enemies you see from the side / back)
+        visible(v, t) {
+          if (!v || !t || !v.alive || !t.alive) return false;
+          if (Math.hypot(v.x - t.x, v.z - t.z) > 55) return false;
+          const ey = eyeY(v),
+            hy = this.headY(t);
+          return los(v.x, ey, v.z, t.x, hy, t.z) && !smokeBlocks(v.x, ey, v.z, t.x, hy, t.z);
+        },
+        enemyWith(a, code) {
+          return G.actors.find((t) => t.alive && t.team !== a.team && t.ctCode === code) || null;
+        },
+        // authoritative elimination (offline / host)
+        kill(k, t) {
+          if (!t || !t.alive || G.state !== "play" || G.roundOver) return false;
+          if (t.prot > 0) {
+            if (k.isPlayer) UI.toast("🛡 " + t.name + " is spawn-protected");
+            else if (k.remote && k.netId) Net.relay(k.netId, { k: "ctno", why: "prot" });
+            return false;
+          }
+          const dx = t.x - k.x,
+            dz = t.z - k.z,
+            d = Math.hypot(dx, dz) || 1;
+          t.armor = 0;
+          k.prot = 0;
+          damage(t, 99999, k, "typer", false, dx / d, dz / d);
+          burst(t.x, this.headY(t), t.z, 14, [0.35, 0.95, 1], 3, 0.1, 1, 6, 0.5);
+          return true;
+        },
+        /* ----- local player typing ----- */
+        key(code) {
+          const P = G.player;
+          if (!P || !P.alive || G.state !== "play") return false;
+          const m = /^(Digit|Numpad)([0-9])$/.exec(code);
+          if (m) {
+            if (this.lockT > 0) {
+              Snd.play("dry");
+              return true;
+            }
+            if (this.buf.length < 4) {
+              this.buf += m[2];
+              Snd.play("click");
+            }
+            if (this.buf.length === 4) this.submit();
+            return true;
+          }
+          if (code === "Backspace" || code === "NumpadDecimal" || code === "Delete") {
+            this.buf = this.buf.slice(0, -1);
+            return true;
+          }
+          if (code === "KeyF" || code === "KeyG") {
+            const k = code === "KeyF" ? "flash" : "smoke";
+            if (hasItem(P, k)) switchWeapon(P, k);
+            else UI.toast("No " + WEAPONS[k].name + " left");
+            return true;
+          }
+          if (code === "KeyQ") {
+            switchWeapon(P, P.cur === "typer" ? P.prev || "flash" : "typer");
+            return true;
+          }
+          return false;
+        },
+        submit() {
+          const P = G.player,
+            code = +this.buf;
+          this.buf = "";
+          const t = this.enemyWith(P, code);
+          if (!t || !this.readable(P, t)) return this.wrong(t ? "You can't read that code right now" : null);
+          this.fx = 0.5;
+          this.fxOk = true;
+          this.hits++;
+          if (Net.client) {
+            Net.relay("host", { k: "ctype", c: code });
+            Snd.play("pickup");
+          } else this.kill(P, t);
+        },
+        wrong(why) {
+          this.lockT = 1;
+          this.fx = 0.6;
+          this.fxOk = false;
+          this.miss++;
+          Snd.play("dry");
+          if (why) UI.toast("⌨ " + why);
+        },
+        // host: a client typed a code
+        hostType(a, c) {
+          if (!a || !a.alive) return;
+          const t = this.enemyWith(a, c | 0);
+          if (t && this.readable(a, t, true)) this.kill(a, t);
+          else if (a.netId) Net.relay(a.netId, { k: "ctno" });
+        },
+        /* ----- bots read & type with a difficulty-based delay ----- */
+        botTick(dt) {
+          if (Net.client) return;
+          const D = CT_BOT[S.difficulty] || CT_BOT.normal;
+          for (const b of G.actors) {
+            if (!b.ai || !b.alive || b.zombie) continue;
+            const ai = b.ai;
+            if (ai.ctLock > 0) {
+              ai.ctLock -= dt;
+              continue;
+            }
+            let t = ai.ctTarget;
+            if (t && !t.alive) t = ai.ctTarget = null;
+            if (t) {
+              if (this.readable(b, t)) {
+                ai.ctLost = 0;
+                ai.ctT -= dt;
+                if (ai.ctT <= 0) {
+                  ai.ctTarget = null;
+                  if (Math.random() < D.err) ai.ctLock = 1; // typo
+                  else this.kill(b, t);
+                }
+              } else if ((ai.ctLost = (ai.ctLost || 0) + dt) > 1.5) ai.ctTarget = null; // remembers the code ~1.5 s
+            } else {
+              let best = null,
+                bd = 1e9;
+              for (const e of G.actors) {
+                if (e.team === b.team || !e.alive) continue;
+                const d = Math.hypot(e.x - b.x, e.z - b.z);
+                if (d < bd && this.readable(b, e)) {
+                  bd = d;
+                  best = e;
+                }
+              }
+              if (best) {
+                ai.ctTarget = best;
+                ai.ctT = D.t * rand(0.75, 1.3);
+                ai.ctLost = 0;
+              }
+            }
+            // somebody can read me → sometimes hide behind a smoke
+            ai.ctSmokeCd = (ai.ctSmokeCd || rand(2, 5)) - dt;
+            if (ai.ctSmokeCd <= 0) {
+              ai.ctSmokeCd = rand(2.5, 5);
+              const threat = G.actors.find((e) => e.team !== b.team && e.alive && this.readable(e, b));
+              if (threat && b.inv.smoke && b.inv.smoke.mag > 0 && Math.random() < D.smoke * 3) {
+                b.inv.smoke.mag--;
+                b.throwT = 1;
+                const yaw = Math.atan2(-(threat.x - b.x), -(threat.z - b.z));
+                throwNade(b, "smoke", yaw, -0.15, 9);
+              } else if (threat && b.inv.flash && b.inv.flash.mag > 0 && Math.random() < D.smoke) {
+                const th = solveThrow(b, threat, 18);
+                if (th !== null) {
+                  b.inv.flash.mag--;
+                  b.throwT = 1;
+                  throwNade(b, "flash", Math.atan2(-(threat.x - b.x), -(threat.z - b.z)), th, 18);
+                  ai.blindT = 0; // threw it, looked away
+                }
+              }
+            }
+          }
+        },
+        tick(dt) {
+          if (this.lockT > 0) this.lockT = Math.max(0, this.lockT - dt);
+          if (this.fx > 0) this.fx = Math.max(0, this.fx - dt);
+          const P = G.player;
+          if (!P || !P.alive) this.buf = "";
+        },
+        /* ----- HUD: your own code + the typing box ----- */
+        hud(P) {
+          const box = $("ctBox");
+          if (!box) return;
+          const show = this.on() && P && G.state === "play";
+          box.style.display = show ? "" : "none";
+          if (!show) return;
+          $("ctMine").textContent = P.ctCode ? String(P.ctCode) : "----";
+          $("ctMineWrap").className = "ctMine " + (P.team === "T" ? "t" : "ct");
+          const cells = [];
+          for (let i = 0; i < 4; i++) cells.push(`<i class="${i === this.buf.length && this.lockT <= 0 ? "cur" : ""}">${this.buf[i] || ""}</i>`);
+          const st = this.fx > 0 ? (this.fxOk ? " ok" : " bad") : this.lockT > 0 ? " lock" : "";
+          $("ctIn").className = "ctIn" + st;
+          $("ctIn").innerHTML = cells.join("") + (this.lockT > 0 ? `<em>LOCKED ${this.lockT.toFixed(1)}s</em>` : "");
+        },
+        /* ----- codes above heads ----- */
+        drawTags(x, W2, H2) {
+          const P = G.player;
+          if (!P) return;
+          for (const a of G.actors) {
+            if (a === P || !a.alive || !a.ctCode) continue;
+            const mate = a.team === P.team;
+            let txt, col, big;
+            if (mate) {
+              if (Math.hypot(a.x - P.x, a.z - P.z) > 45) continue;
+              txt = String(a.ctCode);
+              col = a.team === "T" ? "#ffb07a" : "#8cc4ff";
+              big = false;
+            } else if (P.alive && this.readable(P, a)) {
+              txt = String(a.ctCode);
+              col = "#ff4d4d";
+              big = true;
+            } else if (P.alive && this.visible(P, a)) {
+              txt = "????";
+              col = "#9aa3ad";
+              big = false;
+            } else continue;
+            const pr = Renderer.project(a.x, a.y + (a.crouch ? 1.75 : 2.3), a.z);
+            if (!pr) continue;
+            const sx = (pr[0] * 0.5 + 0.5) * W2,
+              sy = (1 - (pr[1] * 0.5 + 0.5)) * H2;
+            if (sx < -40 || sx > W2 + 40 || sy < -40 || sy > H2 + 40) continue;
+            const d = Math.hypot(a.x - G.camPos[0], a.z - G.camPos[2]);
+            const fs = Math.round(clamp((big ? 34 : 22) * (12 / Math.max(6, d)) ** 0.5, big ? 16 : 12, big ? 34 : 22));
+            x.font = `900 ${fs}px Consolas, "Courier New", monospace`;
+            const tw = x.measureText(txt).width + 12,
+              th = fs + 6;
+            x.globalAlpha = 0.9;
+            x.fillStyle = "rgba(8,10,16,.72)";
+            x.fillRect(sx - tw / 2, sy - th + 4, tw, th);
+            x.strokeStyle = col;
+            x.lineWidth = big ? 2 : 1;
+            x.strokeRect(sx - tw / 2, sy - th + 4, tw, th);
+            x.fillStyle = col;
+            x.fillText(txt, sx, sy);
+            if (!mate && txt !== "????" && this.buf && txt.startsWith(this.buf)) {
+              // highlight the digits already typed
+              const pre = this.buf,
+                pw = x.measureText(pre).width,
+                full = x.measureText(txt).width;
+              x.fillStyle = "#7dff8a";
+              x.textAlign = "left";
+              x.fillText(pre, sx - full / 2, sy);
+              x.textAlign = "center";
+              void pw;
+            }
+            x.globalAlpha = 1;
+          }
+        },
+      };
+
       /* ---- v2.7 In-game chat: Enter = all, Y = team · Enter send · Esc cancel ---- */
       const Chat = {
         open: false,
@@ -14592,7 +15056,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         MAX: 120,
         FADE: 8000,
         canTeam() {
-          return G.mode === "tdm" || G.mode === "bomb";
+          return G.mode === "tdm" || G.mode === "bomb" || G.mode === "type";
         },
         show(team) {
           if (G.state !== "play" && G.state !== "over") return;
@@ -15224,6 +15688,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         tdm: "Team Deathmatch",
         bomb: "Bomb Mission",
         zombie: "Zombie Mode",
+        type: "Counter Type",
       };
       const r2 = (v) => Math.round((+v || 0) * 100) / 100,
         r3 = (v) => Math.round((+v || 0) * 1000) / 1000;
@@ -15637,6 +16102,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         onRelay(from, d) {
           if (!d || typeof d.k !== "string") return;
           if (this.isHost) return this.hostRecv(from, d);
+          if (d.k === "ctno") {
+            if (G.mode === "type") {
+              CT.wrong(d.why === "prot" ? "Target is spawn-protected" : "Code rejected — target turned away");
+              CT.hits = Math.max(0, CT.hits - 1);
+            }
+            return;
+          }
           if (d.k === "csys" && typeof d.m === "string") {
             if (d.toast) UI.toast(d.m.slice(0, 120), 2.5);
             return Chat.sys(d.m.slice(0, 120));
@@ -15865,6 +16337,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             a.mvps || 0,
             a.held ? ZD_ITEM_KEYS.indexOf(a.held) : -1,
             a.mountId || 0,
+            a.ctCode || 0,
           ]);
           const B = G.bomb,
             sc = G.score || { T: 0, CT: 0 };
@@ -15963,6 +16436,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (G.state !== "play") return;
           const a = G.actors.find((x) => x.netId === from && x.remote);
           if (!a) return;
+          if (d.k === "ctype") {
+            if (G.mode === "type" && Number.isFinite(+d.c)) CT.hostType(a, +d.c);
+            return;
+          }
           if (d.k === "fire" && d.w === "gatling" && a.mountId && G.deps) {
             const dep = G.deps.find((x) => x.id === a.mountId);
             if (dep) dep.ammo = Math.max(0, dep.ammo - 1);
@@ -16010,13 +16487,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               a.scoped = d.sc ? 1 : 0;
               a.ads = !!d.ad;
               a.reloadT = d.rl ? 1 : 0;
-              if (WEAPONS[d.w] && d.w !== "claw") a.cur = d.w;
+              if (WEAPONS[d.w] && d.w !== "claw" && (G.mode !== "type" || ["typer", "flash", "smoke"].includes(d.w))) a.cur = d.w;
               break;
             }
             case "fire": {
               if (!a.alive) return;
               const w = WEAPONS[d.w];
               if (!w || d.w === "claw") return;
+              if (G.mode === "type" && !["typer", "flash", "smoke"].includes(d.w)) return;
               a.cur = d.w;
               a.flashT = 0.05;
               a.prot = 0;
@@ -16084,6 +16562,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               break;
             }
             case "nade": {
+              if (G.mode === "type" && d.n !== "flash" && d.n !== "smoke") return;
               if (
                 !a.alive ||
                 !NADE_KEYS.includes(d.n) ||
@@ -16122,6 +16601,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               );
               break;
             case "rocket": {
+              if (G.mode === "type") return;
               if (
                 !a.alive ||
                 !Array.isArray(d.d) ||
@@ -16417,6 +16897,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             a.held = ZD_ITEM_KEYS[e[25]] || null;
             a.netMount = e[26] || 0;
           }
+          if (e.length > 27) a.ctCode = e[27] || 0;
           if (a.isPlayer) {
             if (seq !== a.spawnSeq) {
               // host (re)spawned us
@@ -16737,8 +17218,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         tdm: "TEAM<br>DEATHMATCH",
         bomb: "BOMB<br>MISSION",
         zombie: "ZOMBIE<br>MODE",
+        type: "COUNTER<br>TYPE",
       };
-      const MODE_SHORT = { tdm: "Team DM", bomb: "Bomb Mission", zombie: "Zombie" };
+      const MODE_SHORT = { tdm: "Team DM", bomb: "Bomb Mission", zombie: "Zombie", type: "Counter Type" };
       const pad3 = (n) => String(n | 0).padStart(3, "0");
       const pad2 = (n) => String(n | 0).padStart(2, "0");
       function pingBars(ms) {
@@ -16918,6 +17400,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             Snd.play("click");
             let m = (Math.random() * MAPS.length) | 0;
             if (m === Net.room.map) m = (m + 1) % MAPS.length;
+            if (Net.room.mode === "type" && !typeMapOk(m)) m = typeSafeMap(m === Net.room.map ? -1 : m);
             Net.send({ t: "cfg", map: m });
           };
           const applyName = () => {
@@ -17469,7 +17952,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (Net.room && !this.local) Net.leave();
           if (Net.myId == null) Net.myId = -1;
           const mode = MODE_NAMES[o.mode] ? o.mode : G.mode || "tdm";
-          const map = o.map >= 0 && MAPS[o.map] ? o.map : (Math.random() * MAPS.length) | 0;
+          let map = o.map >= 0 && MAPS[o.map] ? o.map : (Math.random() * MAPS.length) | 0;
+          if (mode === "type") map = typeSafeMap(map);
           this.local = true;
           Net.online = false;
           Net.isHost = true;
@@ -17514,7 +17998,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           switch (o.t) {
             case "cfg":
               if (MODE_NAMES[o.mode]) r.mode = o.mode;
-              if (o.map >= 0 && MAPS[o.map]) r.map = o.map | 0;
+              if (o.map >= 0 && MAPS[o.map] && !(r.mode === "type" && !typeMapOk(o.map))) r.map = o.map | 0;
+              if (r.mode === "type") r.map = typeSafeMap(r.map);
               if (typeof o.name === "string" && o.name.trim()) r.name = o.name.trim().slice(0, 24);
               if (typeof o.bots === "boolean") r.bots = o.bots;
               break;
@@ -17690,6 +18175,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lMapName").textContent = MAPS[r.map] ? MAPS[r.map].name.toUpperCase() : "";
           $("lModeBadge").className = "pb-mb " + r.mode;
           $("lModeBadge").innerHTML = MODE_BADGE[r.mode] || "";
+          // v3.2: Grand Valley is not available for Counter Type
+          [...$("lMap").options].forEach((op) => {
+            const ban = r.mode === "type" && !typeMapOk(+op.value);
+            op.disabled = ban;
+            op.textContent = MAPS[+op.value].name + (ban ? " (not for Counter Type)" : "");
+          });
           $("lMap").value = r.map;
           $("lMap").disabled = !edit;
           $("lMapRnd").disabled = !edit;

@@ -13,7 +13,10 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, 'AnimalStrike.html');
-const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie'], MAP_COUNT = 6;
+const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie', 'type'], MAP_COUNT = 6;
+// v3.2 Counter Type is played on every map except the large ones (Grand Valley = 5)
+const TYPE_BANNED = new Set([5]);
+const fixTypeMap = r => { if (r.mode === 'type' && TYPE_BANNED.has(r.map)) { const ok = []; for (let i = 0; i < MAP_COUNT; i++) if (!TYPE_BANNED.has(i)) ok.push(i); r.map = ok[(Math.random() * ok.length) | 0]; } };
 const ANIMALS = ['cow', 'chicken', 'pig', 'horse', 'sheep', 'monkey'];
 
 const clients = new Map();   // id -> client
@@ -154,6 +157,7 @@ function createRoom(c, mode, map, pub, name, pw, bots) {
   const r = { code: newCode(), no, name: cleanRoom(name) || (c.name + "'s room").slice(0, 24), pw: cleanPw(pw), bots: bots !== false,
     mode: MODES.includes(mode) ? mode : 'tdm', map: (map >= 0 && map < MAP_COUNT) ? map | 0 : (Math.random() * MAP_COUNT) | 0,
     public: !!pub, hostId: c.id, state: 'lobby', players: new Set(), created: Date.now() };
+  fixTypeMap(r);
   rooms.set(r.code, r); return r;
 }
 function joinRoom(c, r) {
@@ -235,7 +239,8 @@ function handle(c, m) {
     case 'cfg':
       if (!r || r.hostId !== c.id) return;
       if (MODES.includes(m.mode)) r.mode = m.mode;
-      if (m.map >= 0 && m.map < MAP_COUNT) r.map = m.map | 0;
+      if (m.map >= 0 && m.map < MAP_COUNT && !(r.mode === 'type' && TYPE_BANNED.has(m.map | 0))) r.map = m.map | 0;
+      fixTypeMap(r);
       if (typeof m.pub === 'boolean') r.public = m.pub;
       if (typeof m.bots === 'boolean') r.bots = m.bots;
       if (typeof m.name === 'string') r.name = cleanRoom(m.name) || r.name;
