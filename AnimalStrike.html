@@ -764,6 +764,8 @@
         text-transform: uppercase;
       }
       .wt-side {
+        max-height: 62vh;
+        overflow-y: auto;
         background: rgba(255, 255, 255, 0.04);
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 10px;
@@ -789,6 +791,22 @@
       .wt-side td:last-child {
         text-align: right;
         font-weight: 800;
+      }
+      .wt-side .ws {
+        margin-top: 6px;
+      }
+      .wt-side .ws > b {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: #8fd3ff;
+        border-bottom: 1px solid rgba(143, 211, 255, 0.25);
+        padding-bottom: 1px;
+        margin-bottom: 1px;
+      }
+      .wt-side .ws td:first-child {
+        opacity: 0.75;
       }
       .wt-side .up {
         color: #7dff8a;
@@ -4194,7 +4212,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "3.0";
+      const GAME_VERSION = "3.1";
       const DEF_LOADOUT = {
         primary: "ak17",
         secondary: "glock18",
@@ -7685,6 +7703,396 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         ["launcher", "Launcher", "🚀"],
       ];
       WEAPONS.bazooka.range = 400; // v2.2: rockets fly up to 400 m
+      /* =====================================================================
+         v3.1 WEAPON STATS — every gun uses the same stat sheet
+         Groups: damage · fire · ammo · accuracy · recoil · handling · projectile · other
+         Units:  distances in metres · times in seconds · spread / recoil in radians
+                 falloff = [full damage until (m), minimum reached at (m), minimum multiplier]
+                 burst   = [rounds per burst, delay after the burst (s)]
+                 shell   = [reload start (s), time per shell (s)]   (shell-by-shell reload)
+                 zoom    = ADS magnification; snipers list every scope level (RMB cycles)
+                 projectile.velocity 0 = hitscan · drop = gravity scale (1 = 9.81 m/s²)
+                 pattern: vertical · climbRight · sRight · sLeft · zigzag · heavyClimb · random
+         ===================================================================== */
+      const WEAPON_STATS = {
+        /* ---------------- PISTOLS ---------------- */
+        glock18: {
+          type: "pistol", slot: "secondary", price: 200,
+          damage: { base: 30, head: 4, limb: 0.75, falloff: [20, 60, 0.7], pellets: 1, armorPen: 0.47, wallPen: 0.3 },
+          fire: { rpm: 400, mode: "burst", burst: [3, 0.35], bolt: 0, range: 120 },
+          ammo: { mag: 20, reserve: 120, reload: 2.2, tactical: 1.8, shell: null },
+          accuracy: { base: 0.011, hip: 0, move: 0.035, jump: 0.12, crouch: 0.8, perShot: 0.004, max: 0.03, recover: 0.08, ads: 0.55 },
+          recoil: { v: 0.014, h: 0.008, pattern: "vertical", recover: 11 },
+          handling: { equip: 0.35, move: 1.02, adsTime: 0.15, zoom: [1.25], runToFire: 0.05 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        dualberettas: {
+          type: "pistol", slot: "secondary", price: 300,
+          damage: { base: 38, head: 4, limb: 0.75, falloff: [18, 55, 0.7], pellets: 1, armorPen: 0.575, wallPen: 0.3 },
+          fire: { rpm: 500, mode: "semi", burst: null, bolt: 0, range: 115 },
+          ammo: { mag: 30, reserve: 120, reload: 2.6, tactical: 2.2, shell: null },
+          accuracy: { base: 0.016, hip: 0, move: 0.045, jump: 0.14, crouch: 0.8, perShot: 0.005, max: 0.035, recover: 0.07, ads: 0.6 },
+          recoil: { v: 0.015, h: 0.012, pattern: "zigzag", recover: 10 },
+          handling: { equip: 0.45, move: 0.98, adsTime: 0.18, zoom: [1.2], runToFire: 0.06 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        tec9: {
+          type: "pistol", slot: "secondary", price: 500,
+          damage: { base: 33, head: 4, limb: 0.75, falloff: [20, 60, 0.72], pellets: 1, armorPen: 0.906, wallPen: 0.45 },
+          fire: { rpm: 500, mode: "semi", burst: null, bolt: 0, range: 130 },
+          ammo: { mag: 18, reserve: 90, reload: 2.4, tactical: 2.0, shell: null },
+          accuracy: { base: 0.013, hip: 0, move: 0.022, jump: 0.11, crouch: 0.8, perShot: 0.005, max: 0.035, recover: 0.075, ads: 0.55 },
+          recoil: { v: 0.018, h: 0.011, pattern: "climbRight", recover: 10 },
+          handling: { equip: 0.4, move: 1.0, adsTime: 0.16, zoom: [1.25], runToFire: 0.05 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        deagle: {
+          type: "pistol", slot: "secondary", price: 700,
+          damage: { base: 63, head: 4, limb: 0.75, falloff: [25, 80, 0.75], pellets: 1, armorPen: 0.932, wallPen: 0.6 },
+          fire: { rpm: 267, mode: "semi", burst: null, bolt: 0, range: 150 },
+          ammo: { mag: 7, reserve: 35, reload: 2.3, tactical: 1.9, shell: null },
+          accuracy: { base: 0.008, hip: 0, move: 0.055, jump: 0.17, crouch: 0.8, perShot: 0.012, max: 0.04, recover: 0.06, ads: 0.5 },
+          recoil: { v: 0.038, h: 0.017, pattern: "vertical", recover: 7 },
+          handling: { equip: 0.5, move: 0.94, adsTime: 0.2, zoom: [1.3], runToFire: 0.08 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        r8: {
+          type: "pistol", slot: "secondary", price: 600,
+          damage: { base: 86, head: 4, limb: 0.7, falloff: [30, 90, 0.75], pellets: 1, armorPen: 0.932, wallPen: 0.6 },
+          fire: { rpm: 120, mode: "semi", burst: null, bolt: 0, range: 165 },
+          ammo: { mag: 8, reserve: 8, reload: 2.8, tactical: 2.5, shell: null },
+          accuracy: { base: 0.006, hip: 0, move: 0.06, jump: 0.18, crouch: 0.8, perShot: 0.01, max: 0.035, recover: 0.06, ads: 0.45 },
+          recoil: { v: 0.052, h: 0.018, pattern: "vertical", recover: 6 },
+          handling: { equip: 0.55, move: 0.91, adsTime: 0.22, zoom: [1.35], runToFire: 0.1 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        usp: {
+          type: "pistol", slot: "secondary", price: 200,
+          damage: { base: 35, head: 4, limb: 0.75, falloff: [22, 70, 0.72], pellets: 1, armorPen: 0.5, wallPen: 0.3 },
+          fire: { rpm: 350, mode: "semi", burst: null, bolt: 0, range: 140 },
+          ammo: { mag: 12, reserve: 72, reload: 2.2, tactical: 1.8, shell: null },
+          accuracy: { base: 0.006, hip: 0, move: 0.03, jump: 0.11, crouch: 0.8, perShot: 0.004, max: 0.03, recover: 0.08, ads: 0.5 },
+          recoil: { v: 0.016, h: 0.008, pattern: "vertical", recover: 12 },
+          handling: { equip: 0.35, move: 1.02, adsTime: 0.15, zoom: [1.25], runToFire: 0.05 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        fiveseven: {
+          type: "pistol", slot: "secondary", price: 500,
+          damage: { base: 32, head: 4, limb: 0.75, falloff: [22, 70, 0.75], pellets: 1, armorPen: 0.91, wallPen: 0.5 },
+          fire: { rpm: 400, mode: "semi", burst: null, bolt: 0, range: 130 },
+          ammo: { mag: 20, reserve: 100, reload: 2.2, tactical: 1.8, shell: null },
+          accuracy: { base: 0.008, hip: 0, move: 0.035, jump: 0.12, crouch: 0.8, perShot: 0.0045, max: 0.032, recover: 0.08, ads: 0.55 },
+          recoil: { v: 0.015, h: 0.009, pattern: "vertical", recover: 11 },
+          handling: { equip: 0.38, move: 1.01, adsTime: 0.16, zoom: [1.25], runToFire: 0.05 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        /* ---------------- SMG ---------------- */
+        mp5: {
+          type: "smg", slot: "primary", price: 1500,
+          damage: { base: 26, head: 3.5, limb: 0.75, falloff: [15, 45, 0.65], pellets: 1, armorPen: 0.55, wallPen: 0.4 },
+          fire: { rpm: 800, mode: "auto", burst: null, bolt: 0, range: 120 },
+          ammo: { mag: 30, reserve: 120, reload: 2.4, tactical: 2.0, shell: null },
+          accuracy: { base: 0.006, hip: 0, move: 0.03, jump: 0.09, crouch: 0.8, perShot: 0.0012, max: 0.02, recover: 0.07, ads: 0.5 },
+          recoil: { v: 0.012, h: 0.009, pattern: "zigzag", recover: 11 },
+          handling: { equip: 0.45, move: 1.0, adsTime: 0.18, zoom: [1.3], runToFire: 0.08 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        p90: {
+          type: "smg", slot: "primary", price: 2350,
+          damage: { base: 23, head: 3.5, limb: 0.75, falloff: [15, 40, 0.65], pellets: 1, armorPen: 0.62, wallPen: 0.45 },
+          fire: { rpm: 900, mode: "auto", burst: null, bolt: 0, range: 110 },
+          ammo: { mag: 50, reserve: 150, reload: 3.3, tactical: 2.8, shell: null },
+          accuracy: { base: 0.0075, hip: 0, move: 0.03, jump: 0.1, crouch: 0.8, perShot: 0.0011, max: 0.022, recover: 0.07, ads: 0.55 },
+          recoil: { v: 0.01, h: 0.01, pattern: "zigzag", recover: 11 },
+          handling: { equip: 0.5, move: 0.99, adsTime: 0.2, zoom: [1.3], runToFire: 0.08 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        /* ---------------- RIFLES ---------------- */
+        ak17: {
+          type: "rifle", slot: "primary", price: 2700,
+          damage: { base: 36, head: 4, limb: 0.75, falloff: [45, 140, 0.8], pellets: 1, armorPen: 0.77, wallPen: 1.2 },
+          fire: { rpm: 600, mode: "auto", burst: null, bolt: 0, range: 250 },
+          ammo: { mag: 30, reserve: 90, reload: 2.5, tactical: 2.1, shell: null },
+          accuracy: { base: 0.0035, hip: 0, move: 0.055, jump: 0.14, crouch: 0.75, perShot: 0.0018, max: 0.028, recover: 0.07, ads: 0.4 },
+          recoil: { v: 0.021, h: 0.011, pattern: "sRight", recover: 9 },
+          handling: { equip: 0.55, move: 0.92, adsTime: 0.22, zoom: [1.4], runToFire: 0.12 },
+          projectile: { velocity: 715, drop: 0.6 },
+        },
+        m4a1: {
+          type: "rifle", slot: "primary", price: 3100,
+          damage: { base: 33, head: 4, limb: 0.75, falloff: [50, 150, 0.8], pellets: 1, armorPen: 0.7, wallPen: 1.1 },
+          fire: { rpm: 666, mode: "auto", burst: null, bolt: 0, range: 250 },
+          ammo: { mag: 30, reserve: 90, reload: 2.3, tactical: 1.9, shell: null },
+          accuracy: { base: 0.0028, hip: 0, move: 0.05, jump: 0.13, crouch: 0.75, perShot: 0.0013, max: 0.022, recover: 0.07, ads: 0.4 },
+          recoil: { v: 0.016, h: 0.008, pattern: "sLeft", recover: 10 },
+          handling: { equip: 0.55, move: 0.94, adsTime: 0.2, zoom: [1.45], runToFire: 0.12 },
+          projectile: { velocity: 880, drop: 0.5 },
+        },
+        scarh: {
+          type: "rifle", slot: "primary", price: 3500,
+          damage: { base: 44, head: 4, limb: 0.75, falloff: [60, 170, 0.82], pellets: 1, armorPen: 0.85, wallPen: 1.4 },
+          fire: { rpm: 560, mode: "auto", burst: null, bolt: 0, range: 270 },
+          ammo: { mag: 20, reserve: 80, reload: 2.7, tactical: 2.2, shell: null },
+          accuracy: { base: 0.003, hip: 0, move: 0.06, jump: 0.15, crouch: 0.75, perShot: 0.002, max: 0.03, recover: 0.065, ads: 0.4 },
+          recoil: { v: 0.026, h: 0.012, pattern: "climbRight", recover: 8 },
+          handling: { equip: 0.65, move: 0.9, adsTime: 0.24, zoom: [1.45], runToFire: 0.14 },
+          projectile: { velocity: 790, drop: 0.6 },
+        },
+        famas: {
+          type: "rifle", slot: "primary", price: 2050,
+          damage: { base: 29, head: 4, limb: 0.75, falloff: [40, 120, 0.78], pellets: 1, armorPen: 0.68, wallPen: 1.0 },
+          fire: { rpm: 900, mode: "burst", burst: [3, 0.28], bolt: 0, range: 220 },
+          ammo: { mag: 25, reserve: 100, reload: 2.5, tactical: 2.1, shell: null },
+          accuracy: { base: 0.004, hip: 0, move: 0.05, jump: 0.14, crouch: 0.75, perShot: 0.0016, max: 0.02, recover: 0.09, ads: 0.4 },
+          recoil: { v: 0.016, h: 0.01, pattern: "vertical", recover: 10 },
+          handling: { equip: 0.5, move: 0.94, adsTime: 0.2, zoom: [1.4], runToFire: 0.1 },
+          projectile: { velocity: 925, drop: 0.55 },
+        },
+        /* ---------------- LMG ---------------- */
+        m249: {
+          type: "lmg", slot: "primary", price: 5200,
+          damage: { base: 31, head: 3.5, limb: 0.75, falloff: [50, 150, 0.8], pellets: 1, armorPen: 0.8, wallPen: 1.6 },
+          fire: { rpm: 780, mode: "auto", burst: null, bolt: 0, range: 220 },
+          ammo: { mag: 100, reserve: 200, reload: 5.2, tactical: 4.6, shell: null },
+          accuracy: { base: 0.009, hip: 0, move: 0.09, jump: 0.2, crouch: 0.7, perShot: 0.0011, max: 0.035, recover: 0.05, ads: 0.45 },
+          recoil: { v: 0.017, h: 0.014, pattern: "heavyClimb", recover: 7 },
+          handling: { equip: 1.0, move: 0.82, adsTime: 0.32, zoom: [1.35], runToFire: 0.25 },
+          projectile: { velocity: 915, drop: 0.65 },
+        },
+        pkm: {
+          type: "lmg", slot: "primary", price: 5500,
+          damage: { base: 38, head: 3.5, limb: 0.75, falloff: [60, 170, 0.82], pellets: 1, armorPen: 0.86, wallPen: 1.8 },
+          fire: { rpm: 650, mode: "auto", burst: null, bolt: 0, range: 240 },
+          ammo: { mag: 100, reserve: 200, reload: 5.6, tactical: 5.0, shell: null },
+          accuracy: { base: 0.01, hip: 0, move: 0.1, jump: 0.22, crouch: 0.7, perShot: 0.0013, max: 0.04, recover: 0.045, ads: 0.45 },
+          recoil: { v: 0.021, h: 0.016, pattern: "heavyClimb", recover: 6 },
+          handling: { equip: 1.1, move: 0.8, adsTime: 0.35, zoom: [1.35], runToFire: 0.28 },
+          projectile: { velocity: 825, drop: 0.7 },
+        },
+        mg42: {
+          type: "lmg", slot: "primary", price: 5800,
+          damage: { base: 30, head: 3.2, limb: 0.75, falloff: [50, 150, 0.8], pellets: 1, armorPen: 0.78, wallPen: 1.6 },
+          fire: { rpm: 1100, mode: "auto", burst: null, bolt: 0, range: 200 },
+          ammo: { mag: 150, reserve: 150, reload: 6.0, tactical: 5.4, shell: null },
+          accuracy: { base: 0.012, hip: 0, move: 0.11, jump: 0.24, crouch: 0.7, perShot: 0.0012, max: 0.045, recover: 0.045, ads: 0.5 },
+          recoil: { v: 0.016, h: 0.018, pattern: "random", recover: 6 },
+          handling: { equip: 1.2, move: 0.78, adsTime: 0.36, zoom: [1.3], runToFire: 0.3 },
+          projectile: { velocity: 755, drop: 0.7 },
+        },
+        /* ---------------- SNIPERS ---------------- */
+        awm: {
+          type: "sniper", slot: "primary", price: 4750,
+          damage: { base: 115, head: 4, limb: 0.9, falloff: [300, 900, 0.85], pellets: 1, armorPen: 0.97, wallPen: 2.6 },
+          fire: { rpm: 41, mode: "bolt", burst: null, bolt: 1.45, range: 900 },
+          ammo: { mag: 5, reserve: 30, reload: 3.6, tactical: 3.0, shell: null },
+          accuracy: { base: 0, hip: 0.09, move: 0.12, jump: 0.3, crouch: 0.7, perShot: 0, max: 0, recover: 1, ads: 1 },
+          recoil: { v: 0.07, h: 0.01, pattern: "vertical", recover: 5 },
+          handling: { equip: 1.1, move: 0.8, adsTime: 0.3, zoom: [2, 6], runToFire: 0.25 },
+          projectile: { velocity: 950, drop: 1.0 },
+        },
+        ssg08: {
+          type: "sniper", slot: "primary", price: 1700,
+          damage: { base: 88, head: 4, limb: 0.85, falloff: [200, 700, 0.85], pellets: 1, armorPen: 0.85, wallPen: 2.0 },
+          fire: { rpm: 48, mode: "bolt", burst: null, bolt: 1.25, range: 700 },
+          ammo: { mag: 10, reserve: 30, reload: 3.0, tactical: 2.6, shell: null },
+          accuracy: { base: 0, hip: 0.05, move: 0.05, jump: 0.02, crouch: 0.7, perShot: 0, max: 0, recover: 1, ads: 1 },
+          recoil: { v: 0.05, h: 0.01, pattern: "vertical", recover: 6 },
+          handling: { equip: 0.8, move: 0.97, adsTime: 0.22, zoom: [2, 5], runToFire: 0.18 },
+          projectile: { velocity: 870, drop: 0.9 },
+        },
+        svd: {
+          type: "sniper", slot: "primary", price: 4200,
+          damage: { base: 72, head: 4, limb: 0.85, falloff: [150, 700, 0.85], pellets: 1, armorPen: 0.9, wallPen: 2.2 },
+          fire: { rpm: 160, mode: "semi", burst: null, bolt: 0, range: 700 },
+          ammo: { mag: 10, reserve: 40, reload: 3.2, tactical: 2.7, shell: null },
+          accuracy: { base: 0.0009, hip: 0.07, move: 0.1, jump: 0.25, crouch: 0.7, perShot: 0.004, max: 0.02, recover: 0.05, ads: 1 },
+          recoil: { v: 0.045, h: 0.012, pattern: "vertical", recover: 6 },
+          handling: { equip: 0.9, move: 0.86, adsTime: 0.26, zoom: [2, 4], runToFire: 0.2 },
+          projectile: { velocity: 830, drop: 0.9 },
+        },
+        /* ---------------- SHOTGUNS (damage is per pellet) ---------------- */
+        shotgun: {
+          type: "shotgun", slot: "primary", price: 1050,
+          damage: { base: 21, head: 1.5, limb: 0.8, falloff: [6, 30, 0.25], pellets: 9, armorPen: 0.5, wallPen: 0.2 },
+          fire: { rpm: 72, mode: "pump", burst: null, bolt: 0.8, range: 40 },
+          ammo: { mag: 8, reserve: 32, reload: 0, tactical: 0, shell: [0.4, 0.5] },
+          accuracy: { base: 0.065, hip: 0, move: 0.02, jump: 0.05, crouch: 0.9, perShot: 0, max: 0, recover: 1, ads: 0.7 },
+          recoil: { v: 0.06, h: 0.012, pattern: "vertical", recover: 7 },
+          handling: { equip: 0.5, move: 0.9, adsTime: 0.2, zoom: [1.15], runToFire: 0.1 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        autoshotgun: {
+          type: "shotgun", slot: "primary", price: 2000,
+          damage: { base: 17, head: 1.5, limb: 0.8, falloff: [5, 25, 0.25], pellets: 8, armorPen: 0.5, wallPen: 0.15 },
+          fire: { rpm: 240, mode: "semi", burst: null, bolt: 0, range: 35 },
+          ammo: { mag: 8, reserve: 32, reload: 0, tactical: 0, shell: [0.4, 0.4] },
+          accuracy: { base: 0.07, hip: 0, move: 0.02, jump: 0.05, crouch: 0.9, perShot: 0.005, max: 0.02, recover: 0.08, ads: 0.75 },
+          recoil: { v: 0.05, h: 0.015, pattern: "random", recover: 8 },
+          handling: { equip: 0.55, move: 0.9, adsTime: 0.22, zoom: [1.15], runToFire: 0.1 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        dbarrel: {
+          type: "shotgun", slot: "primary", price: 1200,
+          damage: { base: 19, head: 1.5, limb: 0.8, falloff: [5, 22, 0.2], pellets: 12, armorPen: 0.55, wallPen: 0.2 },
+          fire: { rpm: 150, mode: "semi", burst: null, bolt: 0, range: 30 },
+          ammo: { mag: 2, reserve: 30, reload: 2.5, tactical: 2.2, shell: null },
+          accuracy: { base: 0.08, hip: 0, move: 0.02, jump: 0.05, crouch: 0.9, perShot: 0, max: 0, recover: 1, ads: 0.75 },
+          recoil: { v: 0.09, h: 0.02, pattern: "vertical", recover: 6 },
+          handling: { equip: 0.45, move: 0.95, adsTime: 0.18, zoom: [1.12], runToFire: 0.08 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        /* ---------------- LAUNCHERS (damage = blast at the centre) ---------------- */
+        bazooka: {
+          type: "launcher", slot: "primary", price: 3000, splash: 5.5,
+          damage: { base: 170, head: 1, limb: 1, falloff: null, pellets: 1, armorPen: 1, wallPen: 0 },
+          fire: { rpm: 50, mode: "semi", burst: null, bolt: 0, range: 400 },
+          ammo: { mag: 1, reserve: 6, reload: 2.5, tactical: 2.5, shell: null },
+          accuracy: { base: 0.004, hip: 0, move: 0.02, jump: 0.04, crouch: 0.8, perShot: 0, max: 0, recover: 1, ads: 0.8 },
+          recoil: { v: 0.08, h: 0.02, pattern: "vertical", recover: 4 },
+          handling: { equip: 0.9, move: 0.8, adsTime: 0.35, zoom: [1.35], runToFire: 0.3 },
+          projectile: { velocity: 34, drop: 0 },
+        },
+        rpg7: {
+          type: "launcher", slot: "primary", price: 3500, splash: 4.5,
+          damage: { base: 150, head: 1, limb: 1, falloff: null, pellets: 1, armorPen: 1, wallPen: 0 },
+          fire: { rpm: 55, mode: "semi", burst: null, bolt: 0, range: 500 },
+          ammo: { mag: 1, reserve: 5, reload: 2.2, tactical: 2.2, shell: null },
+          accuracy: { base: 0.003, hip: 0, move: 0.02, jump: 0.04, crouch: 0.8, perShot: 0, max: 0, recover: 1, ads: 0.8 },
+          recoil: { v: 0.08, h: 0.02, pattern: "vertical", recover: 4 },
+          handling: { equip: 0.85, move: 0.82, adsTime: 0.33, zoom: [1.35], runToFire: 0.28 },
+          projectile: { velocity: 60, drop: 0 },
+        },
+        mgl: {
+          type: "launcher", slot: "primary", price: 4000, splash: 4,
+          damage: { base: 90, head: 1, limb: 1, falloff: null, pellets: 1, armorPen: 1, wallPen: 0 },
+          fire: { rpm: 140, mode: "semi", burst: null, bolt: 0, range: 200 },
+          ammo: { mag: 6, reserve: 12, reload: 4.0, tactical: 3.5, shell: null },
+          accuracy: { base: 0.006, hip: 0, move: 0.03, jump: 0.06, crouch: 0.8, perShot: 0, max: 0, recover: 1, ads: 0.8 },
+          recoil: { v: 0.05, h: 0.015, pattern: "vertical", recover: 5 },
+          handling: { equip: 0.8, move: 0.88, adsTime: 0.3, zoom: [1.25], runToFire: 0.22 },
+          projectile: { velocity: 32, drop: 0.92 },
+        },
+        /* ---------------- SPECIAL (zombie special box) ---------------- */
+        laserrifle: {
+          type: "special", slot: "special", price: 0,
+          damage: { base: 120, head: 1.6, limb: 0.8, falloff: null, pellets: 1, armorPen: 1, wallPen: 0 },
+          fire: { rpm: 240, mode: "auto", burst: null, bolt: 0, range: 350 },
+          ammo: { mag: 40, reserve: 0, reload: 1, tactical: 1, shell: null },
+          accuracy: { base: 0.0015, hip: 0, move: 0.01, jump: 0.03, crouch: 0.8, perShot: 0, max: 0, recover: 1, ads: 0.5 },
+          recoil: { v: 0.006, h: 0.003, pattern: "vertical", recover: 12 },
+          handling: { equip: 0.45, move: 0.95, adsTime: 0.2, zoom: [1.4], runToFire: 0.1 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        /* ---------------- MOUNTED (zombie defenses) ---------------- */
+        gatling: {
+          type: "mounted", slot: "mounted", price: 0,
+          damage: { base: 20, head: 2, limb: 0.75, falloff: [60, 150, 0.8], pellets: 1, armorPen: 0.8, wallPen: 0.5 },
+          fire: { rpm: 900, mode: "auto", burst: null, bolt: 0, range: 150 },
+          ammo: { mag: 400, reserve: 0, reload: 1, tactical: 1, shell: null },
+          accuracy: { base: 0.012, hip: 0, move: 0, jump: 0, crouch: 1, perShot: 0.0004, max: 0.02, recover: 0.05, ads: 0.9 },
+          recoil: { v: 0.004, h: 0.004, pattern: "random", recover: 10 },
+          handling: { equip: 0.35, move: 0.5, adsTime: 0.2, zoom: [1.1], runToFire: 0 },
+          projectile: { velocity: 0, drop: 0 },
+        },
+        mortar: {
+          type: "mounted", slot: "mounted", price: 0, splash: 6,
+          damage: { base: 140, head: 1, limb: 1, falloff: null, pellets: 1, armorPen: 1, wallPen: 0 },
+          fire: { rpm: 45, mode: "semi", burst: null, bolt: 0, range: 60 },
+          ammo: { mag: 20, reserve: 0, reload: 1, tactical: 1, shell: null },
+          accuracy: { base: 0.01, hip: 0, move: 0, jump: 0, crouch: 1, perShot: 0, max: 0, recover: 1, ads: 0.9 },
+          recoil: { v: 0.09, h: 0.01, pattern: "vertical", recover: 4 },
+          handling: { equip: 0.35, move: 0.5, adsTime: 0.2, zoom: [1.1], runToFire: 0 },
+          projectile: { velocity: 32, drop: 1 },
+        },
+      };
+      const WTYPE_NAME = { pistol: "Pistol", smg: "SMG", rifle: "Rifle", lmg: "LMG", sniper: "Sniper", shotgun: "Shotgun", launcher: "Launcher", special: "Special", mounted: "Mounted" };
+      const WMODE_NAME = { auto: "Full-auto", semi: "Semi-auto", burst: "Burst", bolt: "Bolt-action", pump: "Pump-action" };
+      const WSLOT_NAME = { primary: "Primary (1)", secondary: "Secondary (2)", special: "Special (6)", mounted: "Mounted" };
+      const PATTERN_NAME = { vertical: "Fixed · straight up", climbRight: "Fixed · up & right", sRight: "Fixed · S-curve (right first)", sLeft: "Fixed · S-curve (left first)", zigzag: "Fixed · zig-zag", heavyClimb: "Fixed · heavy climb", random: "Random" };
+      // flatten the grouped sheet into w.st + keep the legacy fields the rest of the game reads
+      function applyWeaponStats(k) {
+        const w = WEAPONS[k], D = WEAPON_STATS[k];
+        if (!w || !D) return;
+        const d = D.damage, f = D.fire, am = D.ammo, ac = D.accuracy, rc = D.recoil, h = D.handling, p = D.projectile || {};
+        const st = (w.st = {
+          type: D.type, slot: D.slot, price: D.price || 0,
+          dmg: d.base, head: d.head, limb: d.limb, falloff: d.falloff || null, pellets: Math.max(1, d.pellets | 0), armorPen: d.armorPen, wallPen: d.wallPen || 0,
+          rpm: f.rpm, mode: f.mode, burst: f.burst || null, bolt: f.bolt || 0, range: f.range,
+          mag: am.mag, reserve: am.reserve, reload: am.reload, tactical: am.tactical || am.reload, shell: am.shell || null,
+          base: ac.base, hip: ac.hip || 0, move: ac.move, jump: ac.jump, crouch: ac.crouch, perShot: ac.perShot, maxBloom: ac.max, recover: ac.recover, ads: ac.ads,
+          v: rc.v, h: rc.h, pattern: rc.pattern || "random", recoilRecover: rc.recover,
+          equip: h.equip, moveMul: h.move, adsTime: h.adsTime, zoom: (h.zoom && h.zoom.length ? h.zoom : [1]).slice(), runToFire: h.runToFire || 0,
+          vel: p.velocity || 0, drop: p.drop || 0, splash: D.splash || 0,
+        });
+        if (st.mode === "bolt" || st.mode === "pump") st.rpm = Math.min(st.rpm, 60 / Math.max(0.05, st.bolt || 60 / st.rpm));
+        w.dmg = st.dmg;
+        w.headMul = st.head;
+        w.pellets = st.pellets > 1 ? st.pellets : undefined;
+        w.armorPen = st.armorPen;
+        w.rpm = st.rpm;
+        w.range = st.range;
+        w.mag = st.mag;
+        w.reserve = st.reserve;
+        w.reload = st.shell ? st.shell[0] + st.shell[1] * st.mag : st.reload;
+        w.spread = st.base;
+        w.unscoped = st.hip;
+        w.moveSpread = st.move;
+        w.airSpread = st.jump;
+        w.spray = st.perShot;
+        w.rv = st.v;
+        w.rh = st.h;
+        w.speed = st.moveMul;
+        w.adsZoom = 1 / st.zoom[0];
+        if (st.splash) w.splash = st.splash;
+        if (w.type === "rocket" && st.vel) {
+          w.rocketSpeed = st.vel;
+          w.rocketGrav = st.drop * 9.81;
+        }
+        w.fireMode =
+          st.mode === "burst" ? st.burst[0] + "-round burst" : WMODE_NAME[st.mode] || st.mode;
+        w.accuracy = clamp(1 - st.base * 12 - st.hip * 2, 0, 1);
+        w.recoil = clamp(st.v * 10 + st.h * 8, 0, 1);
+      }
+      for (const k in WEAPON_STATS) applyWeaponStats(k);
+      WEAPONS.famas.desc = "Bullpup rifle · 3-round burst";
+      WEAPONS.glock18.desc = "Sidearm with a 3-round burst";
+      // recoil patterns: [sideways (+ = right), upward] multipliers for shot number i
+      function recoilStep(name, i) {
+        switch (name) {
+          case "vertical":
+            return [rand(-0.15, 0.15), 1];
+          case "climbRight":
+            return [0.35, i < 10 ? 1 : 0.55];
+          case "sRight":
+          case "sLeft": {
+            const s = name === "sRight" ? 1 : -1;
+            if (i < 6) return [0.1 * s, 1.15];
+            const ph = Math.floor((i - 6) / 8) % 2;
+            return [(ph ? -1 : 1) * s * 1.1, 0.35];
+          }
+          case "zigzag":
+            return [(i % 2 ? 1 : -1) * 0.8, 0.75];
+          case "heavyClimb":
+            return [0.3 * Math.sin(i * 0.6), i < 8 ? 1.2 : 0.6];
+          default:
+            return [rand(-1, 1), rand(0.5, 0.85)];
+        }
+      }
+      const isGun = (w) => !!(w && w.st);
+      const holdFire = (w) => !w.st ? w.type !== "semi" : w.st.mode === "auto";
+      // damage at distance + body part (falloff is linear between start and end)
+      function dmgAt(a, w, dist, part, zombie) {
+        const S2 = w.st,
+          M = wmod(a, w);
+        let k = 1;
+        if (S2.falloff) {
+          const s0 = S2.falloff[0] * M.range,
+            s1 = S2.falloff[1] * M.range;
+          k = dist <= s0 ? 1 : dist >= s1 ? S2.falloff[2] : lerp(1, S2.falloff[2], (dist - s0) / (s1 - s0));
+        }
+        const pm = part === "head" ? (zombie ? Math.min(2.5, S2.head) : S2.head) : part === "limb" ? S2.limb : 1;
+        return S2.dmg * M.dmg * k * pm;
+      }
       const CATS = {
         primary: ["ak17", "m4a1", "scarh", "famas", "mp5", "p90", "m249", "pkm", "mg42", "awm", "ssg08", "svd", "shotgun", "autoshotgun", "dbarrel", "bazooka", "rpg7", "mgl"],
         secondary: ["glock18", "dualberettas", "tec9", "deagle", "r8", "usp", "fiveseven"],
@@ -7928,6 +8336,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         areas: [],
         shots: [],
         beams: [],
+        bullets: [],
         lights: [],
         flash: 0,
         shake: 0,
@@ -8004,15 +8413,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       /* ---------- combat ---------- */
       function curSpread(a) {
         const w = WEAPONS[a.cur];
-        if (meleeLike(w)) return 0;
-        let s = w.spread;
-        if (a.ads && !w.scope) s *= w.type === "pump" ? 0.7 : 0.4;
-        if (w.scope && !(a.scoped && a.boltT <= 0)) s = w.unscoped;
+        if (!w || meleeLike(w)) return 0;
+        if (!isGun(w)) return w.spread || 0;
+        const S2 = w.st,
+          k = a.adsK || 0;
+        let s;
+        // snipers: hip spread unscoped, base spread (0) once the scope is fully up
+        if (w.scope) s = a.scoped && a.boltT <= 0 ? lerp(S2.hip, S2.base, k) : S2.hip;
+        else s = S2.base * lerp(1, S2.ads, k);
         const sp = Math.hypot(a.vx, a.vz);
-        s += w.moveSpread * clamp((sp - 1.4) / 4.5, 0, 1);
-        if (!a.onGround) s += w.airSpread;
-        if (a.crouch) s *= 0.75;
-        s += Math.min(a.recoilIdx, 14) * w.spray;
+        s += S2.move * clamp((sp - 1.4) / 4.5, 0, 1);
+        if (!a.onGround) s += S2.jump;
+        if (a.crouch && a.onGround) s *= S2.crouch;
+        s += Math.min(a.bloom || 0, S2.maxBloom);
         return s * wmod(a, w).acc;
       }
       function startReload(a) {
@@ -8020,7 +8433,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           s = a.inv[a.cur];
         if (!s || meleeLike(w) || a.reloadT > 0 || s.mag >= magOf(a, w) || s.res <= 0)
           return;
-        a.reloadT = a.reloadDur = w.reload * wmod(a, w).reload;
+        const S2 = w.st,
+          M = wmod(a, w);
+        a.burstLeft = 0;
+        if (S2 && S2.shell) {
+          // shell-by-shell: first shell takes start + one shell, then one shell at a time
+          a.shellRel = true;
+          a.reloadT = a.reloadDur = (S2.shell[0] + S2.shell[1]) * M.reload;
+        } else {
+          a.shellRel = false;
+          const t = S2 ? (s.mag > 0 ? S2.tactical : S2.reload) : w.reload;
+          a.reloadT = a.reloadDur = t * M.reload;
+        }
         a.scoped = 0;
         Snd.play("reload", a.x, a.z);
       }
@@ -8030,11 +8454,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (a.inv[k] && isThrow(k) && a.inv[k].mag <= 0) return;
         a.prev = a.cur;
         a.cur = k;
-        a.switchT = k === "knife" ? 0.3 : isThrow(k) ? 0.35 : 0.45;
+        const S2 = WEAPONS[k].st;
+        a.switchT = a.switchDur = S2 ? S2.equip : k === "knife" ? 0.3 : isThrow(k) ? 0.35 : 0.45;
         a.reloadT = 0;
+        a.shellRel = false;
         a.scoped = 0;
         a.boltT = 0;
         a.recoilIdx = 0;
+        a.bloom = 0;
+        a.burstLeft = 0;
+        a.adsK = 0;
+        a.raiseT = 0;
+        a.pendFire = false;
         a.autoSwitch = 0;
         if (a.isPlayer && S.adsMode === "toggle") a.ads = false;
         if (a.isPlayer) Snd.play("click");
@@ -8045,6 +8476,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           G.time >= a.nextFire &&
           a.reloadT <= 0 &&
           a.switchT <= 0 &&
+          !(a.raiseT > 0) &&
           !a.planting &&
           !a.defusing &&
           !G.freeze
@@ -8073,7 +8505,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           emitFire(a, null, alt);
           return;
         }
+        const S2 = w.st;
+        // run-to-fire: a lowered weapon (after running) must be raised first
+        if (S2 && a.low && S2.runToFire > 0) {
+          a.low = false;
+          a.raiseT = S2.runToFire;
+          a.pendFire = true;
+          return;
+        }
+        a.pendFire = false;
         if (s.mag <= 0) {
+          a.burstLeft = 0;
           if (w.special) {
             if (!(a.dropSpecial > 0)) a.dropSpecial = 0.2;
             return;
@@ -8086,15 +8528,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return;
         }
         s.mag--;
-        const M = wmod(a, w);
-        a.nextFire =
-          (w.type === "auto" && G.time - a.nextFire < STEP * 1.5
-            ? a.nextFire
-            : G.time) +
-          60 / (w.rpm * M.rof);
+        const M = wmod(a, w),
+          mode = S2 ? S2.mode : w.type,
+          iv = 60 / (w.rpm * M.rof),
+          chain = (mode === "auto" || (mode === "burst" && a.burstLeft > 0)) && G.time - a.nextFire < STEP * 1.5;
+        a.nextFire = (chain ? a.nextFire : G.time) + iv;
+        if (mode === "burst" && S2.burst) {
+          if (!(a.burstLeft > 0)) a.burstLeft = S2.burst[0];
+          a.burstLeft--;
+          if (a.burstLeft <= 0) a.nextFire += S2.burst[1];
+        }
         a.prot = 0;
         a.flashT = 0.06;
         a.kick = 1;
+        a.lastShot = G.time;
+        a.low = false;
         const yaw = a.yaw + a.punchY,
           pitch = a.pitch + a.punchP,
           spread = curSpread(a);
@@ -8102,31 +8550,32 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (w.type === "rocket") fireRocket(a, yaw, pitch, spread);
         else if (w.laser) end = laserShot(a, yaw, pitch, spread, w);
         else {
-          const n = w.pellets || 1;
+          const n = (S2 && S2.pellets) || w.pellets || 1;
           for (let i = 0; i < n; i++) {
-            const e = hitscan(a, yaw, pitch, spread, w, i === 0);
+            const e = fireBullet(a, w, yaw, pitch, spread, i === 0, n > 1);
             if (i === 0) end = e;
           }
         }
-        const ri = a.recoilIdx;
+        // bloom: spread grows every shot, recovers when you stop
+        if (S2) a.bloom = Math.min(S2.maxBloom, (a.bloom || 0) + S2.perShot);
+        // recoil: fixed pattern or random kick
+        const ri = Math.floor(a.recoilIdx);
         a.recoilIdx++;
-        a.punchP +=
-          w.rv *
-          M.recoil *
-          (ri < 3 ? 1.1 : ri < 9 ? 0.85 : 0.35) *
-          rand(0.9, 1.1) *
-          (a.ads ? 0.8 : 1);
-        a.punchY +=
-          (ri < 5 ? rand(-0.3, 0.3) : Math.sin(ri * 0.55) * 1.4) * w.rh * M.recoil;
-        a.punchP = Math.min(a.punchP, 0.26);
-        if (w.type === "bolt") {
-          a.boltT = 60 / (w.rpm * M.rof);
-        }
+        const pt = recoilStep(S2 ? S2.pattern : "random", ri),
+          rk = M.recoil * ((a.adsK || 0) > 0.5 ? 0.85 : 1) * (a.crouch && a.onGround ? 0.9 : 1);
+        a.punchP += w.rv * pt[1] * rk * rand(0.95, 1.05);
+        a.punchY -= w.rh * pt[0] * rk * rand(0.95, 1.05);
+        a.punchP = Math.min(a.punchP, 0.3);
+        a.punchY = clamp(a.punchY, -0.18, 0.18);
+        if (mode === "bolt" || mode === "pump") a.boltT = (S2 && S2.bolt ? S2.bolt : 60 / w.rpm) / M.rof;
         if (w.special && s.mag <= 0) a.dropSpecial = 0.25; // v2.8: empty special weapon is thrown away
         Snd.play(w.snd, a.x, a.z);
         G.noise(a);
         emitFire(a, end, false);
-        if (s.mag === 0 && s.res > 0) a.autoReload = 0.25;
+        if (s.mag === 0) {
+          a.burstLeft = 0;
+          if (s.res > 0) a.autoReload = 0.25;
+        }
       }
       function rayVsActor(ox, oy, oz, dx, dy, dz, t, maxT) {
         let best = maxT,
@@ -8178,7 +8627,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             }
           }
         }
-        return best < maxT ? { t: best, head } : null;
+        if (best >= maxT) return null;
+        // v3.1: legs count as limbs
+        const part = head ? "head" : oy + dy * best < t.y + 0.72 * BS * (t.crouch ? 0.75 : 1) ? "limb" : "body";
+        return { t: best, head, part };
       }
       function muzzlePos(a) {
         const f = dirFrom(a.yaw, a.pitch),
@@ -8214,92 +8666,157 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const l = Math.hypot(x, y, z);
         return [x / l, y / l, z / l];
       }
-      function hitscan(a, yaw, pitch, spread, w, first) {
-        const [dx, dy, dz] = spreadDir(yaw, pitch, spread);
-        const ox = a.x,
-          oy = eyeY(a),
-          oz = a.z;
-        const M = wmod(a, w),
-          RANGE = w.range * M.range;
-        const tw = rayWorld(ox, oy, oz, dx, dy, dz, RANGE);
-        const wn = [RH.nx, RH.ny, RH.nz];
-        let hit = null,
-          ht = tw,
-          hh = false;
-        for (const t of G.actors) {
-          if (t === a || !t.alive || t.team === a.team) continue;
-          if (Math.abs(t.x - ox) + Math.abs(t.z - oz) > ht + 2) continue;
-          const r = rayVsActor(ox, oy, oz, dx, dy, dz, t, ht);
-          if (r) {
-            hit = t;
-            ht = r.t;
-            hh = r.head;
+      /* ---------- v3.1 bullets: hitscan or projectile, limb hits, falloff, wall penetration ---------- */
+      function solidAt(x, y, z) {
+        if (y <= 0) return true;
+        const cx = cellOf(x),
+          cz = cellOf(z);
+        if (!inB(cx, cz)) return false;
+        const i = cellIdx(cx, cz),
+          mx = cx * CS + CS / 2,
+          mz = cz * CS + CS / 2;
+        if (Math.abs(x - mx) > W.hex[i] || Math.abs(z - mz) > W.hez[i]) return false;
+        if (W.hr[i] > 0 && y >= W.lo[i] && y <= W.hr[i]) return true;
+        if (W.hi2[i] > 0 && y >= W.lo2[i] && y <= W.hi2[i]) return true;
+        return false;
+      }
+      // traces one bullet segment. B = { pen, mul, dist, hits } carries state between segments.
+      function bulletTrace(a, w, wk, B, ox, oy, oz, dx, dy, dz, len, quiet) {
+        const S2 = w.st;
+        let x = ox,
+          y = oy,
+          z = oz,
+          left = len;
+        for (let seg = 0; seg < 4; seg++) {
+          const tw = rayWorld(x, y, z, dx, dy, dz, left);
+          const wn = [RH.nx, RH.ny, RH.nz];
+          let hit = null,
+            ht = tw,
+            part = "body";
+          for (const t of G.actors) {
+            if (t === a || !t.alive || t.team === a.team || B.hits.has(t.id)) continue;
+            if (Math.abs(t.x - x) + Math.abs(t.z - z) > ht + 3) continue;
+            const r = rayVsActor(x, y, z, dx, dy, dz, t, ht);
+            if (r) {
+              hit = t;
+              ht = r.t;
+              part = r.part;
+            }
           }
+          if (hit) {
+            // v2.4: bots rarely land headshots on human players (DIFF.headHit), rest count as body hits
+            if (
+              part === "head" &&
+              a.ai &&
+              !a.isPlayer &&
+              !a.remote &&
+              !hit.zombie &&
+              (hit.isPlayer || hit.remote) &&
+              Math.random() > (DIFF[S.difficulty]?.headHit ?? 1)
+            )
+              part = "body";
+            const ex = x + dx * ht,
+              ey = y + dy * ht,
+              ez = z + dz * ht;
+            const dmg = dmgAt(a, w, B.dist + ht, part, hit.zombie) * B.mul;
+            B.hits.add(hit.id);
+            applyHit(hit, dmg, a, wk, part === "head", dx, dz, false);
+            burst(ex, ey, ez, part === "head" ? 9 : 5, hit.zombie ? [0.35, 0.8, 0.2] : [0.75, 0.05, 0.05], 2.4, 0.07, 0, 9, 0.5);
+            B.dist += ht;
+            return { end: [ex, ey, ez], stop: true };
+          }
+          if (tw >= left - 1e-4) {
+            B.dist += left;
+            return { end: [x + dx * left, y + dy * left, z + dz * left], stop: false };
+          }
+          // wall hit
+          const ex = x + dx * tw,
+            ey = y + dy * tw,
+            ez = z + dz * tw;
+          B.dist += tw;
+          if (!quiet) {
+            burst(ex, ey, ez, 4, W.theme.wall.map((q) => q * 0.7), 2.5, 0.05, 0, 9, 0.35);
+            particle(ex, ey, ez, 0, 0.6, 0, 0.6, 0.18, [0.7, 0.7, 0.7], 0, -0.5);
+            decal(ex, ey, ez, wn[0], wn[1], wn[2]);
+          }
+          if (!(B.pen > 0.02)) return { end: [ex, ey, ez], stop: true };
+          // wall penetration: measure how thick the wall is along the bullet path
+          let th = 0,
+            px = ex + dx * 0.02,
+            py = ey + dy * 0.02,
+            pz = ez + dz * 0.02;
+          while (th <= B.pen && solidAt(px, py, pz)) {
+            px += dx * 0.05;
+            py += dy * 0.05;
+            pz += dz * 0.05;
+            th += 0.05;
+          }
+          if (th > B.pen) return { end: [ex, ey, ez], stop: true };
+          B.pen -= th;
+          B.mul *= Math.max(0.2, 1 - th / (S2.wallPen * 1.25));
+          B.dist += th;
+          B.pierced = (B.pierced || 0) + 1;
+          if (!quiet) {
+            burst(px, py, pz, 5, W.theme.wall.map((q) => q * 0.6), 3, 0.06, 0, 9, 0.4);
+            decal(px - dx * 0.03, py - dy * 0.03, pz - dz * 0.03, -dx, -dy, -dz);
+          }
+          left -= tw + th;
+          x = px;
+          y = py;
+          z = pz;
+          if (left <= 0) return { end: [x, y, z], stop: false };
         }
-        // v2.4: bots rarely land headshots on human players (DIFF.headHit), rest count as body hits
-        if (
-          hit &&
-          hh &&
-          a.ai &&
-          !a.isPlayer &&
-          !a.remote &&
-          !hit.zombie &&
-          (hit.isPlayer || hit.remote) &&
-          Math.random() > (DIFF[S.difficulty]?.headHit ?? 1)
-        )
-          hh = false;
-        const ex = ox + dx * ht,
-          ey = oy + dy * ht,
-          ez = oz + dz * ht;
-        const m = muzzlePos(a);
-        if (first || w.pellets)
-          tracer(
-            m[0],
-            m[1],
-            m[2],
-            ex,
-            ey,
-            ez,
-            [1, 0.88, 0.5],
-            w.pellets ? 0.05 : 0.07,
-            w.type === "bolt" ? 0.04 : 0.022,
-          );
-        if (hit) {
-          const dmg =
-            w.dmg *
-            M.dmg *
-            Math.pow(w.falloff, Math.max(0, ht - (w.fullRange || 0) * M.range) / 10 / M.range) *
-            (hh ? (hit.zombie ? 2.5 : w.headMul) : 1);
-          applyHit(hit, dmg, a, a.cur, hh, dx, dz, false);
-          burst(
-            ex,
-            ey,
-            ez,
-            hh ? 9 : 5,
-            hit.zombie ? [0.35, 0.8, 0.2] : [0.75, 0.05, 0.05],
-            2.4,
-            0.07,
-            0,
-            9,
-            0.5,
-          );
-        } else if (ht < RANGE) {
-          burst(
-            ex,
-            ey,
-            ez,
-            4,
-            W.theme.wall.map((q) => q * 0.7),
-            2.5,
-            0.05,
-            0,
-            9,
-            0.35,
-          );
-          particle(ex, ey, ez, 0, 0.6, 0, 0.6, 0.18, [0.7, 0.7, 0.7], 0, -0.5);
-          if (ht < tw + 0.01) decal(ex, ey, ez, wn[0], wn[1], wn[2]);
+        return { end: [x, y, z], stop: true };
+      }
+      // fires one bullet / pellet; returns the visual end point (for remote tracers)
+      function fireBullet(a, w, yaw, pitch, spread, first, pellet) {
+        const [dx, dy, dz] = spreadDir(yaw, pitch, spread);
+        const S2 = w.st,
+          M = wmod(a, w),
+          RANGE = w.range * M.range,
+          ox = a.x,
+          oy = eyeY(a),
+          oz = a.z,
+          m = muzzlePos(a);
+        const B = { pen: S2 ? S2.wallPen : 0, mul: 1, dist: 0, hits: new Set() };
+        if (S2 && S2.vel > 0 && !pellet) {
+          // projectile bullet: travel time + drop, simulated every 60 Hz step
+          const b = { a, w, wk: a.cur, B, x: ox, y: oy, z: oz, vx: dx * S2.vel, vy: dy * S2.vel, vz: dz * S2.vel, g: 9.81 * S2.drop, range: RANGE, mx: m[0], my: m[1], mz: m[2] };
+          FX.bullets.push(b);
+          stepBullet(b, STEP);
+          if (b.dead) FX.bullets.splice(FX.bullets.indexOf(b), 1);
+          const tw = rayWorld(ox, oy, oz, dx, dy, dz, RANGE);
+          return [ox + dx * tw, oy + dy * tw, oz + dz * tw];
         }
-        return [ex, ey, ez];
+        const r = bulletTrace(a, w, a.cur, B, ox, oy, oz, dx, dy, dz, RANGE);
+        if (first || pellet)
+          tracer(m[0], m[1], m[2], r.end[0], r.end[1], r.end[2], [1, 0.88, 0.5], pellet ? 0.05 : 0.07, w.st && w.st.type === "sniper" ? 0.04 : 0.022);
+        return r.end;
+      }
+      function stepBullet(b, dt) {
+        const sp = Math.hypot(b.vx, b.vy, b.vz) || 1,
+          dx = b.vx / sp,
+          dy = b.vy / sp,
+          dz = b.vz / sp;
+        const len = Math.min(sp * dt, Math.max(0.01, b.range - b.B.dist));
+        const r = bulletTrace(b.a, b.w, b.wk, b.B, b.x, b.y, b.z, dx, dy, dz, len);
+        const sx = b.mx !== undefined ? b.mx : b.x,
+          sy = b.mx !== undefined ? b.my : b.y,
+          sz = b.mx !== undefined ? b.mz : b.z;
+        b.mx = undefined;
+        tracer(sx, sy, sz, r.end[0], r.end[1], r.end[2], [1, 0.9, 0.55], 0.045, b.w.st.type === "sniper" ? 0.045 : 0.026);
+        b.x = r.end[0];
+        b.y = r.end[1];
+        b.z = r.end[2];
+        b.vy -= b.g * dt;
+        if (r.stop || b.B.dist >= b.range - 0.01 || b.y < -2) b.dead = true;
+      }
+      function updateBullets(dt) {
+        for (let i = FX.bullets.length - 1; i >= 0; i--) {
+          const b = FX.bullets[i];
+          stepBullet(b, dt);
+          if (b.dead) FX.bullets.splice(i, 1);
+        }
       }
       // v2.8 special weapon: piercing laser beam (hits every enemy on the line up to the first wall)
       function laserShot(a, yaw, pitch, spread, w) {
@@ -9443,7 +9960,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return { x0, y0, z0, x1: ex, y1: eyy, z1: ez, f, len };
         },
         updateBeams(dt) {
-          FX.beams.length = 0;
+          FX.bullets.length = FX.beams.length = 0;
           const d = SKILLS.horse;
           for (const a of G.actors) {
             if (!(a.laserT > 0) || a.zombie || a.clone) continue;
@@ -9787,6 +10304,24 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (a.flashT > 0) a.flashT -= dt;
         if (a.switchT > 0) a.switchT -= dt;
         if (a.boltT > 0) a.boltT -= dt;
+        if (a.raiseT > 0) a.raiseT -= dt;
+        {
+          // v3.1: ADS transition (adsTime), bloom recovery, run-to-fire
+          const w0 = WEAPONS[a.cur],
+            gun = isGun(w0),
+            at = (gun && w0.st.adsTime) || 0.15,
+            want = (w0 && w0.scope ? a.scoped > 0 && a.boltT <= 0 : !!a.ads) && a.reloadT <= 0 && a.switchT <= 0;
+          a.adsK = clamp((a.adsK || 0) + ((want ? 1 : -1.6) * dt) / at, 0, 1);
+          if (gun && G.time > a.nextFire + 0.05) a.bloom = Math.max(0, (a.bloom || 0) - w0.st.recover * dt);
+          const hs0 = Math.hypot(a.vx, a.vz);
+          if (gun && w0.st.runToFire > 0 && a.onGround && hs0 > 4.6 && !a.walk && !a.crouch && a.adsK < 0.2 && a.reloadT <= 0 && G.time - (a.lastShot || -9) > 0.35) a.low = true;
+          else if (a.low && hs0 < 2.5) {
+            a.low = false;
+            a.raiseT = gun ? w0.st.runToFire : 0;
+          }
+          if (!gun) a.low = false;
+        }
+        if ((a.burstLeft > 0 || (a.pendFire && !(a.raiseT > 0))) && canFire(a)) doFire(a, false);
         if (a.kick > 0) {
           a.kick *= Math.exp(-dt * 14);
           if (a.kick < 0.01) a.kick = 0;
@@ -9817,10 +10352,25 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (a.reloadT <= 0) {
             const w = WEAPONS[a.cur],
               s = a.inv[a.cur];
-            const need = Math.max(0, Math.min(magOf(a, w) - s.mag, s.res));
-            s.mag += need;
-            s.res -= need;
-            a.reloadT = 0;
+            if (a.shellRel && w.st && w.st.shell) {
+              // v3.1 shell-by-shell reload (shotguns): one shell, then the next
+              if (s.res > 0 && s.mag < magOf(a, w)) {
+                s.mag++;
+                s.res--;
+              }
+              if (s.res > 0 && s.mag < magOf(a, w)) {
+                a.reloadT = a.reloadDur = w.st.shell[1] * wmod(a, w).reload;
+                if (a.isPlayer) Snd.play("reload", a.x, a.z);
+              } else {
+                a.reloadT = 0;
+                a.shellRel = false;
+              }
+            } else {
+              const need = Math.max(0, Math.min(magOf(a, w) - s.mag, s.res));
+              s.mag += need;
+              s.res -= need;
+              a.reloadT = 0;
+            }
           }
         }
         if (a.swingT > 0) {
@@ -9833,9 +10383,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             }
           }
         }
-        const firing =
-          G.time - a.nextFire < 0.08 && WEAPONS[a.cur].type === "auto";
-        const rec = firing ? 1.2 : 9;
+        const wr = WEAPONS[a.cur],
+          firing = G.time - a.nextFire < 0.08 && wr && (wr.st ? wr.st.mode === "auto" || wr.st.mode === "burst" : wr.type === "auto"),
+          rr = wr && wr.st ? wr.st.recoilRecover : 9;
+        const rec = firing ? rr * 0.13 : rr;
         a.punchP *= Math.exp(-rec * dt);
         a.punchY *= Math.exp(-rec * dt);
         if (G.time > a.nextFire + 0.12)
@@ -10554,7 +11105,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       function drawViewModel(b, a, dt) {
         const w = WEAPONS[a.cur];
         if (!w || a.zombie) return;
-        if (w.scope && a.scoped && a.boltT <= 0 && a.switchT <= 0) return;
+        if (w.scope && a.scoped && a.boltT <= 0 && (a.adsK || 0) > 0.75) return;
         const vm = G.vm;
         const hs = Math.hypot(a.vx, a.vz) / 6.2;
         const ek = (r) => 1 - Math.exp(-dt * r);
@@ -10574,11 +11125,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           a.onGround ? 0 : clamp(a.vy * -0.006, -0.04, 0.04),
           ek(8),
         );
-        vm.ads = lerp(
-          vm.ads || 0,
-          a.ads && a.reloadT <= 0 && a.switchT <= 0 ? 1 : 0,
-          ek(16),
-        );
+        vm.ads = a.adsK || 0;
+        vm.low = lerp(vm.low || 0, a.low || a.raiseT > 0 ? 1 : 0, ek(12));
         const ak = vm.ads;
         const bobK = (S.viewBob ? clamp(hs, 0, 1) : 0) * (1 - 0.8 * ak);
         let x = 0.17,
@@ -10643,7 +11191,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         pitch += kc * (WEAPONS[a.cur].shoulder ? 0.06 : 0.11);
         roll += kc * 0.02 * Math.sin(a.recoilIdx * 1.7);
         if (a.switchT > 0) {
-          const k = clamp(a.switchT / 0.45, 0, 1);
+          const k = clamp(a.switchT / (a.switchDur || 0.45), 0, 1);
           y -= k * 0.3;
           pitch -= k * 0.8;
         }
@@ -10654,8 +11202,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           roll += d * 0.55;
           pitch += d * 0.25;
         }
-        if (a.boltT > 0 && w.type === "bolt") {
-          const p = a.boltT / (60 / w.rpm),
+        if (a.boltT > 0 && (w.type === "bolt" || w.type === "pump")) {
+          const p = clamp(a.boltT / ((w.st && w.st.bolt) || 60 / w.rpm), 0, 1),
             d = Math.sin((1 - p) * Math.PI);
           roll += d * 0.3;
           y -= d * 0.04;
@@ -10678,6 +11226,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             x -= d * 0.25;
             z -= d * 0.1;
           }
+        }
+        if (vm.low > 0.01) {
+          // v3.1 run-to-fire: weapon lowered while running
+          y -= vm.low * 0.06;
+          x += vm.low * 0.03;
+          pitch -= vm.low * 0.35;
+          roll -= vm.low * 0.2;
         }
         mTRS(_B, x, y, z, yaw, pitch, roll, 1, 1, 1);
         if (
@@ -11189,6 +11744,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         if (sp > 0.1 && Mode.botWalk && Mode.botWalk(b)) b.walk = true;
       }
+      // v3.1: bots aim a little higher for projectile weapons with bullet drop
+      function dropComp(b, dist) {
+        const w = WEAPONS[b.cur];
+        if (!w || !w.st || !(w.st.vel > 0) || !w.st.drop || w.type === "rocket") return 0;
+        const t = dist / w.st.vel;
+        return Math.atan2(0.5 * 9.81 * w.st.drop * t * t, Math.max(1, dist));
+      }
       function aimAt(b, t, dt, D) {
         const ai = b.ai;
         ai.errT -= dt;
@@ -11219,7 +11781,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           dz = tz - b.z,
           dist = Math.hypot(dx, dz);
         const yaw = Math.atan2(-dx, -dz) + ai.errY - b.punchY * D.comp,
-          pitch = Math.atan2(ty - eyeY(b), dist) + ai.errP - b.punchP * D.comp;
+          pitch = Math.atan2(ty - eyeY(b), dist) + ai.errP - b.punchP * D.comp + dropComp(b, dist);
         faceDir(b, yaw, pitch, D.turn, dt);
         return {
           dist,
@@ -11239,6 +11801,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (dist < w.range && canFire(b) && ai.react <= 0)
             doFire(b, Math.random() < 0.3);
           return;
+        }
+        if (b.shellRel && b.reloadT > 0 && s.mag >= 2 && ai.react <= 0) {
+          b.reloadT = 0;
+          b.shellRel = false;
         }
         if (s.mag === 0) {
           if (s.res > 0) startReload(b);
@@ -11530,7 +12096,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               FX.nades.length =
               FX.areas.length =
               FX.shots.length =
-              FX.beams.length =
+              FX.bullets.length = FX.beams.length =
                 0;
             for (const it of W.items) {
               it.active = true;
@@ -12010,7 +12576,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           FX.nades.length =
           FX.areas.length =
           FX.shots.length =
-          FX.beams.length =
+          FX.bullets.length = FX.beams.length =
             0;
         FX.flash = FX.shake = 0;
         G.blindT = 0;
@@ -12158,16 +12724,23 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           plain();
         }
       }
+      function magV(base, mag) {
+        return 2 * Math.atan(Math.tan(base / 2) / Math.max(1, mag));
+      }
       function zoomVFov() {
         const P = G.player,
           base = G.baseVFov;
         if (!P || !P.alive) return base;
         const w = WEAPONS[P.cur];
-        if (w.scope && P.scoped && P.boltT <= 0)
-          return P.scoped === 1 ? 0.62 : 0.22;
-        if (P.ads && !w.scope && P.reloadT <= 0 && P.switchT <= 0)
-          return base * (w.adsZoom || 1);
-        return base;
+        if (!w || meleeLike(w)) return base;
+        const k = P.adsK || 0;
+        if (k <= 0.001) return base;
+        const z = (w.st && w.st.zoom) || [1 / (w.adsZoom || 1)];
+        if (w.scope) {
+          if (!P.scoped || P.boltT > 0) return base;
+          return lerp(base, magV(base, z[Math.min(P.scoped, z.length) - 1]), k);
+        }
+        return lerp(base, magV(base, z[0]), k);
       }
       function setupInput() {
         Chat.init();
@@ -12245,7 +12818,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (!P.alive) return;
             if (w.scope) {
               if (P.reloadT <= 0 && P.switchT <= 0) {
-                P.scoped = (P.scoped + 1) % 3;
+                P.scoped = (P.scoped + 1) % ((w.st && w.st.zoom ? w.st.zoom.length : 2) + 1);
                 Snd.play("click");
               }
             } else if (S.adsMode === "toggle") P.ads = !P.ads;
@@ -12358,11 +12931,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const w = WEAPONS[P.cur];
         if (w.type === "throw") {
           if (G.input.press && canFire(P)) doFire(P, false);
-        } else if (
-          (w.type === "semi" ? G.input.press : G.input.fire) &&
-          canFire(P)
-        )
-          doFire(P, w.type === "melee" && !!P.ads);
+        } else {
+          const want = holdFire(w) ? G.input.fire : G.input.press;
+          if (want && P.shellRel && P.reloadT > 0 && P.inv[P.cur] && P.inv[P.cur].mag > 0) {
+            P.reloadT = 0;
+            P.shellRel = false;
+          }
+          if (want && canFire(P)) doFire(P, w.type === "melee" && !!P.ads);
+        }
         G.input.press = false;
       }
 
@@ -12426,6 +13002,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         for (const a of G.actors) updateActor(a, dt);
         separateActors();
         updateRockets(dt);
+        updateBullets(dt);
         updateNades(dt);
         Skills.updateShots(dt);
         Skills.updateBeams(dt);
@@ -13312,7 +13889,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 ? " <small>RELOADING…</small>"
                 : P.ads && !w.scope
                   ? " <small>AIM</small>"
-                  : ""),
+                  : w.st && w.st.mode !== "auto" && w.st.type !== "launcher"
+                    ? " <small>" + (w.st.mode === "burst" ? w.st.burst[0] + "-BURST" : w.st.mode.toUpperCase()) + "</small>"
+                    : ""),
           );
           this.set(
             "ammo",
@@ -13434,7 +14013,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   (Net.isHost ? " · HOST" : "")
                 : ""),
           );
-          const scoped = P.alive && w.scope && P.scoped && P.boltT <= 0;
+          const scoped = P.alive && w.scope && P.scoped && P.boltT <= 0 && (P.adsK || 0) > 0.75;
           $("scope").style.display = scoped ? "block" : "none";
           $("scoreboard").style.display = G.keys.Tab ? "block" : "none";
           if (G.keys.Tab) {
@@ -13455,7 +14034,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             !meleeLike(w) &&
             !w.scope &&
             P.reloadT <= 0 &&
-            P.switchT <= 0;
+            P.switchT <= 0 &&
+            (P.adsK || 0) > 0.6;
           $("adsdot").style.display = adsGun ? "block" : "none";
           if (G.blindT > 0) G.blindT = Math.max(0, G.blindT - dt);
           $("flashov").style.opacity = clamp((G.blindT || 0) / 1.3, 0, 1);
@@ -14174,31 +14754,81 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             const better = inv ? mul < 1 : mul > 1;
             return `<span class="${better ? "up" : "dn"}">${t}</span>`;
           };
-          const rows = [];
-          if (w.type === "melee") {
-            rows.push(["Damage", `${w.dmg} / ${w.dmg2} heavy`], ["Swings", `${Math.round(60 / w.rate)}/min`], ["Reach", w.range + " m"]);
-          } else if (w.type === "throw") {
-            rows.push(["Carry", "×" + w.count]);
-          } else {
-            rows.push(
-              ["Damage", (w.pellets ? fmt(w.dmg, M.dmg, 0) + " × " + w.pellets : fmt(w.dmg, M.dmg, 0))],
-              ["Fire rate", fmt(w.rpm, M.rof, 0, " RPM")],
-              ["Magazine", fmt(w.mag, M.mag, 0) + " / " + w.reserve],
-              ["Reload", fmt(w.reload, M.reload, 1, " s", true)],
-              ["Range", fmt(w.range, M.range, 0, " m")],
-              ["Accuracy", fmt((w.accuracy || 0) * 100, 1 / M.acc, 0, "%")],
-              ["Recoil", fmt((w.recoil || 0) * 100, M.recoil, 0, "%", true)],
-              ["Armor pen.", `${Math.round(clamp((w.armorPen || 0) + M.pen, 0, 1) * 100)}%`],
-              ["Mobility", fmt((w.speed || 1) * 100, M.speed, 0, "%")],
-              ["Fire mode", w.fireMode || ""],
-            );
-          }
           const modsOn = WMOD_SLOTS.map((m) => WMODS[m][EQ[m]]).filter((m) => m && m.icon !== "➖");
-          return (
-            `<h4>${w.name}</h4><div class="d">${w.desc || ""}</div><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>` +
+          const foot =
             `<div class="sep"></div><div class="lo">${SLOT_CATS.map((c, i) => `<div><span>${i + 1} · ${CAT_NAME[c]}</span><b>${WEAPONS[LOADOUT[c]].name}</b></div>`).join("")}</div>` +
-            `<div class="sep"></div><div>🔧 <b>Weapon mods:</b> ${modsOn.length ? modsOn.map((m) => m.icon + " " + m.name).join(" · ") : "none"}<br><span style="opacity:.6">Change mods in 🎒 Inventory (menu / lobby). Green = better, red = worse.</span></div>`
-          );
+            `<div class="sep"></div><div>🔧 <b>Weapon mods:</b> ${modsOn.length ? modsOn.map((m) => m.icon + " " + m.name).join(" · ") : "none"}<br><span style="opacity:.6">Change mods in 🎒 Inventory. Green = better, red = worse.</span></div>`;
+          const tbl = (rows) => `<table>${rows.filter(Boolean).map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>`;
+          if (!w.st) {
+            const rows = [];
+            if (w.type === "melee") rows.push(["Damage", `${w.dmg} / ${w.dmg2} heavy`], ["Swings", `${Math.round(60 / w.rate)}/min`], ["Reach", w.range + " m"], ["Move speed", Math.round((w.speed || 1) * 100) + "%"]);
+            else rows.push(["Carry", "×" + w.count]);
+            return `<h4>${w.name}</h4><div class="d">${w.desc || ""}</div>${tbl(rows)}` + foot;
+          }
+          const S2 = w.st,
+            deg = (r) => (r * 57.2958).toFixed(2) + "°",
+            sec = (t) => (+t).toFixed(2).replace(/0$/, "") + " s",
+            pct = (v) => Math.round(v * 100) + "%",
+            grp = (title, rows) => `<div class="ws"><b>${title}</b>${tbl(rows)}</div>`;
+          const launcher = S2.type === "launcher" || w.type === "rocket";
+          const fo = S2.falloff ? `${Math.round(S2.falloff[0] * M.range)}–${Math.round(S2.falloff[1] * M.range)} m → ${pct(S2.falloff[2])}` : "none";
+          const html =
+            grp("Damage", [
+              [launcher ? "Blast damage" : S2.pellets > 1 ? "Damage / pellet" : "Base damage", fmt(S2.dmg, M.dmg, 0)],
+              launcher ? ["Blast radius", (S2.splash || w.splash || 0) + " m"] : ["Headshot", "×" + S2.head],
+              launcher ? null : ["Limb (legs)", "×" + S2.limb],
+              launcher ? null : ["Damage falloff", fo],
+              S2.pellets > 1 ? ["Pellets", S2.pellets + " (max " + Math.round(S2.dmg * M.dmg * S2.pellets) + ")"] : null,
+              ["Armor penetration", fmt(clamp(S2.armorPen + M.pen, 0, 1) * 100, 1, 0, "%")],
+            ]) +
+            grp("Fire", [
+              ["Fire rate", fmt(S2.rpm / 60, M.rof, 2, "/s") + ` (${Math.round(S2.rpm * M.rof)} RPM)`],
+              ["Fire mode", WMODE_NAME[S2.mode] || S2.mode],
+              S2.burst ? ["Burst", `${S2.burst[0]} rounds · ${sec(S2.burst[1])} delay`] : null,
+              S2.bolt ? [S2.mode === "pump" ? "Pump delay" : "Bolt delay", fmt(S2.bolt, 1 / M.rof, 2, " s", true)] : null,
+              ["Range", fmt(S2.range, M.range, 0, " m")],
+            ]) +
+            grp("Ammo", [
+              ["Magazine", fmt(S2.mag, M.mag, 0)],
+              ["Reserve", S2.reserve],
+              S2.shell
+                ? ["Reload", `${fmt(S2.shell[0], M.reload, 2, " s", true)} + ${fmt(S2.shell[1], M.reload, 2, " s", true)}/shell`]
+                : ["Reload (empty)", fmt(S2.reload, M.reload, 1, " s", true)],
+              S2.shell ? ["Interrupt", "fire to stop reloading"] : ["Tactical reload", fmt(S2.tactical, M.reload, 1, " s", true)],
+            ]) +
+            grp("Accuracy", [
+              w.scope ? ["Spread (no scope)", fmt(S2.hip * 57.2958, M.acc, 2, "°", true)] : null,
+              [w.scope ? "Spread (scoped)" : "Base spread", fmt(S2.base * 57.2958, M.acc, 2, "°", true)],
+              ["Moving", "+" + deg(S2.move)],
+              ["Jumping", "+" + deg(S2.jump)],
+              ["Crouching", "×" + S2.crouch],
+              S2.perShot ? ["Per shot / max", "+" + deg(S2.perShot) + " / " + deg(S2.maxBloom)] : ["Per shot", "—"],
+              S2.perShot ? ["Recovery", deg(S2.recover) + "/s"] : null,
+              w.scope ? null : ["ADS accuracy", S2.ads < 1 ? Math.round((1 - S2.ads) * 100) + "% tighter" : "—"],
+            ]) +
+            grp("Recoil", [
+              ["Vertical", fmt(S2.v * 57.2958, M.recoil, 2, "°", true)],
+              ["Horizontal", fmt(S2.h * 57.2958, M.recoil, 2, "°", true)],
+              ["Pattern", PATTERN_NAME[S2.pattern] || S2.pattern],
+              ["Recovery speed", S2.recoilRecover + "/s"],
+            ]) +
+            grp("Handling", [
+              ["Equip time", sec(S2.equip)],
+              ["Move speed", fmt(S2.moveMul * 100, M.speed, 0, "%")],
+              ["ADS time", sec(S2.adsTime)],
+              ["ADS zoom", S2.zoom.map((z) => z + "×").join(" / ")],
+              ["Run-to-fire", S2.runToFire ? sec(S2.runToFire) : "—"],
+            ]) +
+            grp("Projectile", [
+              ["Bullet velocity", S2.vel ? S2.vel + " m/s" : "hitscan (instant)"],
+              ["Bullet drop", S2.drop ? "×" + S2.drop + " gravity" : "none"],
+            ]) +
+            grp("Other", [
+              ["Price", S2.price ? "$" + S2.price : "—"],
+              ["Wall penetration", S2.wallPen ? S2.wallPen + " m" : "none"],
+              ["Type · slot", (WTYPE_NAME[S2.type] || S2.type) + " · " + (WSLOT_NAME[S2.slot] || S2.slot)],
+            ]);
+          return `<h4>${w.name}</h4><div class="d">${w.desc || ""}</div>` + html + foot;
         },
         render() {
           if (!this.cls) this.cls = this.clsOf(LOADOUT.primary);
@@ -15560,7 +16190,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             FX.nades.length =
             FX.areas.length =
             FX.shots.length =
-            FX.beams.length =
+            FX.bullets.length = FX.beams.length =
               0;
           FX.flash = FX.shake = 0;
           G.blindT = 0;
@@ -16054,6 +16684,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (!P) return;
         playerControl(P, dt);
         updateActor(P, dt);
+        updateBullets(dt);
         for (const a of G.actors) if (a !== P) updateProxy(a, dt);
         for (const r of FX.rockets) {
           r.x += r.d[0] * 34 * dt;
@@ -17409,6 +18040,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           WEAPONS.gatling.rpm = 900 * this.mul("rof");
           WEAPONS.gatling.range = 150 * this.mul("range");
           WEAPONS.mortar.rpm = 45 * this.mul("rof");
+          WEAPONS.gatling.st.dmg = WEAPONS.gatling.dmg;
+          WEAPONS.gatling.st.rpm = WEAPONS.gatling.rpm;
+          WEAPONS.gatling.st.range = WEAPONS.gatling.range;
+          WEAPONS.mortar.st.rpm = WEAPONS.mortar.rpm;
         },
         dropSpot(skip) {
           const gap = W.w * W.h > 2500 ? 16 : 8;
