@@ -4297,7 +4297,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "3.2";
+      const GAME_VERSION = "3.3";
       const DEF_LOADOUT = {
         primary: "ak17",
         secondary: "glock18",
@@ -10795,7 +10795,67 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         if (a.alive && a.slowT > 0) b.box(a.x, a.y + 0.04, a.z, 1.1, 0.02, 1.1, [0.45, 0.28, 0.08], 0, -G.time * 2);
       }
+      /* ---------- v3.3 Counter Type: 3D code plate on the head (readable from the front only) ---------- */
+      const SEG7 = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"];
+      function drawCodePlate(b, a) {
+        if (G.mode !== "type" || !a.ctCode || !a.alive) return;
+        const yaw = a.yaw,
+          fx = -Math.sin(yaw),
+          fz = -Math.cos(yaw), // forward
+          rx = Math.cos(yaw),
+          rz = -Math.sin(yaw); // actor's right (= the viewer's left when facing it)
+        const bs = a.boss ? 1.8 : 1,
+          hy = a.y + (a.crouch ? 1.15 : 1.66) * bs + 0.06,
+          off = 0.33 * bs;
+        const at = (lx, v, lz) => [a.x + fx * (off + lz) + rx * lx, hy + v, a.z + fz * (off + lz) + rz * lx];
+        const W = 0.76,
+          H = 0.38;
+        // backing board (dark blue) + yellow face + black frame
+        let p = at(0, 0, -0.03);
+        b.box(p[0], p[1], p[2], W + 0.06, H + 0.06, 0.07, [0.16, 0.2, 0.42], 0, yaw);
+        p = at(0, 0, 0.008);
+        b.box(p[0], p[1], p[2], W + 0.02, H + 0.02, 0.012, [0.05, 0.05, 0.06], 4, yaw);
+        p = at(0, 0, 0.016);
+        b.box(p[0], p[1], p[2], W - 0.03, H - 0.03, 0.012, [1.0, 0.82, 0.12], 4, yaw);
+        // strap over the head
+        p = at(0, 0.02, -0.2);
+        b.box(p[0], p[1], p[2], 0.6, 0.05, 0.3, [0.12, 0.12, 0.14], 0, yaw);
+        // 7-segment digits on the front face
+        const code = String(a.ctCode).padStart(4, "0"),
+          P = G.player;
+        let typed = 0;
+        if (P && a.team !== P.team && CT.buf && code.startsWith(CT.buf) && CT.readable(P, a)) typed = CT.buf.length;
+        const dw = 0.1,
+          dh = 0.22,
+          t = 0.026,
+          gap = 0.172;
+        for (let i = 0; i < 4; i++) {
+          const u0 = (i - 1.5) * gap, // position seen by the viewer (left → right)
+            col = i < typed ? [0.08, 0.62, 0.18] : [0.06, 0.06, 0.07];
+          for (const sg of SEG7[+code[i]]) {
+            let u = 0,
+              v = 0,
+              sx = dw,
+              sy = t;
+            if (sg === "a") v = dh / 2;
+            else if (sg === "d") v = -dh / 2;
+            else if (sg === "g") v = 0;
+            else {
+              sx = t;
+              sy = dh / 2 + t * 0.6;
+              u = sg === "b" || sg === "c" ? dw / 2 : -dw / 2;
+              v = sg === "b" || sg === "f" ? dh / 4 : -dh / 4;
+            }
+            const q = at(-(u0 + u), v, 0.026);
+            b.box(q[0], q[1], q[2], sx, sy, 0.012, col, 4, yaw);
+          }
+        }
+      }
       function drawActor(b, a) {
+        drawActorBody(b, a);
+        drawCodePlate(b, a);
+      }
+      function drawActorBody(b, a) {
         if (!a.alive && a.deadT > (G.mode === "bomb" ? 999 : 4)) return;
         const A = ANIMALS[a.animal];
         const t = (x) => tint(x, a);
@@ -15002,16 +15062,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               txt = String(a.ctCode);
               col = a.team === "T" ? "#ffb07a" : "#8cc4ff";
               big = false;
-            } else if (P.alive && this.readable(P, a)) {
+            } else if (P.alive && this.readable(P, a) && Math.hypot(a.x - P.x, a.z - P.z) > 16) {
+              // v3.3: the 3D head plate is the main display; far away it gets too small → helper label
               txt = String(a.ctCode);
               col = "#ff4d4d";
-              big = true;
-            } else if (P.alive && this.visible(P, a)) {
-              txt = "????";
-              col = "#9aa3ad";
               big = false;
             } else continue;
-            const pr = Renderer.project(a.x, a.y + (a.crouch ? 1.75 : 2.3), a.z);
+            const pr = Renderer.project(a.x, a.y + (a.crouch ? 1.95 : 2.5), a.z);
             if (!pr) continue;
             const sx = (pr[0] * 0.5 + 0.5) * W2,
               sy = (1 - (pr[1] * 0.5 + 0.5)) * H2;
