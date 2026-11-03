@@ -4814,6 +4814,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 this.nb(o, 0.55, "bandpass", 900, 180, 1.2, 1, t);
                 this.tn(o, "sawtooth", 70, 40, 0.3, 0.3, t);
                 break;
+              case "sil": // v3.6 silenced (USP-S, M4A1-S, MP5-SD)
+                o = this.out(x, z, 0.32);
+                this.nb(o, 0.08, "bandpass", 2400, 700, 1.2, 0.7, t);
+                this.tn(o, "triangle", 180, 70, 0.06, 0.3, t);
+                break;
               case "smg":
                 o = this.out(x, z, 0.6);
                 this.nb(o, 0.09, "lowpass", 6000, 1100, 0.8, 0.9, t);
@@ -5319,6 +5324,69 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             "#..b.............p..g.pb......TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT................g........p...#",
             "#p...p.b....................................................................b.............p....#",
             "################################################################################################"
+          ],
+        },
+        {
+          // v3.6: CS:GO Dust II — 56 x 52 cells (~112 m x 104 m), same layout & callouts:
+          // T spawn · Outside Long · Long Doors · Long A · Pit · A Ramp · A Site (Goose, Default box) · Short A (Catwalk)
+          // Mid · Xbox · Mid Doors · CT Mid · CT Spawn · B Doors · B Site (Back plat, Big box, Car)
+          // Upper / Lower Tunnels (roofed) · Outside Tunnels · Suicide · Top Mid
+          name: "Dust II",
+          theme: "dust",
+          desc: "CS:GO classic · Long A, Catwalk, Mid, B Tunnels",
+          grid: [
+            "########################################################",
+            "########################################################",
+            "######################...............###################",
+            "###xx.............####.x.CCCCCCCCC...#..............xx##",
+            "###x.........x....####...CCCCCCCCC...................x##",
+            "###..BBBBBBBB.....####...CCCCCCCCC........AAAAAAAAA...##",
+            "###..BBBBBBBB.....#......CCCCCCCCC........AAXXAAAAA...##",
+            "###..BBBBXXBB.....D.......................AAXXAAAAA...##",
+            "###..BBBBXXBB.....D..x.......e............AAAAAAAAA...##",
+            "###..BBBBBBBB.....D.................x....xAAAAAAAAA...##",
+            "###..BBBBBBBB.....#...........########....AAAAAAAAA...##",
+            "###...............######......########............xx..##",
+            "###............XX.######......########11######........##",
+            "###...x........XX.######......########22######........##",
+            "###...........a...######......########33######........##",
+            "###...............######......########44######....a...##",
+            "#####DDD################......########55######........##",
+            "#####MMM##################DD##########FF######........##",
+            "#####MMM#################......#######FF######......XX##",
+            "#####MMM#################......#######FF######......XX##",
+            "#####MMM#################......#######FF######........##",
+            "#####MMM#################......#######FF######........##",
+            "#####MMM#################......12345FFFF######........##",
+            "#####MMM#################......12345FFFF######........##",
+            "#####MMM#################...........RRRR######........##",
+            "#####MMM#################...............######........##",
+            "#####MMM#################.....x.........##............##",
+            "#####MMM#MMMMMMMMMMMMMMMM.....X###########............##",
+            "#####MMM#MMMMMMMMhMMMMMMM......###########......KK....##",
+            "#####MMM#MMMMMMMMMMMMMMMM......###########......KK....##",
+            "#####MeM#################......###########.h..........##",
+            "#####MMM#################......###########...........x##",
+            "#####MMM#################......###########.........x..##",
+            "#####MMM#################x.....#############DD##########",
+            "#####MMM#################......###########.....#########",
+            "#####MMM#################..h...###########.....#########",
+            "#####MMM#############..........###########.....#########",
+            "#####DDD#############..........###########.....#########",
+            "###..........########..##......#######.........#########",
+            "###..........########..##.....x#######.x.......#########",
+            "###.......x..########..##......#######.........#########",
+            "###..........########..##......#######...x.....#########",
+            "###..........########..##......#######.........#########",
+            "###..........########..##......#######.......x.#########",
+            "###............................................#########",
+            "###...................x.......a................#########",
+            "###.x...................TTTTTTTTTTTTT....###############",
+            "###.....................TTTTTTTTTTTTT....###############",
+            "###.....................TTTTTTTTTTTTT....###############",
+            "####################..................x..###############",
+            "########################################################",
+            "########################################################"
           ],
         },
       ];
@@ -8183,6 +8251,194 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       for (const k in WEAPON_STATS) applyWeaponStats(k);
       WEAPONS.famas.desc = "Bullpup rifle · 3-round burst";
       WEAPONS.glock18.desc = "Sidearm with a 3-round burst";
+      /* =====================================================================
+         v3.6 CS:GO WEAPON SYSTEM
+         - every CS:GO gun added (pistols, SMG, rifles, snipers, shotguns, MG) + Incendiary, Decoy, Zeus x27
+         - CS:GO stat sheet: price · damage · armor penetration · range modifier (per 500 u = 12.7 m)
+           · RPM · magazine / reserve · reload · movement speed (u/s, 240 = 100 %) · kill reward · tagging
+         - hit groups: head ×4 · chest/arms ×1 · stomach ×1.25 · legs ×0.75
+         - armor: Kevlar protects chest/stomach/arms, helmet protects the head, legs are never protected
+         ===================================================================== */
+      const CS_UNIT_M = 0.0254, // 1 Source unit = 1 inch
+        CS_RANGE_STEP = 500 * CS_UNIT_M, // range modifier step = 12.7 m
+        CS_BASE_SPEED = 240; // pistol / knife-out speed = 100 % movement
+      // [name, price, damage, armorPen, rangeMod, rpm, mag, reserve, reload(s), speed(u/s), killReward, pellets, tagging]
+      const CS_SPEC = {
+        glock18: ["GLOCK-18", 200, 30, 0.47, 0.85, 400, 20, 120, 2.27, 240, 300, 1, 0.3],
+        usp: ["USP-S", 200, 35, 0.505, 0.99, 352, 12, 24, 2.2, 240, 300, 1, 0.3],
+        p2000: ["P2000", 200, 35, 0.505, 0.91, 352, 13, 52, 2.2, 240, 300, 1, 0.3],
+        dualberettas: ["DUAL BERETTAS", 300, 38, 0.575, 0.79, 500, 30, 120, 3.8, 240, 300, 1, 0.3],
+        p250: ["P250", 300, 38, 0.64, 0.85, 400, 13, 26, 2.2, 240, 300, 1, 0.3],
+        tec9: ["TEC-9", 500, 33, 0.906, 0.831, 500, 18, 90, 2.5, 240, 300, 1, 0.3],
+        fiveseven: ["FIVE-SEVEN", 500, 32, 0.9115, 0.81, 400, 20, 100, 2.2, 240, 300, 1, 0.3],
+        cz75: ["CZ75-AUTO", 500, 31, 0.7765, 0.85, 600, 12, 12, 2.7, 240, 100, 1, 0.3],
+        deagle: ["DESERT EAGLE", 700, 53, 0.932, 0.81, 267, 7, 35, 2.2, 230, 300, 1, 0.4],
+        r8: ["R8 REVOLVER", 600, 86, 0.932, 0.98, 120, 8, 8, 2.3, 220, 300, 1, 0.45],
+        mac10: ["MAC-10", 1050, 29, 0.575, 0.8, 800, 30, 100, 2.6, 240, 600, 1, 0.35],
+        mp9: ["MP9", 1250, 26, 0.6, 0.87, 857, 30, 120, 2.1, 240, 600, 1, 0.35],
+        mp7: ["MP7", 1500, 29, 0.625, 0.85, 750, 30, 120, 3.1, 220, 600, 1, 0.35],
+        mp5: ["MP5-SD", 1500, 27, 0.625, 0.85, 750, 30, 120, 3.0, 235, 600, 1, 0.35],
+        ump45: ["UMP-45", 1200, 35, 0.65, 0.75, 666, 25, 100, 3.5, 230, 600, 1, 0.4],
+        p90: ["P90", 2350, 26, 0.69, 0.86, 857, 50, 100, 3.3, 230, 300, 1, 0.35],
+        bizon: ["PP-BIZON", 1400, 27, 0.575, 0.8, 750, 64, 120, 2.4, 240, 600, 1, 0.35],
+        galil: ["GALIL AR", 1800, 30, 0.775, 0.98, 666, 35, 90, 3.0, 215, 300, 1, 0.45],
+        famas: ["FAMAS", 1950, 26, 0.7, 0.96, 666, 25, 90, 3.3, 220, 300, 1, 0.45],
+        ak17: ["AK-47", 2700, 36, 0.775, 0.98, 600, 30, 90, 2.5, 215, 300, 1, 0.45],
+        m4a1: ["M4A4", 3100, 33, 0.7, 0.97, 666, 30, 90, 3.1, 225, 300, 1, 0.45],
+        m4a1s: ["M4A1-S", 2900, 38, 0.7, 0.99, 600, 20, 80, 3.1, 225, 300, 1, 0.45],
+        sg553: ["SG 553", 3000, 30, 1.0, 0.98, 545, 30, 90, 2.8, 210, 300, 1, 0.45],
+        aug: ["AUG", 3300, 28, 0.9, 0.98, 666, 30, 90, 3.8, 220, 300, 1, 0.45],
+        ssg08: ["SSG 08", 1700, 88, 0.85, 0.98, 48, 10, 90, 3.7, 230, 300, 1, 0.55],
+        awm: ["AWP", 4750, 115, 0.975, 0.99, 41, 5, 30, 3.7, 200, 100, 1, 0.6],
+        scar20: ["SCAR-20", 5000, 80, 0.825, 0.98, 240, 20, 90, 3.1, 215, 300, 1, 0.55],
+        g3sg1: ["G3SG1", 5000, 80, 0.825, 0.98, 240, 20, 90, 4.7, 215, 300, 1, 0.55],
+        shotgun: ["NOVA", 1050, 26, 0.5, 0.7, 68, 8, 32, 0, 220, 900, 9, 0.5],
+        autoshotgun: ["XM1014", 2000, 20, 0.8, 0.7, 171, 7, 32, 0, 215, 900, 6, 0.5],
+        sawedoff: ["SAWED-OFF", 1100, 32, 0.75, 0.45, 71, 7, 32, 0, 210, 900, 8, 0.5],
+        mag7: ["MAG-7", 1300, 30, 0.75, 0.45, 71, 5, 32, 2.5, 225, 900, 8, 0.5],
+        m249: ["M249", 5200, 32, 0.8, 0.97, 750, 100, 200, 5.7, 195, 300, 1, 0.45],
+        negev: ["NEGEV", 1700, 35, 0.71, 0.97, 800, 150, 300, 5.7, 150, 300, 1, 0.45],
+      };
+      // non-CS extras keep their own numbers but get the same CS mechanics
+      const CS_CLASS_DEF = {
+        pistol: { rm: 0.85, reward: 300, tag: 0.3 },
+        smg: { rm: 0.84, reward: 600, tag: 0.35 },
+        rifle: { rm: 0.98, reward: 300, tag: 0.45 },
+        lmg: { rm: 0.97, reward: 300, tag: 0.45 },
+        sniper: { rm: 0.98, reward: 300, tag: 0.55 },
+        shotgun: { rm: 0.7, reward: 900, tag: 0.5 },
+        launcher: { rm: 0, reward: 300, tag: 0 },
+        special: { rm: 0, reward: 0, tag: 0 },
+        mounted: { rm: 0, reward: 0, tag: 0.2 },
+      };
+      // new weapons: [template, mode, cls, legacy type, snd, scope?, zoom[], extra tweaks, desc, adsY, lh, parts]
+      const C_TAN = [0.55, 0.48, 0.34],
+        C_GREEN = [0.3, 0.38, 0.28],
+        C_GREY = [0.32, 0.32, 0.34];
+      const CS_NEW = {
+        p2000: { tpl: "usp", mode: "semi", cls: "pistol", type: "semi", snd: "pistol", acc: { base: 0.0065 }, desc: "CT starter pistol · 13 rounds", adsY: -0.09, lh: null,
+          parts: [[0, 0.03, -0.08, 0.045, 0.05, 0.2, C_DARK], [0, -0.03, -0.03, 0.042, 0.05, 0.15, C_DARK], [0, -0.1, 0.02, 0.04, 0.13, 0.06, C_DARK, -0.25]] },
+        p250: { tpl: "fiveseven", mode: "semi", cls: "pistol", type: "semi", snd: "pistol", acc: { base: 0.0085 }, desc: "Cheap pistol with strong armor pen", adsY: -0.09, lh: null,
+          parts: [[0, 0.03, -0.08, 0.046, 0.05, 0.21, C_GREY], [0, -0.03, -0.03, 0.042, 0.05, 0.15, C_DARK], [0, -0.1, 0.02, 0.04, 0.13, 0.06, C_DARK, -0.25]] },
+        cz75: { tpl: "glock18", mode: "auto", cls: "pistol", type: "auto", snd: "pistol", acc: { base: 0.01, perShot: 0.006, max: 0.045 }, rec: { v: 0.017, h: 0.012, pattern: "climbRight" }, desc: "Full-auto pistol · 12 rounds, slow reload", adsY: -0.09, lh: null,
+          parts: [[0, 0.03, -0.08, 0.046, 0.05, 0.21, C_METAL], [0, -0.03, -0.03, 0.042, 0.05, 0.15, C_DARK], [0, -0.1, 0.02, 0.04, 0.13, 0.06, C_WOOD, -0.25], [0, -0.13, -0.11, 0.03, 0.08, 0.035, C_DARK]] },
+        mac10: { tpl: "mp5", mode: "auto", cls: "smg", type: "auto", snd: "smg", acc: { base: 0.009, move: 0.026 }, rec: { v: 0.013, h: 0.012, pattern: "climbRight" }, desc: "T bullet hose · deadly on the run", adsY: -0.1, lh: -0.22,
+          parts: [[0, 0.0, -0.05, 0.07, 0.1, 0.22, C_DARK], [0, 0.02, -0.2, 0.02, 0.02, 0.1, C_METAL], [0, -0.12, -0.02, 0.04, 0.16, 0.05, C_DARK, 0.1], [0, 0.04, 0.12, 0.02, 0.02, 0.14, C_METAL]] },
+        mp9: { tpl: "mp5", mode: "auto", cls: "smg", type: "auto", snd: "smg", acc: { base: 0.0075, move: 0.026 }, rec: { v: 0.012, h: 0.01 }, desc: "CT SMG · very fast fire rate", adsY: -0.1, lh: -0.25,
+          parts: [[0, 0.02, -0.06, 0.06, 0.09, 0.28, [0.15, 0.15, 0.16]], [0, 0.03, -0.26, 0.02, 0.02, 0.1, C_DARK], [0, -0.1, -0.05, 0.04, 0.15, 0.05, C_DARK, 0.15], [0, -0.08, -0.17, 0.035, 0.08, 0.04, C_DARK, -0.3], [0, 0.01, 0.16, 0.04, 0.05, 0.16, C_DARK]] },
+        mp7: { tpl: "mp5", mode: "auto", cls: "smg", type: "auto", snd: "smg", acc: { base: 0.0065 }, rec: { v: 0.012, h: 0.009 }, desc: "Balanced SMG · accurate, armor-friendly", adsY: -0.1, lh: -0.26,
+          parts: [[0, 0.02, -0.06, 0.062, 0.095, 0.3, C_GREY], [0, 0.03, -0.27, 0.02, 0.02, 0.12, C_DARK], [0, -0.1, -0.05, 0.042, 0.16, 0.055, C_DARK, 0.1], [0, -0.08, -0.18, 0.035, 0.08, 0.04, C_DARK, -0.4], [0, 0.0, 0.17, 0.04, 0.06, 0.18, C_DARK], [0, 0.08, -0.06, 0.02, 0.03, 0.14, C_DARK]] },
+        ump45: { tpl: "mp5", mode: "auto", cls: "smg", type: "auto", snd: "smg", acc: { base: 0.008, perShot: 0.0016 }, rec: { v: 0.015, h: 0.01 }, desc: ".45 SMG · big damage, slow bullets", adsY: -0.1, lh: -0.32,
+          parts: [[0, 0.02, -0.08, 0.07, 0.1, 0.38, [0.22, 0.22, 0.22]], [0, 0.03, -0.33, 0.025, 0.025, 0.12, C_DARK], [0, -0.12, -0.14, 0.045, 0.17, 0.07, C_DARK, 0.1], [0, -0.07, 0.04, 0.045, 0.11, 0.055, C_DARK, -0.3], [0, 0, 0.22, 0.05, 0.07, 0.22, C_DARK]] },
+        bizon: { tpl: "p90", mode: "auto", cls: "smg", type: "auto", snd: "smg", acc: { base: 0.009 }, rec: { v: 0.01, h: 0.009 }, desc: "64-round helical mag", adsY: -0.1, lh: -0.34,
+          parts: [[0, 0.03, -0.06, 0.06, 0.08, 0.36, C_METAL], [0, 0.04, -0.32, 0.022, 0.022, 0.14, C_DARK], [0, -0.06, -0.22, 0.065, 0.065, 0.34, [0.3, 0.25, 0.15]], [0, -0.07, 0.06, 0.045, 0.11, 0.055, C_DARK, -0.3], [0, 0.0, 0.22, 0.05, 0.08, 0.22, C_WOOD]] },
+        galil: { tpl: "ak17", mode: "auto", cls: "ar", type: "auto", snd: "ak17", acc: { base: 0.0045, perShot: 0.0019 }, rec: { v: 0.018, h: 0.011, pattern: "sRight" }, desc: "Cheap T rifle · 35 rounds", adsY: -0.1, lh: -0.36,
+          parts: [[0, 0.02, -0.12, 0.06, 0.085, 0.42, C_GREY], [0, 0.035, -0.55, 0.025, 0.025, 0.4, C_DARK], [0, 0.005, -0.36, 0.07, 0.06, 0.2, [0.42, 0.3, 0.18]], [0, -0.11, -0.17, 0.045, 0.2, 0.07, C_DARK, 0.15], [0, -0.07, 0.02, 0.05, 0.12, 0.06, C_DARK, -0.3], [0, -0.005, 0.21, 0.05, 0.08, 0.26, [0.42, 0.3, 0.18]]] },
+        m4a1s: { tpl: "m4a1", mode: "auto", cls: "ar", type: "auto", snd: "sil", acc: { base: 0.0024 }, rec: { v: 0.013, h: 0.007, pattern: "sLeft" }, desc: "Silenced CT rifle · precise, 20 rounds", adsY: -0.122, lh: -0.4,
+          parts: [[0, 0.02, -0.1, 0.06, 0.09, 0.42, C_DARK], [0, 0.02, -0.4, 0.07, 0.07, 0.24, C_METAL], [0, 0.025, -0.63, 0.022, 0.022, 0.26, C_DARK], [0, 0.025, -0.86, 0.042, 0.042, 0.22, [0.12, 0.12, 0.13]], [0, 0.085, -0.12, 0.03, 0.04, 0.22, C_DARK], [0, -0.1, -0.16, 0.045, 0.13, 0.065, C_METAL, 0.1], [0, -0.07, 0.02, 0.045, 0.12, 0.06, C_DARK, -0.3], [0, 0.0, 0.22, 0.05, 0.08, 0.24, C_METAL]] },
+        sg553: { tpl: "ak17", mode: "auto", cls: "ar", type: "auto", snd: "m4a1", acc: { base: 0.003, ads: 0.3 }, rec: { v: 0.02, h: 0.011, pattern: "sRight" }, zoom: [1.8], desc: "Scoped T rifle · 100 % armor pen", adsY: -0.115, lh: -0.36,
+          parts: [[0, 0.02, -0.12, 0.065, 0.09, 0.44, C_TAN], [0, 0.03, -0.52, 0.024, 0.024, 0.34, C_DARK], [0, 0.115, -0.1, 0.04, 0.05, 0.22, C_DARK], [0, 0.115, -0.22, 0.05, 0.05, 0.03, [0.25, 0.5, 0.9]], [0, -0.1, -0.15, 0.045, 0.16, 0.065, C_DARK, 0.3], [0, -0.07, 0.03, 0.045, 0.12, 0.06, C_DARK, -0.3], [0, 0.0, 0.22, 0.05, 0.09, 0.26, C_TAN]] },
+        aug: { tpl: "m4a1", mode: "auto", cls: "ar", type: "auto", snd: "m4a1", acc: { base: 0.0026, ads: 0.3 }, rec: { v: 0.016, h: 0.008, pattern: "sLeft" }, zoom: [1.8], desc: "Scoped CT bullpup rifle", adsY: -0.12, lh: -0.25,
+          parts: [[0, 0.01, 0.0, 0.07, 0.11, 0.5, C_GREEN], [0, 0.03, -0.38, 0.025, 0.025, 0.3, C_DARK], [0, 0.12, -0.08, 0.045, 0.05, 0.22, C_DARK], [0, 0.12, -0.2, 0.055, 0.055, 0.03, [0.25, 0.5, 0.9]], [0, -0.09, -0.2, 0.04, 0.12, 0.05, C_GREEN, 0.2], [0, -0.08, -0.05, 0.04, 0.11, 0.05, C_DARK, -0.25], [0, -0.1, 0.12, 0.045, 0.13, 0.06, C_DARK, 0.2]] },
+        scar20: { tpl: "svd", mode: "semi", cls: "sniper", type: "semi", snd: "deagle", scope: true, zoom: [2, 5], acc: { base: 0.0008, hip: 0.08 }, desc: "CT auto-sniper · fast follow-up shots", adsY: -0.15, lh: -0.42,
+          parts: [[0, 0.02, -0.12, 0.07, 0.1, 0.5, [0.3, 0.27, 0.22]], [0, 0.035, -0.66, 0.028, 0.028, 0.5, C_DARK], [0, 0.13, -0.12, 0.055, 0.055, 0.34, C_DARK], [0, 0.13, -0.3, 0.07, 0.07, 0.03, [0.25, 0.5, 0.9]], [0, -0.11, -0.12, 0.05, 0.13, 0.08, C_DARK], [0, -0.07, 0.05, 0.05, 0.12, 0.06, C_DARK, -0.3], [0, 0.0, 0.28, 0.06, 0.11, 0.3, [0.3, 0.27, 0.22]]] },
+        g3sg1: { tpl: "svd", mode: "semi", cls: "sniper", type: "semi", snd: "deagle", scope: true, zoom: [2, 5], acc: { base: 0.0009, hip: 0.085 }, desc: "T auto-sniper · fast follow-up shots", adsY: -0.15, lh: -0.42,
+          parts: [[0, 0.02, -0.12, 0.07, 0.1, 0.5, C_DARK], [0, 0.035, -0.66, 0.028, 0.028, 0.5, C_METAL], [0, 0.13, -0.12, 0.055, 0.055, 0.34, C_DARK], [0, 0.13, -0.3, 0.07, 0.07, 0.03, [0.25, 0.5, 0.9]], [0, -0.11, -0.12, 0.05, 0.13, 0.08, C_DARK], [0, -0.07, 0.05, 0.05, 0.12, 0.06, C_OLIVE, -0.3], [0, 0.0, 0.28, 0.06, 0.11, 0.3, C_OLIVE]] },
+        sawedoff: { tpl: "shotgun", mode: "pump", cls: "shotgun", type: "pump", snd: "shotgun", acc: { base: 0.085 }, shell: [0.4, 0.5], range: 25, desc: "Short-range T shotgun · huge spread", adsY: -0.085, lh: -0.2,
+          parts: [[0, 0.02, -0.12, 0.05, 0.07, 0.32, C_METAL], [0, 0.0, 0.1, 0.05, 0.09, 0.12, C_WOOD], [0, -0.08, 0.12, 0.045, 0.12, 0.06, C_WOOD, -0.4], [0, -0.03, -0.12, 0.055, 0.04, 0.2, C_WOOD]] },
+        mag7: { tpl: "shotgun", mode: "pump", cls: "shotgun", type: "pump", snd: "shotgun", acc: { base: 0.06 }, shell: null, reload: 2.5, range: 25, desc: "CT box-mag shotgun · fast magazine reload", adsY: -0.085, lh: -0.27,
+          parts: [[0, 0.02, -0.1, 0.07, 0.1, 0.36, [0.3, 0.3, 0.32]], [0, 0.03, -0.35, 0.04, 0.04, 0.12, C_DARK], [0, -0.1, 0.0, 0.05, 0.16, 0.07, C_DARK, 0.05], [0, -0.05, -0.25, 0.06, 0.06, 0.14, C_DARK], [0, 0.0, 0.18, 0.04, 0.05, 0.14, C_DARK]] },
+        negev: { tpl: "m249", mode: "auto", cls: "mg", type: "auto", snd: "mg", acc: { base: 0.014, perShot: 0.0009 }, rec: { v: 0.014, h: 0.016, pattern: "heavyClimb" }, desc: "150-round LMG · cheap, very slow", adsY: -0.11, lh: -0.4,
+          parts: [[0, 0.02, -0.1, 0.09, 0.12, 0.5, C_DARK], [0, 0.03, -0.6, 0.03, 0.03, 0.5, C_METAL], [0, -0.12, -0.08, 0.11, 0.12, 0.14, C_OLIVE], [0, -0.08, 0.08, 0.045, 0.12, 0.06, C_DARK, -0.3], [0, 0.0, 0.28, 0.06, 0.1, 0.24, C_DARK], [0, -0.06, -0.62, 0.02, 0.12, 0.02, C_DARK, 0.4]] },
+      };
+      for (const [k, N] of Object.entries(CS_NEW)) {
+        const T = WEAPON_STATS[N.tpl],
+          D = JSON.parse(JSON.stringify(T));
+        D.fire.mode = N.mode;
+        D.fire.burst = null;
+        if (N.range) D.fire.range = N.range;
+        Object.assign(D.accuracy, N.acc || {});
+        Object.assign(D.recoil, N.rec || {});
+        if (N.zoom) D.handling.zoom = N.zoom.slice();
+        if (N.shell !== undefined) D.ammo.shell = N.shell;
+        if (N.reload) D.ammo.reload = N.reload;
+        if (N.mode === "pump") D.fire.bolt = 60 / CS_SPEC[k][5];
+        if (D.type !== "rifle" && D.type !== "lmg" && D.type !== "sniper") D.projectile = { velocity: 0, drop: 0 };
+        WEAPON_STATS[k] = D;
+        WEAPONS[k] = { name: CS_SPEC[k][0], cls: N.cls, type: N.type, snd: N.snd, desc: N.desc, parts: N.parts, lh: N.lh, adsY: N.adsY, scope: !!N.scope };
+      }
+      /* ---- extra CS:GO grenades + Zeus x27 ---- */
+      Object.assign(WEAPONS, {
+        incendiary: { name: "INCENDIARY", type: "throw", nade: "molotov", count: 1, speed: 1.05, snd: "throw", adsY: -0.16, desc: "CT fire grenade · burns 7 s",
+          parts: [[0, 0, 0, 0.075, 0.15, 0.075, [0.45, 0.5, 0.58]], [0, 0.03, 0, 0.078, 0.03, 0.078, [0.85, 0.2, 0.12]], [0, 0.09, 0, 0.05, 0.02, 0.05, C_METAL]], lh: null },
+        decoy: { name: "DECOY", type: "throw", nade: "decoy", count: 1, speed: 1.05, snd: "throw", adsY: -0.16, desc: "Fakes your primary's gunfire for 15 s",
+          parts: [[0, 0, 0, 0.075, 0.14, 0.075, [0.35, 0.4, 0.3]], [0, -0.02, 0, 0.078, 0.03, 0.078, [0.9, 0.75, 0.2]], [0, 0.08, 0, 0.05, 0.02, 0.05, C_METAL]], lh: null },
+        zeus: { name: "ZEUS x27", type: "melee", dmg: 500, dmg2: 500, rate: 30, rate2: 30, range: 3.8, speed: 1.0, snd: "laser", adsY: -0.12, desc: "Taser · one-shot kill within 3.8 m · recharges 30 s",
+          parts: [[0, 0, -0.02, 0.05, 0.07, 0.16, [0.95, 0.85, 0.2]], [0, -0.08, 0.04, 0.04, 0.11, 0.05, C_DARK, -0.25], [0, 0.02, -0.12, 0.04, 0.04, 0.04, [0.3, 0.6, 1]]] },
+      });
+      WEAPONS.zeus.accuracy = 1; WEAPONS.zeus.recoil = 0; WEAPONS.zeus.fireMode = "Taser"; WEAPONS.zeus.armorPen = 1;
+      for (const k of ["incendiary", "decoy"]) { WEAPONS[k].accuracy = 0.75; WEAPONS[k].recoil = 0; WEAPONS[k].fireMode = "Throwable"; WEAPONS[k].armorPen = 1; }
+      // apply the CS:GO sheet on top of every gun
+      for (const k in WEAPON_STATS) {
+        const D = WEAPON_STATS[k],
+          C = CS_SPEC[k],
+          def = CS_CLASS_DEF[D.type] || CS_CLASS_DEF.rifle;
+        D.damage.stomach = 1.25;
+        if (C) {
+          D.price = C[1];
+          D.damage.base = C[2];
+          D.damage.armorPen = C[3];
+          D.damage.rangeMod = C[4];
+          D.damage.head = 4;
+          D.damage.limb = 0.75;
+          D.damage.pellets = C[11];
+          D.fire.rpm = C[5];
+          if (D.fire.mode === "bolt" || D.fire.mode === "pump") D.fire.bolt = Math.max(D.fire.bolt || 0, 60 / C[5]);
+          D.ammo.mag = C[6];
+          D.ammo.reserve = C[7];
+          if (!D.ammo.shell) {
+            D.ammo.reload = C[8];
+            D.ammo.tactical = +(C[8] * 0.85).toFixed(2);
+          }
+          D.handling.move = +(C[9] / CS_BASE_SPEED).toFixed(3);
+          D.csSpeed = C[9];
+          D.reward = C[10];
+          D.tag = C[12];
+          D.cs = true;
+        } else {
+          D.damage.rangeMod = D.damage.falloff ? def.rm : 0;
+          D.csSpeed = Math.round(D.handling.move * CS_BASE_SPEED);
+          D.reward = def.reward;
+          D.tag = def.tag;
+        }
+        applyWeaponStats(k);
+        const st = WEAPONS[k].st;
+        st.stomach = D.damage.stomach;
+        st.rangeMod = D.damage.rangeMod || 0;
+        st.reward = D.reward;
+        st.tag = D.tag;
+        st.csSpeed = D.csSpeed;
+        st.cs = !!D.cs;
+        if (C) WEAPONS[k].name = C[0];
+        if (WEAPONS[k].adsY === undefined) WEAPONS[k].adsY = -0.1;
+      }
+      WEAPONS.usp.snd = "sil";
+      WEAPONS.mp5.snd = "sil";
+      WEAPONS.ak17.desc = "T rifle · one-tap headshot even through a helmet";
+      WEAPONS.m4a1.desc = "CT rifle · 30 rounds, easy spray";
+      WEAPONS.awm.desc = "One-shot sniper (chest/stomach/head) · RMB = scope";
+      WEAPONS.shotgun.desc = "Pump shotgun · 9 pellets";
+      WEAPONS.autoshotgun.desc = "Semi-auto shotgun · 6 pellets";
+      WEAPONS.mp5.desc = "Silenced SMG · accurate on the move";
+      WEAPONS.deagle.desc = "Heavy pistol · one-tap headshot";
+      // kill reward of melee / grenades (CS:GO)
+      const CS_REWARD_OTHER = { knife: 1500, bat: 1500, katana: 1500, sword: 1500, golf: 1500, hammer: 1500, zeus: 0, he: 300, molotov: 300, incendiary: 300, cluster: 300 };
+      const csReward = (k) => (WEAPONS[k] && WEAPONS[k].st ? WEAPONS[k].st.reward : CS_REWARD_OTHER[k] ?? 300);
+      // CS:GO damage at a distance: base × rangeMod ^ (distance / 500 u)
+      function csRangeK(S2, dist, rangeMul) {
+        if (!S2.rangeMod) return 1;
+        return Math.pow(S2.rangeMod, dist / (CS_RANGE_STEP * (rangeMul || 1)));
+      }
       // recoil patterns: [sideways (+ = right), upward] multipliers for shot number i
       function recoilStep(name, i) {
         switch (name) {
@@ -8212,20 +8468,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const S2 = w.st,
           M = wmod(a, w);
         let k = 1;
-        if (S2.falloff) {
+        if (S2.rangeMod) k = csRangeK(S2, dist, M.range);
+        else if (S2.falloff) {
           const s0 = S2.falloff[0] * M.range,
             s1 = S2.falloff[1] * M.range;
           k = dist <= s0 ? 1 : dist >= s1 ? S2.falloff[2] : lerp(1, S2.falloff[2], (dist - s0) / (s1 - s0));
         }
-        const pm = part === "head" ? (zombie ? Math.min(2.5, S2.head) : S2.head) : part === "limb" ? S2.limb : 1;
+        const pm = part === "head" ? (zombie ? Math.min(2.5, S2.head) : S2.head) : part === "limb" ? S2.limb : part === "stomach" ? S2.stomach || 1.25 : 1;
         return S2.dmg * M.dmg * k * pm;
       }
       const CATS = {
-        primary: ["ak17", "m4a1", "scarh", "famas", "mp5", "p90", "m249", "pkm", "mg42", "awm", "ssg08", "svd", "shotgun", "autoshotgun", "dbarrel", "bazooka", "rpg7", "mgl"],
-        secondary: ["glock18", "dualberettas", "tec9", "deagle", "r8", "usp", "fiveseven"],
-        melee: ["knife", "bat", "katana", "sword", "golf", "hammer"],
-        nade: ["he", "molotov", "cluster"],
-        util: ["smoke", "flash", "toxic"],
+        primary: ["ak17", "m4a1", "m4a1s", "galil", "famas", "sg553", "aug", "scarh", "mac10", "mp9", "mp7", "mp5", "ump45", "p90", "bizon", "m249", "negev", "pkm", "mg42", "awm", "ssg08", "scar20", "g3sg1", "svd", "shotgun", "autoshotgun", "sawedoff", "mag7", "dbarrel", "bazooka", "rpg7", "mgl"],
+        secondary: ["glock18", "usp", "p2000", "dualberettas", "p250", "tec9", "fiveseven", "cz75", "deagle", "r8"],
+        melee: ["knife", "zeus", "bat", "katana", "sword", "golf", "hammer"],
+        nade: ["he", "molotov", "incendiary", "cluster"],
+        util: ["smoke", "flash", "decoy", "toxic"],
       };
       const SLOT_CATS = ["primary", "secondary", "melee", "nade", "util"];
       const CAT_NAME = {
@@ -8479,6 +8736,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         shots: [],
         beams: [],
         bullets: [],
+        decoys: [],
         lights: [],
         flash: 0,
         shake: 0,
@@ -8773,7 +9031,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         if (best >= maxT) return null;
         // v3.1: legs count as limbs
-        const part = head ? "head" : oy + dy * best < t.y + 0.72 * BS * (t.crouch ? 0.75 : 1) ? "limb" : "body";
+        // v3.6 CS:GO hit groups: head · chest (body) · stomach · legs (limb)
+        const hy2 = oy + dy * best,
+          ck = BS * (t.crouch ? 0.75 : 1);
+        const part = head ? "head" : hy2 < t.y + 0.72 * ck ? "limb" : hy2 < t.y + 0.98 * ck ? "stomach" : "body";
         return { t: best, head, part };
       }
       function muzzlePos(a) {
@@ -8864,7 +9125,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               ez = z + dz * ht;
             const dmg = dmgAt(a, w, B.dist + ht, part, hit.zombie) * B.mul;
             B.hits.add(hit.id);
-            applyHit(hit, dmg, a, wk, part === "head", dx, dz, false);
+            applyHit(hit, dmg, a, wk, part === "head", dx, dz, false, part);
             burst(ex, ey, ez, part === "head" ? 9 : 5, hit.zombie ? [0.35, 0.8, 0.2] : [0.75, 0.05, 0.05], 2.4, 0.07, 0, 9, 0.5);
             B.dist += ht;
             return { end: [ex, ey, ez], stop: true };
@@ -8988,7 +9249,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         tracer(x0, y0, z0, x1, y1, z1, [0.9, 1, 1], 0.08, 0.025);
         burst(x1, y1, z1, 8, [0.4, 1, 1], 2.5, 0.06, 1, 4, 0.35);
       }
-      function applyHit(t, dmg, a, wkey, head, dx, dz, alt) {
+      function applyHit(t, dmg, a, wkey, head, dx, dz, alt, part) {
         if (Net.client) {
           // online client: shooter-side hit detection, host validates & applies damage
           if (a.isPlayer && t.alive && t.team !== a.team) {
@@ -9001,6 +9262,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               dx: r2(dx),
               dz: r2(dz),
               alt: alt ? 1 : 0,
+              p: part || "",
             });
             UI.hitmark(head, false);
             Snd.play(head ? "head" : "hit");
@@ -9008,7 +9270,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           return;
         }
-        damage(t, dmg, a, wkey, head, dx, dz);
+        damage(t, dmg, a, wkey, head, dx, dz, part);
       }
       function emitFire(a, end, alt) {
         if (!Net.online) return;
@@ -9125,7 +9387,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
       }
       /* ---------- grenades: HE, molotov, smoke, flashbang ---------- */
-      const NADE_KEYS = ["he", "molotov", "smoke", "flash", "cluster", "bomblet", "toxic"];
+      const NADE_KEYS = ["he", "molotov", "smoke", "flash", "cluster", "bomblet", "toxic", "decoy"];
       const NADE_COL = {
         he: [0.25, 0.36, 0.18],
         molotov: [0.42, 0.22, 0.08],
@@ -9134,8 +9396,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         cluster: [0.55, 0.25, 0.12],
         bomblet: [0.75, 0.35, 0.15],
         toxic: [0.35, 0.6, 0.2],
+        decoy: [0.35, 0.4, 0.3],
       };
-      const NADE_FUSE = { he: 1.6, flash: 1.5, smoke: 2.6, molotov: 3, cluster: 1.7, bomblet: 0.9, toxic: 2.4 };
+      const NADE_FUSE = { he: 1.6, flash: 1.5, smoke: 2.6, molotov: 3, cluster: 1.7, bomblet: 0.9, toxic: 2.4, decoy: 2 };
       function nadeLaunch(a, yaw, pitch, speed) {
         const d = dirFrom(yaw, pitch + 0.08),
           ey = eyeY(a);
@@ -9288,6 +9551,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           explode(x, y + 0.1, z, n.owner, 3.4, 48, "cluster");
           return;
         }
+        // v3.6 CS:GO decoy: fakes the owner's primary gunfire for 15 s
+        if (n.type === "decoy") {
+          const pw = n.owner && WEAPONS[slotsOf(n.owner)[0]];
+          FX.decoys.push({ x, y: surfaceY(x, y, z), z, owner: n.owner, age: 0, next: 0.2, dur: 15, snd: (pw && pw.snd) || "pistol", auto: !!(pw && pw.st && pw.st.mode === "auto") });
+          return;
+        }
         if (n.type === "toxic") {
           Snd.play("smoke", x, z);
           netEv(["snd", "smoke", r2(x), r2(z)]);
@@ -9323,7 +9592,27 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           addArea("fire", x, sy, z, n.owner);
         }
       }
+      function updateDecoys(dt) {
+        for (let i = FX.decoys.length - 1; i >= 0; i--) {
+          const d = FX.decoys[i];
+          d.age += dt;
+          if (d.age >= d.dur) {
+            burst(d.x, d.y + 0.2, d.z, 10, [0.8, 0.8, 0.8], 2, 0.12, 0, 4, 0.4);
+            FX.decoys.splice(i, 1);
+            continue;
+          }
+          d.next -= dt;
+          if (d.next > 0) continue;
+          // short bursts like a real player (1-5 shots), then a pause
+          d.burst = d.burst > 0 ? d.burst - 1 : d.auto ? 2 + ((Math.random() * 4) | 0) : 1 + ((Math.random() * 2) | 0);
+          d.next = d.burst > 0 ? (d.auto ? 0.1 : 0.32) : rand(0.6, 1.8);
+          Snd.play(d.snd, d.x, d.z);
+          netEv(["snd", d.snd, r2(d.x), r2(d.z)]);
+          burst(d.x, d.y + 0.15, d.z, 3, [1, 0.85, 0.4], 1.5, 0.04, 1, 4, 0.15);
+        }
+      }
       function updateAreas(dt, visualOnly) {
+        if (!visualOnly) updateDecoys(dt);
         for (let i = FX.areas.length - 1; i >= 0; i--) {
           const a = FX.areas[i];
           a.age += dt;
@@ -9692,13 +9981,35 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         if (a.cur === "claw") Snd.play("growl", a.x, a.z);
       }
-      function damage(t, amount, attacker, wkey, head, dx, dz) {
+      function damage(t, amount, attacker, wkey, head, dx, dz, part) {
         if (G.mode === "type" && wkey !== "typer") return; // v3.2: only a typed code can eliminate
         if (!t.alive || t.prot > 0 || G.state !== "play" || G.roundOver) return;
         let dmg = amount;
         const es = t.zombie ? null : t.eqs;
         if (es && es.v.blast && BLAST_W.has(wkey)) dmg *= 1 - es.v.blast;
-        if (head) {
+        const WK = WEAPONS[wkey];
+        if (WK && WK.st && WK.st.cs && !t.zombie) {
+          /* v3.6 CS:GO armor: Kevlar covers chest/stomach/arms, the helmet covers the head, legs are never covered.
+             health takes damage × armor penetration; armor takes half of the blocked part */
+          const hp = part || (head ? "head" : "body");
+          if (t.armor > 0 && hp !== "limb" && (hp !== "head" || t.helmet)) {
+            let pen = clamp(WK.st.armorPen + wmod(attacker, WK).pen, 0, 1);
+            if (hp === "head" && es) pen = clamp(pen + (es.h.head - 0.55) * 0.5, 0.05, 1); // helmet quality
+            let toHp = dmg * pen,
+              toAr = (dmg - toHp) * 0.5 * (es ? 1 / Math.max(0.5, es.v.absorb) : 1);
+            if (toAr > t.armor) {
+              toHp = dmg - t.armor * 2;
+              toAr = t.armor;
+            }
+            t.armor = Math.max(0, t.armor - toAr);
+            dmg = toHp;
+          }
+          // tagging: getting shot slows you down
+          if (WK.st.tag > 0) {
+            t.tagT = 0.4;
+            t.tagMul = 1 - WK.st.tag * (t.armor > 0 ? 0.75 : 1);
+          }
+        } else if (head) {
           if (t.helmet && wkey !== "bazooka") dmg *= es ? es.h.head : 0.55;
         } else if (t.armor > 0) {
           const pen = clamp(
@@ -10431,6 +10742,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           a.speedMul *
           (es ? es.speed : 1) *
           (a.slowT > 0 ? 1 - (1 - SLOW_MUL) * (1 - (es ? es.s.steady : 0)) : 1);
+        if (a.tagT > 0) s *= a.tagMul || 1; // v3.6 CS:GO tagging
         if (a.walk) s *= 0.52;
         if (a.crouch) s *= 0.42;
         if (a.scoped) s *= 0.65;
@@ -10446,6 +10758,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         if (a.prot > 0) a.prot -= dt;
         if (a.hurtT > 0) a.hurtT -= dt;
+        if (a.tagT > 0) a.tagT -= dt;
         if (a.flashT > 0) a.flashT -= dt;
         if (a.switchT > 0) a.switchT -= dt;
         if (a.boltT > 0) a.boltT -= dt;
@@ -12376,7 +12689,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             };
             FX.rockets.length =
               FX.nades.length =
-              FX.areas.length =
+              FX.areas.length = FX.decoys.length =
               FX.shots.length =
               FX.bullets.length = FX.beams.length =
                 0;
@@ -12817,16 +13130,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const an = pick(ANIMAL_KEYS);
         const prim =
           Math.random() < 0.12
-            ? pick(["awm", "ssg08", "svd"])
+            ? pick(["awm", "ssg08", "scar20", "g3sg1", "svd"])
             : Math.random() < 0.1
-              ? pick(["m249", "pkm", "mg42"])
+              ? pick(["m249", "negev", "pkm", "mg42"])
               : Math.random() < 0.18
-                ? pick(["mp5", "p90"])
+                ? pick(["mp5", "p90", "mac10", "mp9", "mp7", "ump45", "bizon"])
               : Math.random() < 0.15
-              ? pick(["shotgun", "autoshotgun", "dbarrel"])
+              ? pick(["shotgun", "autoshotgun", "sawedoff", "mag7", "dbarrel"])
               : team === "T"
-                ? pick(["ak17", "scarh", "famas"])
-                : pick(["m4a1", "scarh", "famas"]);
+                ? pick(["ak17", "galil", "sg553", "ak17"])
+                : pick(["m4a1", "m4a1s", "famas", "aug"]);
         const b = makeActor({
           name: G.botNames[G.botNi++ % G.botNames.length],
           team,
@@ -12864,7 +13177,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           FX.decals.length =
           FX.rockets.length =
           FX.nades.length =
-          FX.areas.length =
+          FX.areas.length = FX.decoys.length =
           FX.shots.length =
           FX.bullets.length = FX.beams.length =
             0;
@@ -15394,8 +15707,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             grp("Damage", [
               [launcher ? "Blast damage" : S2.pellets > 1 ? "Damage / pellet" : "Base damage", fmt(S2.dmg, M.dmg, 0)],
               launcher ? ["Blast radius", (S2.splash || w.splash || 0) + " m"] : ["Headshot", "×" + S2.head],
-              launcher ? null : ["Limb (legs)", "×" + S2.limb],
-              launcher ? null : ["Damage falloff", fo],
+              launcher ? null : ["Chest / arms", "×1"],
+              launcher ? null : ["Stomach", "×" + (S2.stomach || 1.25)],
+              launcher ? null : ["Legs", "×" + S2.limb],
+              launcher ? null : S2.rangeMod ? ["Range modifier", "×" + S2.rangeMod + " per 12.7 m (500 u)"] : ["Damage falloff", fo],
+              launcher ? null : ["Damage @ 10 / 25 / 50 m", [10, 25, 50].map((d) => Math.round(S2.dmg * M.dmg * S2.pellets * (S2.rangeMod ? csRangeK(S2, d, M.range) : 1))).join(" / ")],
+              launcher || S2.pellets > 1 ? null : (() => {
+                // shots to kill at 10 m: chest without / with Kevlar, head with helmet (100 HP, 100 armor)
+                const pen = clamp(S2.armorPen + M.pen, 0, 1), b = S2.dmg * M.dmg * (S2.rangeMod ? csRangeK(S2, 10, M.range) : 1);
+                const stk = (d) => (d >= 100 ? 1 : Math.ceil(100 / Math.max(1, d)));
+                return ["Shots to kill @10 m", `chest ${stk(b)} · chest+Kevlar ${stk(b * pen)} · head+helmet ${stk(b * S2.head * pen)}`];
+              })(),
               S2.pellets > 1 ? ["Pellets", S2.pellets + " (max " + Math.round(S2.dmg * M.dmg * S2.pellets) + ")"] : null,
               ["Armor penetration", fmt(clamp(S2.armorPen + M.pen, 0, 1) * 100, 1, 0, "%")],
             ]) +
@@ -15432,7 +15754,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ]) +
             grp("Handling", [
               ["Equip time", sec(S2.equip)],
-              ["Move speed", fmt(S2.moveMul * 100, M.speed, 0, "%")],
+              ["Move speed", fmt(S2.moveMul * 100, M.speed, 0, "%") + (S2.csSpeed ? ` (${S2.csSpeed} u/s)` : "")],
               ["ADS time", sec(S2.adsTime)],
               ["ADS zoom", S2.zoom.map((z) => z + "×").join(" / ")],
               ["Run-to-fire", S2.runToFire ? sec(S2.runToFire) : "—"],
@@ -15443,6 +15765,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ]) +
             grp("Other", [
               ["Price", S2.price ? "$" + S2.price : "—"],
+              ["Kill reward", S2.reward ? "$" + S2.reward : "—"],
+              ["Tagging (slow on hit)", S2.tag ? "-" + Math.round(S2.tag * 100) + "% · 0.4 s" : "—"],
               ["Wall penetration", S2.wallPen ? S2.wallPen + " m" : "none"],
               ["Type · slot", (WTYPE_NAME[S2.type] || S2.type) + " · " + (WSLOT_NAME[S2.slot] || S2.slot)],
             ]);
@@ -16714,7 +17038,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               const wk = WEAPONS[d.w] ? d.w : a.cur,
                 dx = +d.dx || 0,
                 dz = +d.dz || 0;
-              damage(t, clamp(+d.dmg || 0, 0, 400), a, wk, !!d.h, dx, dz);
+              damage(t, clamp(+d.dmg || 0, 0, 500), a, wk, !!d.h, dx, dz, ["body", "stomach", "limb", "head"].includes(d.p) ? d.p : d.h ? "head" : "body");
               burst(
                 t.x,
                 t.y + 1.1,
@@ -16840,7 +17164,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             FX.decals.length =
             FX.rockets.length =
             FX.nades.length =
-            FX.areas.length =
+            FX.areas.length = FX.decoys.length =
             FX.shots.length =
             FX.bullets.length = FX.beams.length =
               0;
@@ -17187,6 +17511,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               if (!v) break;
               v.hurtT = 0.15;
               if (v === P) {
+                const tw = WEAPONS[WKEYS[ev[5]]];
+                if (tw && tw.st && tw.st.cs && tw.st.tag > 0) {
+                  P.tagT = 0.4;
+                  P.tagMul = 1 - tw.st.tag * (P.armor > 0 ? 0.75 : 1);
+                }
                 Snd.play("hurt");
                 FX.shake = Math.max(FX.shake, 0.15);
                 if (k && k !== P) UI.dmgDir(k.x - P.x, k.z - P.z);
@@ -18499,10 +18828,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       }
       {
         const _damage = damage;
-        damage = function (t, amount, attacker, wkey, head, dx, dz) {
+        damage = function (t, amount, attacker, wkey, head, dx, dz, part) {
           const was = t.alive,
             hp0 = t.hp;
-          _damage(t, amount, attacker, wkey, head, dx, dz);
+          _damage(t, amount, attacker, wkey, head, dx, dz, part);
           if (was && attacker && attacker !== t && attacker.team !== t.team) {
             const dealt = hp0 - Math.max(0, t.hp);
             if (dealt > 0) {
