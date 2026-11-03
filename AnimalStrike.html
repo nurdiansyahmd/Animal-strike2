@@ -4271,6 +4271,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         resScale: 1,
         showFps: true,
         volume: 0.6,
+        musicOn: true, // v3.7: lobby & room background music
+        musicVol: 0.35, // v3.7: default music volume (35 %)
         difficulty: "normal",
         viewBob: true,
         adsMode: "hold",
@@ -4971,6 +4973,70 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
       };
 
+      /* =====================================================================
+         v3.7 BACKGROUND MUSIC — plays only in the Lobby (room browser) and the Room
+         files: Assets/Audio/lobby.mp3 · Assets/Audio/room.mp3 (path is case-sensitive on Render)
+         · starts after the first click / key press (browser autoplay rule)
+         · smooth fade in / out and cross-fade between lobby <-> room
+         · stops during a match · Settings: Music on/off + Music volume
+         ===================================================================== */
+      const Music = {
+        TRACKS: { lobby: "Assets/Audio/lobby.mp3", room: "Assets/Audio/room.mp3" },
+        FADE: 1.2, // seconds for a full fade
+        els: {},
+        missing: {},
+        unlocked: false,
+        el(k) {
+          if (this.els[k] || this.missing[k]) return this.els[k] || null;
+          try {
+            const a = new Audio(this.TRACKS[k]);
+            a.loop = true;
+            a.preload = "auto";
+            a.volume = 0;
+            a.addEventListener("error", () => {
+              this.missing[k] = true;
+              console.warn("[Music] file not found: " + this.TRACKS[k]);
+            });
+            this.els[k] = a;
+            return a;
+          } catch (e) {
+            this.missing[k] = true;
+            return null;
+          }
+        },
+        // which track should play right now
+        want() {
+          if (!S.musicOn || !this.unlocked) return null;
+          if (G.state === "play" || G.state === "over") return null;
+          return Net.room ? "room" : "lobby";
+        },
+        unlock() {
+          if (this.unlocked) return;
+          this.unlocked = true;
+          this.tick(0.016);
+        },
+        tick(dt) {
+          const w = this.want(),
+            step = dt / this.FADE;
+          for (const k of Object.keys(this.TRACKS)) {
+            const target = k === w ? clamp(+S.musicVol || 0, 0, 1) : 0;
+            const a = target > 0 ? this.el(k) : this.els[k];
+            if (!a || this.missing[k]) continue;
+            let v = a.volume;
+            v = v < target ? Math.min(target, v + step * Math.max(target, 0.2)) : Math.max(target, v - step * Math.max(v, 0.2));
+            a.volume = clamp(v, 0, 1);
+            if (target > 0 && a.paused) {
+              const p = a.play();
+              if (p && p.catch) p.catch(() => (this.unlocked = false)); // blocked: wait for the next click
+            } else if (target === 0 && a.volume <= 0.001 && !a.paused) a.pause();
+          }
+        },
+        init() {
+          const go = () => this.unlock();
+          window.addEventListener("pointerdown", go, true);
+          window.addEventListener("keydown", go, true);
+        },
+      };
       /* =================== WORLD: maps, collision, raycast, pathfinding =================== */
       const CS = 2,
         WALL_H = 5,
@@ -13708,6 +13774,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (dt > 0.1) dt = 0.1;
         if (dt <= 0) dt = 0.001;
         if (G.mode === "type") CT.tick(dt);
+        Music.tick(dt);
         fpsAcc += dt;
         fpsN++;
         if (fpsAcc > 0.5) {
@@ -16018,7 +16085,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               ["perf", "Performance overlay", "check"],
             ],
           ],
-          ["Audio", [["volume", "Volume", "range", 0, 1, 0.05]]],
+          [
+            "Audio",
+            [
+              ["volume", "Effects volume", "range", 0, 1, 0.05],
+              ["musicOn", "Music in Lobby & Room", "check"],
+              ["musicVol", "Music volume", "range", 0, 1, 0.05],
+            ],
+          ],
         ],
         built: false,
         open() {
@@ -16144,7 +16218,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               const v = $("v_" + k);
               if (v)
                 v.textContent =
-                  k === "resScale" || k === "brightness"
+                  k === "resScale" || k === "brightness" || k === "musicVol"
                     ? Math.round(S[k] * 100) + "%"
                     : k === "fov"
                       ? S[k] + "°"
@@ -19985,6 +20059,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         for (const c of SLOT_CATS)
           if (!CATS[c].includes(LOADOUT[c])) LOADOUT[c] = DEF_LOADOUT[c];
         setupInput();
+        Music.init();
         try {
           const sa = localStorage.getItem("animalStrike.animal");
           if (ANIMALS[sa]) G.animal = sa;
