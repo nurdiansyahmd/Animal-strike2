@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#0b0d12" />
     <title>Animal Strike</title>
     <style>
       * {
@@ -2719,6 +2722,363 @@
           display: none;
         }
       }
+      /* =====================================================================
+         v3.9 MOBILE / RESPONSIVE
+         ===================================================================== */
+      :root {
+        --tcs: 1;
+      }
+      html,
+      body {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
+        -webkit-text-size-adjust: 100%;
+      }
+      body.touch,
+      body.touch * {
+        -webkit-touch-callout: none;
+      }
+      #touch {
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        display: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #touch .tcb {
+        position: absolute;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        background: rgba(12, 16, 24, 0.38);
+        color: #fff;
+        font: inherit;
+        font-size: calc(4.6vmin * var(--tcs));
+        font-weight: 800;
+        line-height: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        touch-action: none;
+        backdrop-filter: blur(2px);
+        text-shadow: 0 1px 3px #000;
+      }
+      #touch .tcb small {
+        font-size: calc(2.2vmin * var(--tcs));
+        letter-spacing: 1px;
+        opacity: 0.85;
+        margin-top: 2px;
+      }
+      #touch .tcb.on {
+        background: rgba(255, 210, 63, 0.55);
+        border-color: #ffd23f;
+      }
+      #touch .tcb.tg {
+        background: rgba(63, 179, 255, 0.45);
+        border-color: #5cc6ff;
+      }
+      #touch .tc-fire {
+        background: rgba(200, 40, 30, 0.42);
+        border-color: rgba(255, 120, 100, 0.7);
+        font-size: calc(7vmin * var(--tcs));
+      }
+      #touch .tc-top {
+        position: absolute;
+        left: calc(min(120px, 26vmin) + 14px);
+        top: 8px;
+        display: flex;
+        gap: 6px;
+      }
+      #touch .tc-top .tcb {
+        position: static;
+        width: calc(9vmin * var(--tcs));
+        height: calc(9vmin * var(--tcs));
+        min-width: 34px;
+        min-height: 34px;
+        border-radius: 10px;
+        font-size: calc(4vmin * var(--tcs));
+      }
+      #touch .tc-jb {
+        position: absolute;
+        left: calc(8vmin * var(--tcs));
+        bottom: calc(8vmin * var(--tcs));
+        width: 26vmin;
+        height: 26vmin;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.22);
+        background: rgba(12, 16, 24, 0.2);
+        pointer-events: none;
+        opacity: 0.55;
+      }
+      #touch .tc-jb.act {
+        opacity: 1;
+      }
+      #touch .tc-jk {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 44%;
+        height: 44%;
+        margin: -22% 0 0 -22%;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.45);
+        border: 2px solid rgba(255, 255, 255, 0.7);
+      }
+      #touch .tc-pad {
+        position: absolute;
+        right: calc(4vmin * var(--tcs));
+        bottom: calc(4vmin * var(--tcs));
+        display: none;
+        grid-template-columns: repeat(3, calc(11vmin * var(--tcs)));
+        gap: calc(1vmin * var(--tcs));
+      }
+      #touch .tc-pad .tcb {
+        position: static;
+        width: calc(11vmin * var(--tcs));
+        height: calc(11vmin * var(--tcs));
+        border-radius: 10px;
+        font-family: Consolas, "Courier New", monospace;
+        font-size: calc(5.5vmin * var(--tcs));
+      }
+      /* mode-dependent buttons */
+      #touch .tc-e,
+      #touch .tc-z {
+        display: none;
+      }
+      #touch[data-m="bomb"] .tc-e,
+      #touch[data-m="zombie"] .tc-e,
+      #touch[data-m="zombie"] .tc-z {
+        display: flex;
+      }
+      #touch[data-m="type"] .tc-gun {
+        display: none;
+      }
+      #touch[data-m="type"] .tc-pad {
+        display: grid;
+      }
+      #touch[data-m="type"] .tc-jump {
+        right: calc(48vmin * var(--tcs)) !important;
+        bottom: calc(4vmin * var(--tcs)) !important;
+      }
+      #touch[data-m="type"] .tc-crouch {
+        right: calc(48vmin * var(--tcs)) !important;
+        bottom: calc(18vmin * var(--tcs)) !important;
+      }
+      /* HUD re-layout while touch controls are on */
+      body.touch #radar {
+        width: min(120px, 26vmin);
+        height: min(120px, 26vmin);
+        left: 8px;
+        top: 8px;
+      }
+      body.touch #slots,
+      body.touch #chatBtn,
+      body.touch #qsel,
+      body.touch .keys {
+        display: none !important;
+      }
+      body.touch #bl {
+        left: 50%;
+        bottom: 6px;
+        transform: translateX(-102%) scale(0.6);
+        transform-origin: bottom right;
+      }
+      body.touch #br {
+        right: auto;
+        left: 50%;
+        bottom: 6px;
+        transform: translateX(2%) scale(0.6);
+        transform-origin: bottom left;
+      }
+      body.touch #skill {
+        left: 50%;
+        bottom: 66px;
+        transform: translateX(-50%);
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      body.touch #chat {
+        left: 8px;
+        top: calc(min(120px, 26vmin) + 16px);
+        bottom: auto;
+        width: min(340px, 42vw);
+        z-index: 6;
+      }
+      body.touch #chatLog {
+        max-height: 26vh;
+      }
+      body.touch #zup {
+        pointer-events: auto;
+        z-index: 7;
+        top: 56px;
+      }
+      body.touch #hint {
+        bottom: 74px;
+        font-size: 12px;
+      }
+      body.touch #toast {
+        bottom: 96px;
+        font-size: 12px;
+      }
+      body.touch #ctBox {
+        bottom: auto;
+        top: 52px;
+        transform: translateX(-50%) scale(0.8);
+        transform-origin: top center;
+      }
+      body.touch #ctBox .ctHelp {
+        display: none;
+      }
+      body.touch #perf {
+        top: calc(min(120px, 26vmin) + 60px);
+      }
+      body.touch .pb-in,
+      body.touch .pb-cin,
+      body.touch #chatIn {
+        font-size: 16px; /* stops iOS from zooming into inputs */
+      }
+      /* small screens (phones in landscape) */
+      @media (max-height: 520px) {
+        #topbar {
+          font-size: 16px;
+          top: 6px;
+        }
+        #topbar span {
+          padding: 3px 10px;
+          min-width: 44px;
+        }
+        #modeinfo {
+          top: 38px;
+          font-size: 11px;
+          max-width: 60vw;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        #killfeed .kf {
+          font-size: 11px;
+          padding: 2px 7px;
+        }
+        #ctitle {
+          font-size: 26px;
+        }
+        #csub {
+          font-size: 13px;
+        }
+        #mk {
+          transform: translateX(-50%) scale(0.6) !important;
+        }
+        #scoreboard {
+          min-width: 0;
+          width: 92vw;
+          max-height: 84vh;
+          overflow: auto;
+          padding: 10px 12px;
+        }
+        #scoreboard table,
+        #rtable table {
+          font-size: 12px;
+        }
+        #rtitle {
+          font-size: 32px;
+        }
+        .panel {
+          padding: 14px 16px;
+        }
+        h1 {
+          font-size: 30px;
+        }
+        #wtab {
+          padding: 10px 12px;
+          max-height: 96vh;
+        }
+        .wt-grid {
+          max-height: 46vh;
+        }
+        .pb-top {
+          height: 30px;
+        }
+        .pb-quick,
+        .pb-start {
+          height: 40px;
+          font-size: 16px;
+          min-width: 110px;
+        }
+        .pb-exit,
+        .pb-ibtn {
+          height: 40px;
+        }
+        .pb-nav {
+          height: 42px;
+        }
+        .pb-room {
+          height: 28px;
+          font-size: 12px;
+        }
+        .pb-row2 .pb-chat {
+          height: 150px;
+        }
+        .pb-slotgrid {
+          grid-template-rows: repeat(5, 25px);
+        }
+        .pb-slot {
+          font-size: 12px;
+        }
+        .pb-mapprev {
+          height: 84px;
+        }
+        /* START / READY / QUICK START always reachable on a phone */
+        .pb-actions {
+          position: sticky;
+          bottom: 0;
+          z-index: 3;
+          padding: 4px 0;
+          background: rgba(6, 10, 18, 0.94);
+          flex-wrap: wrap;
+        }
+      }
+      /* portrait phone → ask to rotate */
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        background: radial-gradient(ellipse at center, #1a2333, #0b0d12);
+        color: #eef;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 14px;
+        padding: 24px;
+      }
+      #rotate .ph {
+        font-size: 72px;
+        animation: rotPh 2.2s ease-in-out infinite;
+      }
+      #rotate b {
+        color: #ffd23f;
+        font-size: 20px;
+        letter-spacing: 1px;
+      }
+      #rotate span {
+        opacity: 0.75;
+        font-size: 14px;
+        max-width: 320px;
+      }
+      @keyframes rotPh {
+        0%, 20% { transform: rotate(0deg); }
+        50%, 80% { transform: rotate(-90deg); }
+        100% { transform: rotate(0deg); }
+      }
+      @media (orientation: portrait) and (pointer: coarse) {
+        #rotate {
+          display: flex;
+        }
+      }
     </style>
   </head>
   <body>
@@ -2789,6 +3149,8 @@
       <button id="chatBtn" title="Chat">💬</button>
     </div>
 
+    <div id="touch"></div>
+    <div id="rotate"><div class="ph">📱</div><b>ROTATE YOUR PHONE</b><span>Animal Strike is played in landscape — turn your phone sideways to continue.</span></div>
     <div id="wtab" class="wt2">
       <div class="lhead">
         <div>
@@ -4273,6 +4635,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         volume: 0.6,
         musicOn: true, // v3.7: lobby & room background music
         musicVol: 0.35, // v3.7: default music volume (35 %)
+        touchCtl: "auto", // v3.9 mobile: auto · on · off
+        touchSens: 1,
+        touchSize: 1,
+        touchFull: true,
         difficulty: "normal",
         viewBob: true,
         adsMode: "hold",
@@ -13775,6 +14141,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (dt <= 0) dt = 0.001;
         if (G.mode === "type") CT.tick(dt);
         Music.tick(dt);
+        TC.tick();
         fpsAcc += dt;
         fpsN++;
         if (fpsAcc > 0.5) {
@@ -14714,8 +15081,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!hint && P.alive) hint = ZD.hint(P);
           if (!hint && P.alive && isThrow(P.cur))
             hint =
-              "<b>LMB</b> throw · hold <b>RMB</b> to aim and see the trajectory";
-          if (P.alive && (Net.online || Chat.needClick) && !isLocked() && !WTab.open && !Chat.open)
+              TC.on ? "<b>✛</b> throw · <b>🎯</b> shows the trajectory" : "<b>LMB</b> throw · hold <b>RMB</b> to aim and see the trajectory";
+          if (P.alive && (Net.online || Chat.needClick) && !isLocked() && !WTab.open && !Chat.open && !TC.on)
             hint = "<b>Click</b> to aim — the match keeps running" + (Net.online ? " online" : "");
           this.set("hint", hint);
           $("progress").style.display = prog > 0 ? "block" : "none";
@@ -16093,6 +16460,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               ["musicVol", "Music volume", "range", 0, 1, 0.05],
             ],
           ],
+          [
+            "Touch / Mobile",
+            [
+              ["touchCtl", "Touch controls", "select", [["auto", "Auto (phones & tablets)"], ["on", "Always on"], ["off", "Off"]]],
+              ["touchSens", "Touch look sensitivity", "range", 0.3, 3, 0.05],
+              ["touchSize", "Touch button size", "range", 0.7, 1.3, 0.05],
+              ["touchFull", "Fullscreen + landscape on phone", "check"],
+            ],
+          ],
         ],
         built: false,
         open() {
@@ -16148,6 +16524,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   )
                     S.gfx = "custom";
                   if (k === "volume") Snd.setVol(S.volume);
+                  if (k.startsWith("touch")) TC.apply();
                   if (
                     (k === "gfx" || k === "skyDecor") &&
                     W.ch &&
@@ -16227,7 +16604,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                             k === "scopeSens" ||
                             k === "adsSens" ||
                             k === "chAlpha" ||
-                            k === "volume"
+                            k === "volume" ||
+                            k === "touchSens" ||
+                            k === "touchSize"
                             ? 2
                             : k === "chThick"
                               ? 1
@@ -20052,6 +20431,389 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       );
 
 
+      /* =====================================================================
+         v3.9 MOBILE / TOUCH CONTROLS — cross-platform play on phones & tablets
+         · left side: floating joystick (small push = walk, full push = run)
+         · right side: drag anywhere to look · FIRE (drag on it to aim while shooting)
+           AIM/scope · jump · crouch (toggle) · reload · next weapon · grenade · utility
+         · E (plant/defuse/use) & G/U (zombie defenses) appear only in their modes
+         · Counter Type: number keypad replaces the gun buttons
+         · top bar: pause · scoreboard · chat · loadout
+         · auto fullscreen + landscape lock (Android), "rotate your phone" screen in portrait
+         ===================================================================== */
+      const TC = {
+        on: false,
+        shown: false,
+        mode: "",
+        joy: { id: null, x: 0, y: 0, ox: 0, oy: 0 },
+        ptr: new Map(),
+        jump: false,
+        crouch: false,
+        fullTried: false,
+        LOOK: new Set(["fire", "fireL", "aim"]),
+        detect() {
+          if (S.touchCtl === "on") return true;
+          if (S.touchCtl === "off") return false;
+          const mm = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+          return mm("(pointer: coarse)") || (navigator.maxTouchPoints > 0 && !mm("(hover: hover) and (pointer: fine)"));
+        },
+        apply() {
+          this.on = this.detect();
+          document.body.classList.toggle("touch", this.on);
+          document.documentElement.style.setProperty("--tcs", String(clamp(+S.touchSize || 1, 0.6, 1.5)));
+          if (!this.on && this.shown) {
+            this.shown = false;
+            $("touch").style.display = "none";
+            this.release();
+          }
+        },
+        btn(a, cls, label, r, b, s, left) {
+          const u = (v) => `calc(${v}vmin * var(--tcs))`;
+          return `<button class="tcb ${cls}" data-a="${a}" style="${left ? "left" : "right"}:${u(r)};bottom:${u(b)};width:${u(s)};height:${u(s)}">${label}</button>`;
+        },
+        build() {
+          const B = this.btn.bind(this);
+          let keys = "";
+          for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "b", "0"])
+            keys += `<button class="tcb tck" data-a="k${k}">${k === "b" ? "⌫" : k}</button>`;
+          $("touch").innerHTML =
+            `<div class="tc-top"><button class="tcb" data-a="pause">⏸</button><button class="tcb" data-a="score">📋</button>` +
+            `<button class="tcb" data-a="chat">💬</button><button class="tcb tc-gun" data-a="load">🔫</button><button class="tcb tc-z" data-a="u">⬆</button></div>` +
+            `<div class="tc-jb" id="tcJb"><div class="tc-jk" id="tcJk"></div></div>` +
+            B("fireL", "tc-fire tc-gun", "✛", 6, 50, 14, true) +
+            B("fire", "tc-fire tc-gun", "✛<small>FIRE</small>", 6, 10, 22) +
+            B("jump", "tc-jump", "⤒", 4, 36, 12) +
+            B("aim", "tc-gun", "🎯", 20, 38, 12) +
+            B("reload", "tc-gun", "↻", 33, 30, 11) +
+            B("crouch", "tc-crouch", "⤓", 33, 12, 11) +
+            B("switch", "tc-gun", "⇄", 46, 4, 10) +
+            B("nade", "", "💣", 4, 52, 10) +
+            B("util", "", "💨", 16, 54, 10) +
+            B("e", "tc-e", "E", 48, 26, 11) +
+            B("g", "tc-z", "G", 48, 42, 11) +
+            `<div class="tc-pad">${keys}</div>`;
+        },
+        init() {
+          this.build();
+          const root = $("touch");
+          // native Touch Events (multi-touch, works on Android Chrome and iOS Safari)
+          const each = (e, fn) => {
+            for (const t of e.changedTouches) fn.call(this, { pointerId: t.identifier, clientX: t.clientX, clientY: t.clientY, target: t.target, preventDefault() {} });
+          };
+          root.addEventListener("touchstart", (e) => (e.preventDefault(), each(e, this.pdown)), { passive: false });
+          root.addEventListener("touchmove", (e) => (e.preventDefault(), each(e, this.pmove)), { passive: false });
+          root.addEventListener("touchend", (e) => (e.preventDefault(), each(e, this.pup)), { passive: false });
+          root.addEventListener("touchcancel", (e) => each(e, this.pup));
+          root.addEventListener("contextmenu", (e) => e.preventDefault());
+          // auto-switch to touch mode the first time a finger touches the screen ("auto" setting)
+          window.addEventListener(
+            "touchstart",
+            () => {
+              if (S.touchCtl === "auto" && !this.on) {
+                this.on = true;
+                document.body.classList.add("touch");
+              }
+              if (this.on && !this.fullTried) {
+                this.fullTried = true;
+                this.goFull();
+              }
+            },
+            true,
+          );
+          // zombie upgrade panel rows are tappable
+          $("zup").addEventListener("click", (e) => {
+            const row = e.target.closest(".zr");
+            if (!row) return;
+            const i = [...$("zup").querySelectorAll(".zr")].indexOf(row);
+            if (i >= 0) ZD.key("Digit" + (i + 1));
+          });
+          // pause → resume without pointer lock
+          const rs = $("resume"),
+            old = rs.onclick;
+          rs.onclick = () => {
+            if (!this.on) return old && old();
+            G.paused = false;
+            UI.showScreen(null);
+          };
+          // match start: try fullscreen + landscape lock again (needs the tap on START)
+          const _sm = startMatch;
+          startMatch = function () {
+            TC.goFull();
+            return _sm();
+          };
+          // joystick + buttons feed the normal player controller
+          const _pc = playerControl;
+          playerControl = function (P, dt) {
+            _pc(P, dt);
+            if (!TC.on || !P || P.localMount) return;
+            const jx = TC.joy.x,
+              jy = TC.joy.y,
+              m = Math.hypot(jx, jy);
+            if (TC.joy.id !== null && m > 0.15) {
+              const f = -jy / m,
+                s = jx / m,
+                sy = Math.sin(P.yaw),
+                cy = Math.cos(P.yaw);
+              P.wishX = -sy * f + cy * s;
+              P.wishZ = -cy * f - sy * s;
+              P.walk = m < 0.6; // small push = silent walk
+            }
+            if (TC.jump) P.wantJump = true;
+            if (TC.crouch) P.crouch = true;
+          };
+          this.apply();
+          // phones start on a lighter graphics preset (only if the player never chose one)
+          if (this.on && !("gfx" in SAVED_S)) {
+            Object.assign(S, GFX_PRESETS.low, { gfx: "low", resScale: 0.75 });
+          }
+        },
+        goFull() {
+          if (!this.on || !S.touchFull) return;
+          const lock = () => {
+            try {
+              const o = screen.orientation;
+              if (o && o.lock) o.lock("landscape").catch(() => {});
+            } catch (e) {}
+          };
+          const d = document.documentElement;
+          if (document.fullscreenElement || !d.requestFullscreen) return lock();
+          try {
+            const p = d.requestFullscreen({ navigationUI: "hide" });
+            if (p && p.then) p.then(lock).catch(() => {});
+          } catch (e) {}
+        },
+        /* ---------- pointer handling (multi-touch via pointerId) ---------- */
+        pdown(e) {
+          e.preventDefault();
+          Snd.init();
+          const b = e.target.closest(".tcb");
+          if (b) {
+            const a = b.dataset.a;
+            this.ptr.set(e.pointerId, { t: "btn", a, b, x: e.clientX, y: e.clientY });
+            b.classList.add("on");
+            this.down(a);
+            return;
+          }
+          if (e.clientX < innerWidth * 0.42 && this.joy.id === null) {
+            const J = this.joy,
+              r = this.jr();
+            J.id = e.pointerId;
+            J.ox = clamp(e.clientX, r + 6, innerWidth * 0.42);
+            J.oy = clamp(e.clientY, r + 6, innerHeight - r - 6);
+            J.x = J.y = 0;
+            this.ptr.set(e.pointerId, { t: "joy" });
+            this.drawJoy(true);
+            this.pmove(e);
+          } else this.ptr.set(e.pointerId, { t: "look", x: e.clientX, y: e.clientY });
+        },
+        pmove(e) {
+          const p = this.ptr.get(e.pointerId);
+          if (!p) return;
+          e.preventDefault();
+          if (p.t === "joy") {
+            const J = this.joy,
+              r = this.jr();
+            let dx = e.clientX - J.ox,
+              dy = e.clientY - J.oy;
+            const d = Math.hypot(dx, dy);
+            if (d > r) {
+              dx = (dx / d) * r;
+              dy = (dy / d) * r;
+            }
+            J.x = dx / r;
+            J.y = dy / r;
+            $("tcJk").style.transform = `translate(${dx}px,${dy}px)`;
+            return;
+          }
+          if (p.t === "look" || (p.t === "btn" && this.LOOK.has(p.a))) {
+            const dx = e.clientX - p.x,
+              dy = e.clientY - p.y;
+            p.x = e.clientX;
+            p.y = e.clientY;
+            this.look(dx, dy);
+          }
+        },
+        pup(e) {
+          const p = this.ptr.get(e.pointerId);
+          if (!p) return;
+          this.ptr.delete(e.pointerId);
+          if (p.t === "joy") {
+            this.joy.id = null;
+            this.joy.x = this.joy.y = 0;
+            this.drawJoy(false);
+          } else if (p.t === "btn") {
+            p.b.classList.remove("on");
+            this.up(p.a);
+          }
+        },
+        jr() {
+          return (Math.min(innerWidth, innerHeight) * 0.13 * clamp(+S.touchSize || 1, 0.6, 1.5)) | 0;
+        },
+        drawJoy(active) {
+          const jb = $("tcJb"),
+            r = this.jr();
+          jb.style.width = jb.style.height = r * 2 + "px";
+          if (active) {
+            jb.style.left = this.joy.ox - r + "px";
+            jb.style.top = this.joy.oy - r + "px";
+            jb.style.bottom = "auto";
+          } else {
+            jb.style.left = "calc(8vmin * var(--tcs))";
+            jb.style.top = "auto";
+            jb.style.bottom = "calc(8vmin * var(--tcs))";
+            $("tcJk").style.transform = "";
+          }
+          jb.classList.toggle("act", !!active);
+        },
+        look(dx, dy) {
+          const P = G.player;
+          if (!P || !P.alive || G.state !== "play") return;
+          const zoom = zoomVFov() / (G.baseVFov || 1);
+          let k = 0.0048 * (+S.touchSens || 1);
+          if (zoom < 0.99) k *= (WEAPONS[P.cur].scope && P.scoped ? S.scopeSens : S.adsSens) * zoom;
+          P.yaw -= dx * k;
+          P.pitch = clamp(P.pitch - dy * k * (S.invertY ? -1 : 1), -1.5, 1.5);
+          G.mouseDX += dx;
+          G.mouseDY += dy;
+        },
+        slot(i) {
+          const P = G.player;
+          if (!P || !P.alive || P.zombie) return;
+          const k = slotsOf(P)[i];
+          if (!k) return;
+          if (hasItem(P, k)) switchWeapon(P, k);
+          else UI.toast("No " + WEAPONS[k].name + " left");
+        },
+        down(a) {
+          const P = G.player;
+          if (a[0] === "k" && a.length === 2) return void CT.key(a[1] === "b" ? "Backspace" : "Digit" + a[1]);
+          switch (a) {
+            case "fire":
+            case "fireL":
+              if (!P) return;
+              if (!P.alive && G.mode === "bomb") {
+                G.specIdx++;
+                return;
+              }
+              G.input.fire = true;
+              G.input.press = true;
+              return;
+            case "aim": {
+              if (!P || !P.alive) return;
+              const w = WEAPONS[P.cur];
+              if (w.scope) {
+                if (P.reloadT <= 0 && P.switchT <= 0) {
+                  P.scoped = (P.scoped + 1) % ((w.st && w.st.zoom ? w.st.zoom.length : 2) + 1);
+                  Snd.play("click");
+                }
+              } else P.ads = !P.ads;
+              return;
+            }
+            case "jump":
+              this.jump = true;
+              return;
+            case "crouch":
+              this.crouch = !this.crouch;
+              return;
+            case "reload":
+              if (P && P.alive) startReload(P);
+              return;
+            case "switch": {
+              if (!P || !P.alive) return;
+              const sl = slotsOf(P).filter((k) => hasItem(P, k));
+              if (sl.length) switchWeapon(P, sl[(Math.max(0, sl.indexOf(P.cur)) + 1) % sl.length]);
+              return;
+            }
+            case "nade":
+              return G.mode === "type" ? void CT.key("KeyF") : this.slot(3);
+            case "util":
+              return G.mode === "type" ? void CT.key("KeyG") : this.slot(4);
+            case "e":
+              G.keys.KeyE = true;
+              ZD.key("KeyE");
+              return;
+            case "g":
+              ZD.key("KeyG");
+              return;
+            case "u":
+              ZD.key("KeyU");
+              return;
+            case "score":
+              G.keys.Tab = true;
+              return;
+            case "pause":
+              this.release();
+              if (!Net.online) G.paused = true;
+              UI.showScreen("pause");
+              return;
+            case "chat":
+              this.release();
+              Chat.show(false);
+              try {
+                $("chatIn").focus();
+              } catch (x) {}
+              return;
+            case "load":
+              if (G.mode === "type") UI.toast("⌨ Counter Type — weapons are locked");
+              else {
+                this.release();
+                WTab.toggle();
+              }
+              return;
+          }
+        },
+        up(a) {
+          switch (a) {
+            case "fire":
+            case "fireL":
+              if (![...this.ptr.values()].some((p) => p.a === "fire" || p.a === "fireL")) G.input.fire = false;
+              return;
+            case "jump":
+              this.jump = false;
+              return;
+            case "e":
+              G.keys.KeyE = false;
+              return;
+            case "score":
+              G.keys.Tab = false;
+              return;
+          }
+        },
+        release() {
+          G.input.fire = false;
+          this.jump = false;
+          G.keys.KeyE = false;
+          G.keys.Tab = false;
+          this.ptr.clear();
+          this.joy.id = null;
+          this.joy.x = this.joy.y = 0;
+          this.drawJoy(false);
+          document.querySelectorAll("#touch .tcb.on").forEach((b) => b.classList.remove("on"));
+        },
+        tick() {
+          if (!this.on) return;
+          // portrait phone during an offline match → pause until rotated back
+          if (G.state === "play" && !Net.online && !G.paused && innerHeight > innerWidth * 1.05) {
+            this.release();
+            G.paused = true;
+            UI.showScreen("pause");
+          }
+          const show = G.state === "play" && !UI.screen && !Chat.open && !WTab.open && !!G.player;
+          if (show !== this.shown) {
+            this.shown = show;
+            $("touch").style.display = show ? "block" : "none";
+            if (!show) this.release();
+            else this.crouch = false;
+          }
+          if (!show) return;
+          if (this.mode !== G.mode) {
+            this.mode = G.mode;
+            $("touch").dataset.m = G.mode;
+          }
+          const cb = document.querySelector('#touch [data-a="crouch"]');
+          if (cb) cb.classList.toggle("tg", this.crouch);
+        },
+      };
       /* =================== BOOT =================== */
       (async function boot() {
         // ?renderer=classic|three in the URL overrides the setting (handy for testing)
@@ -20099,6 +20861,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         } catch (e) {}
         Menu.build();
         OnlineUI.build();
+        TC.init(); // v3.9 mobile / touch
         loadMap(G.mapIdx);
         UI.showScreen("online"); // v3.0: the lobby is the first page
         OnlineUI.ensure(true);
