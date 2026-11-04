@@ -3080,12 +3080,8 @@
         }
       }
       /* ---------- v4.0 touch layout editor + opacity ---------- */
-      #touch .tcb {
-        opacity: var(--tco, 0.85);
-      }
-      #touch .tcb.tc-hid {
-        display: none !important;
-      }
+      #touch .tcb { opacity: var(--tco, 0.85); }
+      #touch .tcb.tc-hid { display: none !important; }
       #touch.edit {
         display: block !important;
         z-index: 300;
@@ -3094,98 +3090,30 @@
           linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 5% 10%,
           rgba(8, 12, 20, 0.9);
       }
-      #touch.edit .tc-top,
-      #touch.edit .tc-pad,
-      #touch.edit .tc-jb {
-        display: none !important;
-      }
-      #touch.edit .tcb[data-s] {
-        display: flex !important;
-        opacity: 1;
-        cursor: move;
-      }
-      #touch.edit .tcb.tc-hid {
-        opacity: 0.3;
-        border-style: dashed;
-      }
+      #touch.edit .tc-top, #touch.edit .tc-pad, #touch.edit .tc-jb { display: none !important; }
+      #touch.edit .tcb[data-s] { display: flex !important; opacity: 1; cursor: move; }
+      #touch.edit .tcb.tc-hid { opacity: 0.3; border-style: dashed; }
       #touch.edit .tcb[data-s]::after {
-        content: attr(data-n);
-        position: absolute;
-        top: 100%;
-        left: 50%;
-        transform: translateX(-50%);
-        margin-top: 3px;
-        font-size: 10px;
-        font-weight: 700;
-        white-space: nowrap;
-        color: #cfe3ff;
-        text-shadow: 0 1px 2px #000;
-        pointer-events: none;
+        content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+        margin-top: 3px; font-size: 10px; font-weight: 700; white-space: nowrap; color: #cfe3ff;
+        text-shadow: 0 1px 2px #000; pointer-events: none;
       }
-      #touch.edit .tcb.sel {
-        border-color: #ffd23f;
-        box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.5);
-      }
+      #touch.edit .tcb.sel { border-color: #ffd23f; box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.5); }
       #tcEd {
-        display: none;
-        position: fixed;
-        left: 50%;
-        top: 6px;
-        transform: translateX(-50%);
-        z-index: 301;
-        width: min(96vw, 860px);
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px 10px;
-        padding: 7px 10px;
-        border-radius: 10px;
-        background: rgba(16, 22, 34, 0.96);
-        border: 1px solid #2c3c56;
-        color: #e8eef8;
-        font-size: 12px;
+        display: none; position: fixed; left: 50%; top: 6px; transform: translateX(-50%); z-index: 301;
+        width: min(96vw, 860px); flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 10px;
+        border-radius: 10px; background: rgba(16, 22, 34, 0.96); border: 1px solid #2c3c56; color: #e8eef8; font-size: 12px;
       }
-      #tcEd b {
-        color: #ffd23f;
-        letter-spacing: 1px;
-      }
-      #tcEd #tcEdName {
-        min-width: 120px;
-        opacity: 0.85;
-      }
-      #tcEd label {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-      }
-      #tcEd input[type="range"] {
-        width: 110px;
-      }
-      #tcEd button {
-        padding: 5px 10px;
-        font-size: 12px;
-        border-radius: 7px;
-      }
-      #tcEd button:disabled {
-        opacity: 0.4;
-      }
-      #tcEd button.ok {
-        background: #1f8f4a;
-        border-color: #39c06c;
-        color: #fff;
-      }
-      #tcEd .sp {
-        flex: 1;
-      }
-      .sec .tc-sbtns {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-        align-items: center;
-        margin-top: 6px;
-      }
-      .sec .tc-sbtns small {
-        opacity: 0.7;
-      }
+      #tcEd b { color: #ffd23f; letter-spacing: 1px; }
+      #tcEd #tcEdName { min-width: 120px; opacity: 0.85; }
+      #tcEd label { display: flex; align-items: center; gap: 5px; }
+      #tcEd input[type="range"] { width: 110px; }
+      #tcEd button { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+      #tcEd button:disabled { opacity: 0.4; }
+      #tcEd button.ok { background: #1f8f4a; border-color: #39c06c; color: #fff; }
+      #tcEd .sp { flex: 1; }
+      .sec .tc-sbtns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+      .sec .tc-sbtns small { opacity: 0.7; }
     </style>
   </head>
   <body>
@@ -4757,6 +4685,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         gyroInvY: false,
         gyroSmooth: 0.3,
         gyroDead: 1,
+        gyroAxis: "auto", // v4.0.1: auto · ios · std (sensor axis order)
+        gyroSwap: false, // v4.0.1: swap horizontal <-> vertical
         difficulty: "normal",
         viewBob: true,
         adsMode: "hold",
@@ -16598,6 +16528,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               ["gyroPitch", "Gyro up / down (vertical)", "check"],
               ["gyroInvX", "Invert gyro horizontal", "check"],
               ["gyroInvY", "Invert gyro vertical", "check"],
+              ["gyroSwap", "Swap gyro horizontal ↔ vertical", "check"],
+              ["gyroAxis", "Gyro sensor axes", "select", [["auto", "Auto (detect iPhone / Android)"], ["ios", "iPhone / iPad (Safari)"], ["std", "Android / standard"]]],
               ["gyroSmooth", "Gyro smoothing", "range", 0, 0.9, 0.05],
               ["gyroDead", "Gyro deadzone (anti-shake, °/s)", "range", 0, 5, 0.1],
             ],
@@ -20976,17 +20908,23 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       };
       /* =====================================================================
          v4.0 GYRO AIMING + TOUCH LAYOUT EDITOR
-         · gyro uses devicemotion.rotationRate (deg/s) → relative aim like PUBG/CODM
-           landscape mapping: turn left/right = rotation around the screen's vertical axis,
-           tilt top edge away/toward you = look up/down (auto-flips for both landscape sides)
+         v4.0.1 iPhone fix: iOS Safari reports devicemotion.rotationRate with swapped axes
+           (alpha = X axis, beta = Y axis, gamma = Z axis — WebKit quirk).
+           Spec / Android: alpha = Z, beta = X, gamma = Y. "Gyro axis mode" Auto handles both.
+         · landscape: turning the phone left/right = rotation around the device X axis → yaw
+                      tilting the top edge toward / away from you = device Y axis → pitch
          · iPhone needs a permission tap (DeviceMotionEvent.requestPermission, HTTPS only)
-         · layout editor: drag buttons, change size per button, hide/show, reset; saved per browser
+         · layout editor: drag buttons, size per button, hide/show, reset; saved per browser
          ===================================================================== */
       Object.assign(TC, {
         gy: { on: false, asked: false, granted: false, yaw: 0, pitch: 0, t: 0, has: false },
         editing: false,
         ed: null,
         NAMES: { fire: "Fire", fireL: "Fire (left)", jump: "Jump", aim: "Aim / Scope", reload: "Reload", crouch: "Crouch", switch: "Switch weapon", nade: "Grenade", util: "Utility", e: "Use / Plant", g: "Place (zombie)" },
+        isIOS() {
+          const ua = navigator.userAgent || "";
+          return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        },
         /* ---------------- gyro ---------------- */
         gyroNeedsPerm() {
           return typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function";
@@ -21011,29 +20949,45 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           this.gyroListen();
         },
+        // device-axis angular speeds (deg/s) from rotationRate, fixing the iOS axis swap
+        gyroAxes(r) {
+          const m = S.gyroAxis === "ios" || (S.gyroAxis !== "std" && this.isIOS());
+          return m
+            ? { x: r.alpha || 0, y: r.beta || 0, z: r.gamma || 0 } // iOS Safari
+            : { x: r.beta || 0, y: r.gamma || 0, z: r.alpha || 0 }; // W3C spec / Android
+        },
         gyroListen() {
           if (this.gy.on) return;
           this.gy.on = true;
           window.addEventListener("devicemotion", (e) => {
             const r = e.rotationRate;
-            if (!r || (r.beta === null && r.gamma === null)) return;
-            const g = this.gy;
+            if (!r || (r.alpha === null && r.beta === null && r.gamma === null)) return;
+            const g = this.gy,
+              A = this.gyroAxes(r);
             g.has = true;
             g.t = performance.now();
-            // screen orientation: 90 = landscape (top of phone to the left), 270/-90 = other side
-            const o = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle : +window.orientation || 90;
-            const s = o === 270 || o === -90 ? -1 : 1;
-            let y = (r.beta || 0) * s, // deg/s · + = turn left
-              p = -(r.gamma || 0) * s; // deg/s · + = look up
-            if (o === 0 || o === 180) {
-              // portrait fallback (tablets): vertical axis = device y
-              const q = o === 180 ? -1 : 1;
-              y = (r.gamma || 0) * q;
-              p = (r.beta || 0) * q;
+            // screen angle: 90 = landscape (phone top to the left), 270 / -90 = other side
+            let o = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle : +window.orientation || 0;
+            if (o === -90) o = 270;
+            let y, p;
+            if (o === 90) {
+              y = A.x; // turn left = +
+              p = -A.y; // tilt up = +
+            } else if (o === 270) {
+              y = -A.x;
+              p = A.y;
+            } else if (o === 180) {
+              y = -A.y;
+              p = -A.x;
+            } else {
+              y = A.y; // portrait (tablets)
+              p = A.x;
             }
+            if (S.gyroSwap) [y, p] = [p, y];
             const sm = clamp(+S.gyroSmooth || 0, 0, 0.9);
             g.yaw += (y - g.yaw) * (1 - sm);
             g.pitch += (p - g.pitch) * (1 - sm);
+            g.raw = A;
           });
           this.gyroStatus();
         },
@@ -21043,7 +20997,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           el.textContent = !S.gyroOn
             ? "Gyro is off"
             : this.gy.has
-              ? "✔ Gyro working"
+              ? "✔ Gyro working" + (S.gyroAxis === "auto" ? (this.isIOS() ? " · iPhone axes" : " · standard axes") : "")
               : this.gyroNeedsPerm() && !this.gy.granted
                 ? "Tap “Allow gyro” to grant access (iPhone)"
                 : this.gy.on
@@ -21238,7 +21192,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         };
         TC.build = function () {
           _b.call(this);
-          // base sizes + names for the layout editor, gyro quick toggle in the top bar
           const S0 = { fireL: 14, fire: 22, jump: 12, aim: 12, reload: 11, crouch: 11, switch: 10, nade: 10, util: 10, e: 11, g: 11 };
           document.querySelectorAll("#touch .tcb[data-a]").forEach((b) => {
             const a = b.dataset.a;
