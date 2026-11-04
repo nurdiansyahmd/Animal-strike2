@@ -18329,7 +18329,39 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (f) setTimeout(() => (f.focus(), f.select && f.select()), 0);
         },
         closeModal() {
+          if (this.modalLock) return; // v3.8: the first-visit nickname dialog cannot be dismissed
           $("pbModal").classList.remove("show");
+        },
+        /* v3.8 first visit: the player must choose a nickname before using the lobby */
+        nickDlg() {
+          const cur = localStorage.getItem("animalStrike.name") || "";
+          this.modalLock = true;
+          this.modal(
+            "👋 WELCOME TO ANIMAL STRIKE",
+            `<div>Choose a <b>nickname</b> — other players will see it in rooms, chat and the scoreboard.</div>` +
+              `<div class="pb-f"><label>Nickname (2–16 characters)</label><input id="dNick" class="pb-in" maxlength="16" spellcheck="false" autocomplete="off" value="${esc(/^Player\d{3}$/.test(cur) ? "" : cur)}" placeholder="e.g. FarmSniper" /></div>` +
+              `<div style="font-size:11.5px;opacity:.65">Letters, numbers, space, _ - . only · you can change it later with 🌐</div>`,
+            [
+              {
+                label: "Start playing",
+                go: true,
+                fn: () => {
+                  const nm = $("dNick").value.replace(/\s+/g, " ").trim();
+                  if (nm.length < 2) return this.dlgErr("Nickname must be at least 2 characters"), false;
+                  if (!/^[A-Za-z0-9 _.\-]+$/.test(nm)) return this.dlgErr("Only letters, numbers, space, _ - . are allowed"), false;
+                  if (/^player\d*$/i.test(nm)) return this.dlgErr("Please choose your own nickname"), false;
+                  localStorage.setItem("animalStrike.name", nm);
+                  localStorage.setItem("animalStrike.nameSet", "1");
+                  Net.name = nm;
+                  if (Net.connected) Net.send({ t: "hello", name: nm, animal: G.animal });
+                  this.modalLock = false;
+                  this.renderChar();
+                  LChat.info("Nickname set to " + nm + " — have fun!");
+                },
+              },
+            ],
+            "#dNick",
+          );
         },
         dlgErr(t) {
           const e = $("pbErr");
@@ -18463,6 +18495,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     url = $("dSrv").value.trim() || Net.defaultUrl();
                   const urlChanged = url !== this.serverUrl();
                   localStorage.setItem("animalStrike.name", nm);
+                  localStorage.setItem("animalStrike.nameSet", "1");
                   localStorage.setItem("animalStrike.server", url);
                   Net.name = nm;
                   if (urlChanged) {
@@ -20069,6 +20102,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         loadMap(G.mapIdx);
         UI.showScreen("online"); // v3.0: the lobby is the first page
         OnlineUI.ensure(true);
+        if (!localStorage.getItem("animalStrike.nameSet")) OnlineUI.nickDlg(); // v3.8 first visit
         requestAnimationFrame(frame);
       })();
     </script>
