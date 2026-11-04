@@ -3114,6 +3114,61 @@
       #tcEd .sp { flex: 1; }
       .sec .tc-sbtns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
       .sec .tc-sbtns small { opacity: 0.7; }
+      /* ---------- v4.1 Prop Hunt ---------- */
+      #phBlind {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        background: radial-gradient(ellipse at center, #10141c 0%, #000 75%);
+        color: #eef;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        text-align: center;
+        pointer-events: none;
+      }
+      #phBlind b {
+        font-size: 30px;
+        letter-spacing: 2px;
+        color: #ffd23f;
+      }
+      #phBlind #phBlindT {
+        font-size: 64px;
+        font-weight: 900;
+        color: #fff;
+      }
+      #phBlind span {
+        opacity: 0.7;
+        font-size: 14px;
+      }
+      #phHud {
+        display: none;
+        position: fixed;
+        left: 50%;
+        bottom: 118px;
+        transform: translateX(-50%);
+        z-index: 2;
+        padding: 6px 14px;
+        border-radius: 10px;
+        background: rgba(10, 14, 22, 0.62);
+        color: #eef;
+        font-size: 13px;
+        text-align: center;
+        pointer-events: none;
+        white-space: nowrap;
+        text-shadow: 0 1px 2px #000;
+      }
+      #phHud small {
+        opacity: 0.8;
+        font-size: 11.5px;
+      }
+      body.touch #phHud {
+        bottom: auto;
+        top: 70px;
+        font-size: 12px;
+      }
     </style>
   </head>
   <body>
@@ -3184,6 +3239,8 @@
       <button id="chatBtn" title="Chat">💬</button>
     </div>
 
+    <div id="phBlind"><b>🙈 PROPS ARE HIDING</b><div id="phBlindT">30</div><span>You are a HUNTER — you will be released when the timer ends</span></div>
+    <div id="phHud"></div>
     <div id="touch"></div>
     <div id="rotate"><div class="ph">📱</div><b>ROTATE YOUR PHONE</b><span>Animal Strike is played in landscape — turn your phone sideways to continue.</span></div>
     <div id="wtab" class="wt2">
@@ -4721,7 +4778,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "3.4";
+      const GAME_VERSION = "4.1"; // v4.1: Prop Hunt (network data changed)
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
         ROUND_OPTS = [3, 5, 7, 9];
@@ -8913,6 +8970,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       WEAPONS.deagle.desc = "Heavy pistol · one-tap headshot";
       // kill reward of melee / grenades (CS:GO)
       const CS_REWARD_OTHER = { knife: 1500, bat: 1500, katana: 1500, sword: 1500, golf: 1500, hammer: 1500, zeus: 0, he: 300, molotov: 300, incendiary: 300, cluster: 300 };
+      // v4.1 Prop Hunt: what a disguised prop "holds" (cannot attack, no viewmodel)
+      WEAPONS.propctl = { name: "PROP", type: "melee", noAttack: true, dmg: 0, dmg2: 0, rate: 1, rate2: 1, range: 0, speed: 1, snd: "click", parts: [], lh: null, adsY: -0.1, armorPen: 1, accuracy: 1, recoil: 0, fireMode: "Disguise", desc: "Prop Hunt disguise" };
       const csReward = (k) => (WEAPONS[k] && WEAPONS[k].st ? WEAPONS[k].st.reward : CS_REWARD_OTHER[k] ?? 300);
       // CS:GO damage at a distance: base × rangeMod ^ (distance / 500 u)
       function csRangeK(S2, dist, rangeMul) {
@@ -14190,6 +14249,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (G.mode === "type") CT.tick(dt);
         Music.tick(dt);
         TC.tick(dt);
+        PH.frame(dt); // v4.1 Prop Hunt
         fpsAcc += dt;
         fpsN++;
         if (fpsAcc > 0.5) {
@@ -15078,6 +15138,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               (P.carrying
                 ? ' · <b style="color:#ff7a45">YOU HAVE THE BOMB</b>'
                 : "");
+          } else if (G.mode === "prophunt" && G.ph) {
+            [top, info] = PH.hud(P, on); // v4.1
           } else {
             const z = G.actors.filter((a) => a.zombie && a.alive).length;
             top = `<span class="tm" style="color:#8cff5a">WAVE ${G.wave} / ${G.zRounds || 10}</span>`;
@@ -16732,6 +16794,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         zombie: "Zombie Mode",
         type: "Counter Type",
         ffa: "Free For All",
+        prophunt: "Prop Hunt", // v4.1
       };
       const r2 = (v) => Math.round((+v || 0) * 100) / 100,
         r3 = (v) => Math.round((+v || 0) * 1000) / 1000;
@@ -17397,6 +17460,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             a.held ? ZD_ITEM_KEYS.indexOf(a.held) : -1,
             a.mountId || 0,
             a.ctCode || 0,
+            a.prop >= 0 ? a.prop : -1, // v4.1 Prop Hunt: disguise · lock · locked yaw · scale · side
+            a.propLock ? 1 : 0,
+            r3(a.propYaw || 0),
+            r2(a.propS || 1),
+            a.phSide === "CT" ? 1 : 0,
+            a.phChanges | 0,
+            a.phDecoys | 0,
           ]);
           const B = G.bomb,
             sc = G.score || { T: 0, CT: 0 };
@@ -17416,6 +17486,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             wb: r2(G.waveBreak),
             ts: G.toSpawn || 0,
             zk: G.zKills || 0,
+            ph: G.mode === "prophunt" && G.ph ? PH.netState() : null,
             b:
               G.mode === "bomb" && B
                 ? [
@@ -17652,6 +17723,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               this.sendMeta();
               break;
             }
+            case "ph": // v4.1 Prop Hunt actions from an online prop
+              PH.netMsg(a, d);
+              break;
             case "skill":
               Skills.use(
                 a,
@@ -17959,6 +18033,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             a.netMount = e[26] || 0;
           }
           if (e.length > 27) a.ctCode = e[27] || 0;
+          if (TEAMS[e[19]]) a.team = TEAMS[e[19]]; // v4.1: teams can change (Prop Hunt roles)
+          if (e.length > 32) {
+            a.phSide = e[32] ? "CT" : "T";
+            if (!a.isPlayer || !(a.phPend > G.time)) {
+              a.prop = e[28];
+              a.propLock = !!e[29];
+              a.propYaw = e[30];
+              a.propS = e[31] || 1;
+              if (e.length > 34) {
+                a.phChanges = e[33];
+                a.phDecoys = e[34];
+              }
+            }
+          }
           if (a.isPlayer) {
             if (seq !== a.spawnSeq) {
               // host (re)spawned us
@@ -19297,7 +19385,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lZRWrap").style.display = zm ? "" : "none";
           // v3.4: kill limit (TDM / FFA) and number of rounds (Bomb Mission)
           $("lKLWrap").style.display = r.mode === "tdm" || r.mode === "ffa" ? "" : "none";
-          $("lBRWrap").style.display = r.mode === "bomb" ? "" : "none";
+          $("lBRWrap").style.display = r.mode === "bomb" || r.mode === "prophunt" ? "" : "none";
           this.stepper(
             "lKLS",
             KILL_OPTS.map((k) => [k, k + " kills"]),
@@ -21207,6 +21295,1143 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         TC.apply = function () {
           _ap.call(this);
           document.documentElement.style.setProperty("--tco", String(clamp(+S.touchOpacity || 0.85, 0.2, 1)));
+        };
+      }
+      /* =====================================================================
+         v4.1 PROP HUNT (CODM-style)
+         · round = 30 s HIDE phase (hunters blinded + frozen) → HUNT phase (150 s, 240 s on large maps)
+         · map is filled with props: barrels, crates, hay, plants, trees, rocks, cones… (seeded → same on every client)
+         · PROPS: disguise as any object (LMB copy the object you aim at · R random) · RMB / E lock in place
+                  F decoy (2 per round) · unlimited changes while hiding, 3 changes after the hunters are released
+                  third-person camera · no weapons · HP depends on object size
+         · every alive prop + decoy WHISTLES every 20 s (10 s in the last 30 s) — volume falls off with distance
+           sound file: Assets/Audio/Whistle.mp3 (synth fallback if missing)
+         · HUNTERS: P90 + Desert Eagle (unlimited reserve) + knife · F = prop scanner (12 m, 25 s cooldown)
+         · a prop that gets FOUND (killed) becomes a HUNTER and helps find the rest
+         · props win if anyone survives the timer · hunters win when every prop is found · roles swap every round
+         ===================================================================== */
+      const PH = {
+        HIDE: 30,
+        WHISTLE: 20,
+        CHANGES: 3,
+        DECOYS: 2,
+        SCAN_R: 12,
+        SCAN_CD: 25,
+        CAT: [],
+        wbuf: null,
+        wload: false,
+        nid: 1,
+        lastRound: -1,
+        lastTeam: "",
+        lastHide: 0,
+        lastAlt: false,
+        scanCd: 0,
+        aimObj: null,
+        on() {
+          return G.mode === "prophunt" && (G.state === "play" || G.state === "over") && !!G.ph;
+        },
+        fresh() {
+          return { propSide: "T", hide: this.HIDE, whistleT: this.WHISTLE, roundTime: 150, seed: 0, scen: [], cell: new Map(), decoys: [], wq: [], mapIdx: -1, hadProps: 0 };
+        },
+        other(s) {
+          return s === "T" ? "CT" : "T";
+        },
+        /* ---------------- prop catalog (box models: [x, yCenter, z, sx, sy, sz, color, mode?, yawOffset?]) ---------------- */
+        initCat() {
+          const WD = [0.55, 0.36, 0.18],
+            WDD = [0.36, 0.23, 0.12],
+            MET = [0.58, 0.6, 0.63],
+            DK = [0.17, 0.17, 0.19],
+            GR = [0.27, 0.56, 0.22],
+            GRD = [0.18, 0.4, 0.15],
+            GRL = [0.36, 0.66, 0.28],
+            HAY = [0.87, 0.73, 0.37],
+            OR = [0.96, 0.46, 0.1],
+            WH = [0.93, 0.93, 0.9],
+            RD = [0.74, 0.16, 0.13],
+            BL = [0.2, 0.36, 0.7],
+            ST = [0.56, 0.54, 0.51],
+            TER = [0.72, 0.39, 0.22],
+            SND = [0.8, 0.7, 0.52],
+            R45 = 0.785;
+          const crate = (s) => [
+            [0, s / 2, 0, s, s, s, WD, 3],
+            [s * 0.47, s / 2, s * 0.47, s * 0.08, s * 1.02, s * 0.08, WDD],
+            [-s * 0.47, s / 2, s * 0.47, s * 0.08, s * 1.02, s * 0.08, WDD],
+            [s * 0.47, s / 2, -s * 0.47, s * 0.08, s * 1.02, s * 0.08, WDD],
+            [-s * 0.47, s / 2, -s * 0.47, s * 0.08, s * 1.02, s * 0.08, WDD],
+          ];
+          const L = [
+            { n: "Barrel", p: [[0, 0.5, 0, 0.62, 1, 0.62, WD, 3], [0, 0.5, 0, 0.62, 0.98, 0.62, WD, 3, R45], [0, 0.2, 0, 0.67, 0.07, 0.67, DK], [0, 0.8, 0, 0.67, 0.07, 0.67, DK], [0, 1.0, 0, 0.56, 0.02, 0.56, WDD]] },
+            { n: "Oil Drum", p: [[0, 0.47, 0, 0.58, 0.94, 0.58, BL], [0, 0.47, 0, 0.58, 0.93, 0.58, BL, 0, R45], [0, 0.3, 0, 0.62, 0.05, 0.62, DK], [0, 0.66, 0, 0.62, 0.05, 0.62, DK], [0, 0.95, 0, 0.5, 0.02, 0.5, MET]] },
+            { n: "Crate", p: crate(1) },
+            { n: "Small Crate", p: crate(0.6) },
+            { n: "Hay Bale", p: [[0, 0.32, 0, 1.2, 0.64, 0.72, HAY], [-0.32, 0.32, 0, 0.04, 0.66, 0.74, WDD], [0.32, 0.32, 0, 0.04, 0.66, 0.74, WDD]] },
+            { n: "Bucket", p: [[0, 0.2, 0, 0.36, 0.4, 0.36, MET], [0, 0.2, 0, 0.36, 0.4, 0.36, MET, 0, R45], [0, 0.41, 0, 0.3, 0.02, 0.3, [0.3, 0.5, 0.75]]] },
+            { n: "Traffic Cone", p: [[0, 0.03, 0, 0.42, 0.06, 0.42, OR], [0, 0.2, 0, 0.26, 0.3, 0.26, OR], [0, 0.33, 0, 0.215, 0.07, 0.215, WH], [0, 0.46, 0, 0.16, 0.2, 0.16, OR], [0, 0.6, 0, 0.09, 0.1, 0.09, OR]] },
+            { n: "Chair", p: [[0, 0.45, 0, 0.5, 0.06, 0.5, WD, 3], [0.21, 0.22, 0.21, 0.05, 0.44, 0.05, WDD], [-0.21, 0.22, 0.21, 0.05, 0.44, 0.05, WDD], [0.21, 0.22, -0.21, 0.05, 0.44, 0.05, WDD], [-0.21, 0.22, -0.21, 0.05, 0.44, 0.05, WDD], [0, 0.76, 0.22, 0.5, 0.56, 0.05, WD, 3]] },
+            { n: "Table", p: [[0, 0.74, 0, 1.2, 0.06, 0.8, WD, 3], [0.52, 0.36, 0.33, 0.08, 0.72, 0.08, WDD], [-0.52, 0.36, 0.33, 0.08, 0.72, 0.08, WDD], [0.52, 0.36, -0.33, 0.08, 0.72, 0.08, WDD], [-0.52, 0.36, -0.33, 0.08, 0.72, 0.08, WDD]] },
+            { n: "Bush", plant: true, p: [[0, 0.38, 0, 1, 0.76, 0.9, GR], [0.25, 0.56, 0.1, 0.6, 0.56, 0.6, GRD], [-0.2, 0.5, -0.15, 0.56, 0.5, 0.56, GRL]] },
+            { n: "Potted Plant", p: [[0, 0.2, 0, 0.42, 0.4, 0.42, TER], [0, 0.42, 0, 0.46, 0.05, 0.46, [0.6, 0.32, 0.18]], [0, 0.68, 0, 0.56, 0.5, 0.56, GR], [0, 0.98, 0, 0.3, 0.3, 0.3, GRD, 0, R45]] },
+            { n: "Small Tree", trunk: 0.18, p: [[0, 0.8, 0, 0.22, 1.6, 0.22, WDD], [0, 1.9, 0, 1.1, 0.9, 1.1, GR], [0, 1.9, 0, 1.0, 0.85, 1.0, GRD, 0, R45], [0, 2.45, 0, 0.66, 0.5, 0.66, GRL]] },
+            { n: "Cactus", only: ["dust"], p: [[0, 0.8, 0, 0.3, 1.6, 0.3, [0.32, 0.6, 0.3]], [0.27, 0.9, 0, 0.26, 0.12, 0.14, [0.32, 0.6, 0.3]], [0.36, 1.12, 0, 0.12, 0.44, 0.14, [0.32, 0.6, 0.3]], [-0.25, 0.75, 0, 0.22, 0.12, 0.14, [0.32, 0.6, 0.3]], [-0.32, 0.93, 0, 0.12, 0.38, 0.14, [0.32, 0.6, 0.3]]] },
+            { n: "Trash Can", p: [[0, 0.42, 0, 0.52, 0.84, 0.52, [0.35, 0.45, 0.36]], [0, 0.42, 0, 0.52, 0.83, 0.52, [0.35, 0.45, 0.36], 0, R45], [0, 0.87, 0, 0.58, 0.07, 0.58, DK]] },
+            { n: "Tire Stack", p: [[0, 0.11, 0, 0.75, 0.21, 0.75, DK], [0, 0.11, 0, 0.75, 0.21, 0.75, DK, 0, R45], [0, 0.33, 0, 0.75, 0.21, 0.75, DK, 0, 0.4], [0, 0.55, 0, 0.75, 0.21, 0.75, DK, 0, 0.2], [0, 0.66, 0, 0.36, 0.02, 0.36, [0.08, 0.08, 0.08]]] },
+            { n: "Milk Can", p: [[0, 0.25, 0, 0.32, 0.5, 0.32, MET], [0, 0.25, 0, 0.32, 0.5, 0.32, MET, 0, R45], [0, 0.55, 0, 0.2, 0.12, 0.2, MET], [0, 0.63, 0, 0.26, 0.04, 0.26, DK]] },
+            { n: "Pumpkin", p: [[0, 0.22, 0, 0.6, 0.42, 0.55, OR], [0, 0.22, 0, 0.56, 0.4, 0.56, OR, 0, R45], [0, 0.47, 0, 0.06, 0.12, 0.06, GRD]] },
+            { n: "Sack", p: [[0, 0.28, 0, 0.5, 0.56, 0.36, SND], [0, 0.6, 0, 0.3, 0.1, 0.24, SND], [0, 0.66, 0, 0.12, 0.04, 0.12, WDD]] },
+            { n: "Mailbox", trunk: 0.1, p: [[0, 0.5, 0, 0.08, 1, 0.08, WDD], [0, 1.08, 0, 0.25, 0.25, 0.45, RD], [0.14, 1.15, 0.1, 0.02, 0.18, 0.06, [0.95, 0.85, 0.2]]] },
+            { n: "Log Pile", p: [[0, 0.14, -0.27, 1.2, 0.28, 0.28, WDD], [0, 0.14, 0.03, 1.2, 0.28, 0.28, WD], [0, 0.14, 0.33, 1.2, 0.28, 0.28, WDD], [0, 0.42, -0.12, 1.2, 0.28, 0.28, WD], [0, 0.42, 0.18, 1.2, 0.28, 0.28, WDD]] },
+            { n: "Rock", p: [[0, 0.28, 0, 0.9, 0.56, 0.75, ST], [0.15, 0.46, 0.1, 0.5, 0.35, 0.45, [0.62, 0.6, 0.57]], [-0.18, 0.2, -0.12, 0.5, 0.4, 0.5, [0.5, 0.48, 0.46], 0, R45]] },
+            { n: "Wheelbarrow", p: [[0, 0.46, 0.05, 0.6, 0.3, 0.9, [0.3, 0.46, 0.26]], [0, 0.18, -0.48, 0.08, 0.36, 0.36, DK], [0.22, 0.48, 0.62, 0.05, 0.05, 0.5, WDD], [-0.22, 0.48, 0.62, 0.05, 0.05, 0.5, WDD], [0.2, 0.17, 0.32, 0.05, 0.34, 0.05, DK], [-0.2, 0.17, 0.32, 0.05, 0.34, 0.05, DK]] },
+            { n: "Water Trough", p: [[0, 0.3, 0, 1.4, 0.6, 0.62, WD, 3], [0, 0.58, 0, 1.28, 0.04, 0.5, [0.3, 0.55, 0.85]]] },
+            { n: "Flower Bed", plant: true, p: [[0, 0.12, 0, 1.0, 0.24, 0.6, [0.42, 0.28, 0.16]], [-0.3, 0.32, 0, 0.22, 0.22, 0.22, [0.95, 0.3, 0.45]], [0, 0.34, 0.05, 0.22, 0.24, 0.22, [0.98, 0.85, 0.2]], [0.3, 0.32, -0.05, 0.22, 0.22, 0.22, [0.6, 0.35, 0.95]], [0, 0.26, 0, 0.9, 0.08, 0.5, GR]] },
+          ];
+          for (const c of L) {
+            let w = 0,
+              h = 0,
+              d = 0;
+            for (const q of c.p) {
+              const k = q[8] ? 1.3 : 1;
+              w = Math.max(w, (Math.abs(q[0]) + q[3] / 2) * k);
+              d = Math.max(d, (Math.abs(q[2]) + q[5] / 2) * k);
+              h = Math.max(h, q[1] + q[4] / 2);
+            }
+            c.w = w * 2;
+            c.d = d * 2;
+            c.h = h;
+            c.r = Math.max(c.w, c.d) / 2;
+            c.cr = c.trunk || Math.min(c.w, c.d) / 2 * 0.92; // collision radius
+            c.solid = !c.plant && c.h > 0.3;
+            c.hp = Math.round(clamp(55 + 105 * Math.cbrt(c.w * c.h * c.d), 60, 180));
+          }
+          this.CAT = L;
+        },
+        dims(a) {
+          const c = this.CAT[a.prop] || this.CAT[0],
+            s = a.propS || 1;
+          return { w: c.w * s, h: c.h * s, d: c.d * s, r: c.r * s };
+        },
+        catOk(i) {
+          const c = this.CAT[i],
+            th = MAPS[G.mapIdx] ? MAPS[G.mapIdx].theme : "";
+          return !!c && (!c.only || c.only.includes(th));
+        },
+        randType(rng, not) {
+          rng = rng || Math.random;
+          for (let k = 0; k < 20; k++) {
+            const i = (rng() * this.CAT.length) | 0;
+            if (i !== not && this.catOk(i)) return i;
+          }
+          return 0;
+        },
+        /* ---------------- drawing ---------------- */
+        _M: new Float32Array(16),
+        drawProp(b, t, x, y, z, yaw, s) {
+          const c = this.CAT[t];
+          if (!c) return;
+          s = s || 1;
+          const M = this._M;
+          mTRS(M, x, y, z, yaw || 0, 0, 0, s, s, s);
+          for (const q of c.p) {
+            const lx = q[0],
+              ly = q[1],
+              lz = q[2];
+            b.box(M[0] * lx + M[4] * ly + M[8] * lz + M[12], M[1] * lx + M[5] * ly + M[9] * lz + M[13], M[2] * lx + M[6] * ly + M[10] * lz + M[14], q[3] * s, q[4] * s, q[5] * s, q[6], q[7] || 0, (yaw || 0) + (q[8] || 0));
+          }
+        },
+        /* ---------------- scenery generation (seeded, identical everywhere) ---------------- */
+        gen(seed) {
+          const ph = G.ph,
+            R = seeded((seed ^ (G.mapIdx * 7919)) >>> 0);
+          ph.scen = [];
+          ph.cell = new Map();
+          ph.mapIdx = G.mapIdx;
+          const cap = W.w > 40 ? 260 : 170,
+            walk = (x, z) => inB(x, z) && !!W.walk[cellIdx(x, z)];
+          const cand = [];
+          for (let z = 1; z < W.h - 1; z++)
+            for (let x = 1; x < W.w - 1; x++) {
+              const i = cellIdx(x, z);
+              if (!W.walk[i] || W.step[i] || W.lo[i] !== 0 || W.hm[i] > 0.05) continue;
+              if ("TCheaD".includes(W.ch[i])) continue;
+              const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => !walk(x + dx, z + dz));
+              // keep 1-cell corridors free
+              if ((!walk(x + 1, z) && !walk(x - 1, z)) || (!walk(x, z + 1) && !walk(x, z - 1))) continue;
+              cand.push({ x, z, i, nb });
+            }
+          shuffle(cand, R);
+          for (const c of cand) {
+            if (ph.scen.length >= cap) break;
+            if (R() > (c.nb.length ? 0.45 : 0.11)) continue;
+            // clusters: copy the type of a neighbouring object half of the time
+            let t = -1;
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const o = ph.cell.get(cellIdx(c.x + dx, c.z + dz));
+              if (o && R() < 0.55) t = o.t;
+            }
+            if (t < 0) t = this.randType(R);
+            const C = this.CAT[t],
+              s = 0.85 + R() * 0.3;
+            let [mx, mz] = cellCenter(c.x, c.z),
+              yaw = R() * TAU;
+            if (c.nb.length) {
+              const [dx, dz] = c.nb[(R() * c.nb.length) | 0],
+                off = CS / 2 - C.r * s - 0.06;
+              mx += dx * Math.max(0, off);
+              mz += dz * Math.max(0, off);
+              if (!C.plant && R() < 0.7) yaw = Math.atan2(dx, dz) + (R() - 0.5) * 0.3;
+            } else {
+              mx += (R() - 0.5) * 0.5;
+              mz += (R() - 0.5) * 0.5;
+            }
+            const o = { t, x: mx, y: 0, z: mz, yaw, s, i: c.i };
+            ph.scen.push(o);
+            ph.cell.set(c.i, o);
+          }
+        },
+        /* ---------------- roles ---------------- */
+        setupRole(a) {
+          if (a.team === "T") {
+            if (!(a.prop >= 0)) a.prop = this.randType();
+            a.propS = a.propS || 1;
+            a.propLock = false;
+            a.propYaw = a.yaw;
+            a.phChanges = this.CHANGES;
+            a.phDecoys = this.DECOYS;
+            a.maxHp = this.CAT[a.prop].hp;
+            a.hp = a.maxHp;
+            a.armor = 0;
+            a.helmet = false;
+            a.crouch = false;
+            if (a.ai) a.ai.phSpot = null;
+          } else {
+            a.prop = -1;
+            a.propLock = false;
+            a.maxHp = 100;
+            a.hp = 100;
+          }
+        },
+        /* ---------------- whistles ---------------- */
+        loadWhistle() {
+          if (this.wload || !Snd.ctx) return;
+          this.wload = true;
+          fetch("Assets/Audio/Whistle.mp3")
+            .then((r) => {
+              if (!r.ok) throw new Error("missing");
+              return r.arrayBuffer();
+            })
+            .then((ab) => new Promise((ok, no) => Snd.ctx.decodeAudioData(ab, ok, no)))
+            .then((buf) => (this.wbuf = buf))
+            .catch(() => console.warn("[Prop Hunt] Assets/Audio/Whistle.mp3 not found — using a synth whistle"));
+        },
+        playWhistle(x, z) {
+          const c = Snd.ctx;
+          if (!c || !G.audioOn) return;
+          this.loadWhistle();
+          const L = G.camPos || [x, 0, z],
+            dx = x - L[0],
+            dz = z - L[2],
+            d = Math.hypot(dx, dz),
+            maxD = W.w > 40 ? 70 : 48;
+          if (d > maxD) return; // too far: not heard at all
+          const v = Math.pow(1 - d / maxD, 1.6); // loud up close, fades out with distance
+          const g = c.createGain();
+          g.gain.value = v * 0.9;
+          let pan = 0;
+          if (d > 0.5) pan = clamp((dx * Math.cos(G.camYaw) - dz * Math.sin(G.camYaw)) / d, -1, 1) * 0.85;
+          if (c.createStereoPanner) {
+            const p = c.createStereoPanner();
+            p.pan.value = pan;
+            g.connect(p);
+            p.connect(Snd.master);
+          } else g.connect(Snd.master);
+          const t = c.currentTime;
+          if (this.wbuf) {
+            const s = c.createBufferSource();
+            s.buffer = this.wbuf;
+            s.playbackRate.value = rand(0.95, 1.07);
+            s.connect(g);
+            s.start(t);
+          } else {
+            // fallback: two-tone synth whistle
+            Snd.tn(g, "sine", 1500, 2300, 0.22, 0.55, t);
+            Snd.tn(g, "sine", 2300, 1350, 0.3, 0.55, t + 0.26);
+          }
+        },
+        whistleAt(x, z) {
+          this.playWhistle(x, z);
+          netEv(["phw", r2(x), r2(z)]);
+          // bots: hunters that hear it go and search the area
+          const maxD = (W.w > 40 ? 70 : 48) * 0.75;
+          for (const b of G.actors) {
+            if (!b.ai || !b.alive || b.team !== "CT") continue;
+            const d = Math.hypot(b.x - x, b.z - z);
+            if (d > maxD) continue;
+            const e = 1 + d / 12;
+            b.ai.phSearch = { x: x + rand(-e, e), z: z + rand(-e, e), t: G.time };
+            b.ai.goal = null;
+          }
+        },
+        queueWhistles() {
+          const ph = G.ph,
+            src = [];
+          for (const a of G.actors) if (a.alive && a.team === "T") src.push({ a: a.id });
+          for (const q of ph.decoys) src.push({ d: q.id });
+          shuffle(src);
+          src.forEach((s, i) => ph.wq.push(Object.assign(s, { t: i * 0.55 })));
+          for (const b of G.actors) if (b.ai && b.team === "T" && b.alive && Math.random() < 0.12) b.ai.phSpot = null; // some bots relocate
+        },
+        runWhistles(dt) {
+          const ph = G.ph;
+          for (let i = ph.wq.length - 1; i >= 0; i--) {
+            const q = ph.wq[i];
+            q.t -= dt;
+            if (q.t > 0) continue;
+            ph.wq.splice(i, 1);
+            if (q.a) {
+              const a = G.actors.find((x) => x.id === q.a);
+              if (a && a.alive && a.team === "T") this.whistleAt(a.x, a.z);
+            } else {
+              const d = ph.decoys.find((x) => x.id === q.d);
+              if (d) this.whistleAt(d.x, d.z);
+            }
+          }
+        },
+        /* ---------------- decoys ---------------- */
+        addDecoy(a, x, z) {
+          const ph = G.ph;
+          if (!walkableXZ(x, z) || Math.hypot(x - a.x, z - a.z) > 4) {
+            x = a.x;
+            z = a.z;
+          }
+          ph.decoys.push({ id: this.nid++, t: a.prop, s: a.propS || 1, x, y: a.onGround ? a.y : 0, z, yaw: a.propLock ? a.propYaw : a.yaw, owner: a.id });
+          if (ph.decoys.length > 24) ph.decoys.shift();
+          burst(x, 0.6, z, 10, [0.95, 0.95, 0.9], 2, 0.12, 1, -1, 0.4);
+        },
+        killDecoy(id) {
+          const ph = G.ph,
+            i = ph.decoys.findIndex((q) => q.id === id);
+          if (i < 0) return;
+          const q = ph.decoys[i];
+          ph.decoys.splice(i, 1);
+          this.decoyFx(q.x, q.y, q.z);
+          netEv(["phd", r2(q.x), r2(q.y), r2(q.z)]);
+        },
+        decoyFx(x, y, z) {
+          burst(x, y + 0.5, z, 18, [0.95, 0.9, 0.7], 3, 0.12, 1, 4, 0.5);
+          Snd.play("pickup", x, z);
+        },
+        // a hunter's bullet line passing through a decoy destroys it
+        decoyHit(a, end) {
+          const ph = G.ph;
+          if (!ph.decoys.length || !end) return;
+          const ox = a.x,
+            oy = eyeY(a),
+            oz = a.z,
+            dx = end[0] - ox,
+            dy = end[1] - oy,
+            dz = end[2] - oz,
+            L2 = dx * dx + dy * dy + dz * dz || 1;
+          for (const q of ph.decoys.slice()) {
+            const c = this.CAT[q.t];
+            if (!c) continue;
+            const cx = q.x,
+              cy = q.y + (c.h * q.s) / 2,
+              cz = q.z,
+              r = Math.max(c.r, c.h / 2) * q.s * 0.85;
+            const k = clamp(((cx - ox) * dx + (cy - oy) * dy + (cz - oz) * dz) / L2, 0, 1),
+              px = ox + dx * k - cx,
+              py = oy + dy * k - cy,
+              pz = oz + dz * k - cz;
+            if (px * px + py * py + pz * pz > r * r) continue;
+            if (a.isPlayer) {
+              UI.toast("💥 Decoy destroyed");
+              UI.hitmark(false, false);
+            }
+            if (Net.client) {
+              Net.relay("host", { k: "ph", op: "dkill", id: q.id });
+              ph.decoys = ph.decoys.filter((x) => x.id !== q.id);
+              this.decoyFx(q.x, q.y, q.z);
+            } else this.killDecoy(q.id);
+            return;
+          }
+        },
+        /* ---------------- local player actions ---------------- */
+        aimTarget() {
+          const P = G.player,
+            ph = G.ph;
+          if (!P || !G.camPos) return null;
+          const o = G.camPos,
+            f = dirFrom(G.camYaw, G.camPitch),
+            wallT = rayWorld(o[0], o[1], o[2], f[0], f[1], f[2], 16);
+          let best = null,
+            bt = Math.min(16, wallT + 0.3);
+          const test = (q) => {
+            const c = this.CAT[q.t];
+            if (!c || Math.hypot(q.x - P.x, q.z - P.z) > 10) return;
+            const cx = q.x - o[0],
+              cy = q.y + (c.h * q.s) / 2 - o[1],
+              cz = q.z - o[2],
+              r = Math.max(c.r, c.h / 2) * q.s * 0.8,
+              tc = cx * f[0] + cy * f[1] + cz * f[2];
+            if (tc < 0 || tc > bt) return;
+            const d2 = cx * cx + cy * cy + cz * cz - tc * tc;
+            if (d2 > r * r) return;
+            bt = tc;
+            best = q;
+          };
+          for (const q of ph.scen) test(q);
+          for (const q of ph.decoys) test(q);
+          for (const a of G.actors)
+            if (a !== P && a.alive && a.team === "T" && a.prop >= 0) test({ t: a.prop, s: a.propS || 1, x: a.x, y: a.y, z: a.z, yaw: a.propLock ? a.propYaw : a.yaw });
+          return best;
+        },
+        canChange(a) {
+          return G.ph.hide > 0 || (a.phChanges | 0) > 0;
+        },
+        applyDisguise(a, t, s) {
+          if (!this.CAT[t]) return;
+          const ratio = a.maxHp > 0 ? a.hp / a.maxHp : 1;
+          a.prop = t;
+          a.propS = clamp(+s || 1, 0.7, 1.3);
+          a.maxHp = this.CAT[t].hp;
+          a.hp = Math.max(1, Math.round(a.maxHp * ratio));
+          if (G.ph.hide <= 0) a.phChanges = Math.max(0, (a.phChanges | 0) - 1);
+          burst(a.x, a.y + 0.5, a.z, 12, [0.95, 0.95, 0.9], 2.5, 0.12, 1, -1, 0.4);
+        },
+        act(op) {
+          const P = G.player;
+          if (!this.on() || !P || !P.alive || G.roundOver) return;
+          if (P.team === "CT") {
+            if (op !== "scan") return;
+            if (this.scanCd > 0) return UI.toast("📡 Scanner recharging · " + Math.ceil(this.scanCd) + " s");
+            if (G.ph.hide > 0) return UI.toast("📡 Wait until the hunt starts");
+            this.scanCd = this.SCAN_CD;
+            let bd = 1e9;
+            for (const a of G.actors) if (a.alive && a.team === "T") bd = Math.min(bd, Math.hypot(a.x - P.x, a.z - P.z));
+            Snd.play("beep");
+            if (bd <= this.SCAN_R) {
+              UI.toast("📡 PROP DETECTED within " + Math.max(1, Math.round(bd)) + " m!", 2.5);
+              FX.shake = Math.max(FX.shake, 0.15);
+            } else UI.toast("📡 No props within " + this.SCAN_R + " m", 2);
+            return;
+          }
+          const send = (m) => Net.client && Net.relay("host", Object.assign({ k: "ph" }, m));
+          if (op === "copy" || op === "random") {
+            let t, s;
+            if (op === "copy") {
+              const q = this.aimTarget();
+              if (!q) return UI.toast("🎯 Aim at an object (≤10 m) and click to copy it");
+              t = q.t;
+              s = q.s;
+              if (t === P.prop && Math.abs(s - (P.propS || 1)) < 0.05) return UI.toast("You already look like a " + this.CAT[t].n);
+            } else {
+              t = this.randType(null, P.prop);
+              s = 1;
+            }
+            if (!this.canChange(P)) return UI.toast("🎭 No disguise changes left this round");
+            this.applyDisguise(P, t, s);
+            P.phPend = G.time + 1;
+            Snd.play("click");
+            UI.toast("🎭 You are now a " + this.CAT[t].n + (G.ph.hide > 0 ? "" : " · " + P.phChanges + " changes left"));
+            send({ op: "set", t, s: r2(s) });
+            return;
+          }
+          if (op === "lock") {
+            P.propLock = !P.propLock;
+            P.propYaw = P.yaw;
+            P.phPend = G.time + 1;
+            Snd.play("click");
+            UI.toast(P.propLock ? "🔒 Locked in place — look around freely" : "🔓 Unlocked — you can move");
+            send({ op: "lock", v: P.propLock ? 1 : 0, y: r3(P.propYaw) });
+            return;
+          }
+          if (op === "decoy") {
+            if ((P.phDecoys | 0) <= 0) return UI.toast("No decoys left this round");
+            const f = dirFrom(P.yaw, 0);
+            let x = P.x + f[0] * 1.4,
+              z = P.z + f[2] * 1.4;
+            if (!walkableXZ(x, z)) {
+              x = P.x;
+              z = P.z;
+            }
+            P.phDecoys--;
+            P.phPend = G.time + 1;
+            UI.toast("🪆 Decoy placed · " + P.phDecoys + " left");
+            if (Net.client) send({ op: "decoy", x: r2(x), z: r2(z) });
+            else this.addDecoy(P, x, z);
+          }
+        },
+        // host: actions from online prop players
+        netMsg(a, d) {
+          if (!this.on() || !a.alive || a.team !== "T" || G.roundOver) {
+            if (d.op === "dkill" && this.on()) this.killDecoy(+d.id);
+            return;
+          }
+          if (d.op === "set" && Number.isInteger(d.t) && this.CAT[d.t] && this.canChange(a)) this.applyDisguise(a, d.t, d.s);
+          else if (d.op === "lock") {
+            a.propLock = !!d.v;
+            a.propYaw = Number.isFinite(d.y) ? d.y : a.yaw;
+          } else if (d.op === "decoy" && (a.phDecoys | 0) > 0 && Number.isFinite(d.x) && Number.isFinite(d.z)) {
+            a.phDecoys--;
+            this.addDecoy(a, d.x, d.z);
+          } else if (d.op === "dkill") this.killDecoy(+d.id);
+        },
+        /* ---------------- bots ---------------- */
+        pickSpot(b, far) {
+          const ph = G.ph,
+            hs = W.spawnC.length ? W.spawnC : W.spawnT;
+          let best = null,
+            bs = -1e9;
+          for (let k = 0; k < 28 && ph.scen.length; k++) {
+            const o = pick(ph.scen),
+              c = this.CAT[o.t];
+            if (!far && G.ph.hide > 0 && Math.hypot(o.x - b.x, o.z - b.z) > 30) continue; // reachable before release
+            const an = Math.random() * TAU,
+              rr = c.r * o.s + 0.5,
+              x = o.x + Math.cos(an) * rr,
+              z = o.z + Math.sin(an) * rr;
+            if (!walkableXZ(x, z)) continue;
+            let sc = Math.random() * 12;
+            for (const a of G.actors) {
+              if (!a.alive || a === b) continue;
+              const d = Math.hypot(a.x - x, a.z - z);
+              if (a.team === "CT") sc += Math.min(d, 40) * (far ? 1.2 : 0.25);
+              else if (a.ai && a.ai.phSpot && Math.hypot(a.ai.phSpot.x - x, a.ai.phSpot.z - z) < 6) sc -= 15;
+            }
+            if (hs.length) sc += Math.min(30, Math.hypot(hs[0][0] - x, hs[0][1] - z)) * 0.3;
+            if (sc > bs) {
+              bs = sc;
+              best = { x, z, t: o.t, s: o.s, yaw: o.yaw };
+            }
+          }
+          return best || ((p) => ({ x: p[0], z: p[1], t: this.randType(), s: 1, yaw: rand(0, TAU) }))(randomReachable());
+        },
+        botProp(b, dt) {
+          const ai = b.ai;
+          b.wishX = b.wishZ = 0;
+          b.wantJump = false;
+          b.walk = false;
+          b.crouch = false;
+          ai.target = null;
+          if (!b.alive || G.roundOver) return;
+          if (b.hp < (ai.phHp ?? b.hp)) {
+            ai.phSpot = this.pickSpot(b, true); // shot at → flee to a new hiding spot
+            ai.phFlee = G.time;
+          }
+          ai.phHp = b.hp;
+          if (!ai.phSpot) ai.phSpot = this.pickSpot(b, false);
+          const s = ai.phSpot,
+            d = Math.hypot(s.x - b.x, s.z - b.z);
+          if (d > 0.45) {
+            b.propLock = false;
+            const reached = navigateTo(b, s.x, s.z, dt);
+            if (Math.hypot(b.wishX, b.wishZ) > 0.1) faceDir(b, Math.atan2(-b.wishX, -b.wishZ), 0, 6, dt);
+            b.walk = G.ph.hide <= 0 && G.time - (ai.phFlee || -99) > 4 && d < 10;
+            if (reached) ai.phArr = (ai.phArr || 0) + dt;
+            if ((ai.phArr || 0) > 3) ai.phSpot = null; // stuck: pick another spot
+            return;
+          }
+          ai.phArr = 0;
+          if (b.prop !== s.t || Math.abs((b.propS || 1) - s.s) > 0.05) {
+            if (this.canChange(b)) this.applyDisguise(b, s.t, s.s);
+          }
+          if (!b.propLock) {
+            b.propLock = true;
+            b.propYaw = s.yaw;
+          }
+          ai.holdT = (ai.holdT || 0) - dt;
+          if (ai.holdT <= 0) {
+            ai.holdT = rand(1.5, 3.5);
+            ai.lookYaw = rand(0, TAU);
+          }
+          faceDir(b, ai.lookYaw ?? b.yaw, 0, 2, dt);
+        },
+        /* ---------------- per-frame (host, clients, offline) ---------------- */
+        frame(dt) {
+          const ov = $("phBlind"),
+            hud = $("phHud");
+          if (!this.on() || G.state !== "play") {
+            if (ov) ov.style.display = "none";
+            if (hud) hud.style.display = "none";
+            this.lastRound = -1;
+            return;
+          }
+          const P = G.player,
+            ph = G.ph;
+          if (!P) return;
+          if (this.scanCd > 0) this.scanCd -= dt;
+          if (Net.client && !G.roundOver) {
+            if (ph.hide > 0) ph.hide = Math.max(0, ph.hide - dt);
+            else {
+              ph.roundTime -= dt;
+              ph.whistleT -= dt;
+            }
+          }
+          // role messages (computed locally on every machine)
+          if (G.roundNum !== this.lastRound) {
+            this.lastRound = G.roundNum;
+            this.lastTeam = P.team;
+            this.lastHide = ph.hide;
+            this.scanCd = 0;
+            if (P.team === "T") UI.center("🎭 YOU ARE A PROP", "Round " + G.roundNum + " — hide! Become an object before the hunters are released", 4, "#ffb347");
+            else UI.center("🔫 YOU ARE A HUNTER", "Round " + G.roundNum + " — the props are hiding… listen for whistles", 4, "#5fa8ff");
+          } else if (this.lastTeam === "T" && P.team === "CT" && !G.roundOver) {
+            this.lastTeam = "CT";
+            UI.center("🔫 YOU WERE FOUND!", "You are a HUNTER now — help find the remaining props", 3.5, "#5fa8ff");
+          } else this.lastTeam = P.team;
+          if (this.lastHide > 0 && ph.hide <= 0 && !G.roundOver)
+            UI.center(P.team === "CT" ? "GO! FIND THE PROPS" : "HUNTERS RELEASED", P.team === "CT" ? "Shoot anything suspicious · F scanner" : "Stay still… whistles every " + this.WHISTLE + " s", 2.5, "#ffd23f");
+          this.lastHide = ph.hide;
+          // hunters are blinded during the hide phase
+          const blind = P.team === "CT" && ph.hide > 0 && !G.roundOver;
+          if (ov) {
+            ov.style.display = blind ? "flex" : "none";
+            if (blind) $("phBlindT").textContent = Math.ceil(ph.hide);
+          }
+          // prop controls: RMB lock (edge), no ADS, local ammo for hunters
+          if (P.alive && P.team === "T") {
+            P.ads = false;
+            P.scoped = 0;
+            if (G.input.alt && !this.lastAlt) this.act("lock");
+            this.aimObj = this.aimTarget();
+          } else this.aimObj = null;
+          this.lastAlt = !!G.input.alt;
+          if (P.alive && P.team === "CT" && P.inv) for (const k of ["p90", "deagle"]) if (P.inv[k]) P.inv[k].res = 999;
+          if (hud) {
+            const touch = TC && TC.on;
+            let h = "";
+            if (!P.alive) h = P.team === "T" ? "💀 Found! You will join the hunters…" : "";
+            else if (P.team === "T") {
+              const ch = ph.hide > 0 ? "∞" : P.phChanges | 0;
+              h =
+                `<b style="color:#ffb347">🎭 ${this.CAT[P.prop] ? this.CAT[P.prop].n : "PROP"}</b>` +
+                (P.propLock ? ' · <b style="color:#7dff9a">🔒 LOCKED</b>' : "") +
+                (this.aimObj ? ` · aim: <b>${this.CAT[this.aimObj.t].n}</b>` : "") +
+                `<br><small>${touch ? "✛ copy aimed object · ↻ random · 🎯 lock · 💣 decoy" : "LMB copy aimed object · R random · RMB/E lock · F decoy"} · changes ${ch} · decoys ${P.phDecoys | 0}</small>`;
+            } else
+              h =
+                `<b style="color:#5fa8ff">🔫 HUNTER</b> · find the props!` +
+                `<br><small>Listen for whistles · ${touch ? "💨" : "F"} scanner ${this.scanCd > 0 ? Math.ceil(this.scanCd) + " s" : "ready"}</small>`;
+            hud.style.display = h ? "block" : "none";
+            if (hud._h !== h) hud.innerHTML = hud._h = h;
+          }
+        },
+        hud(P, on) {
+          const ph = G.ph,
+            props = G.actors.filter((a) => a.alive && a.team === "T").length,
+            tl = ph.hide > 0 ? `<span style="color:#ffd23f">🙈 ${fmtT(ph.hide)}</span>` : fmtT(Math.max(0, ph.roundTime));
+          const top = `<span class="tT">${G.score.T}</span><span class="tm">${tl}</span><span class="tCT">${G.score.CT}</span>`;
+          const info =
+            on +
+            `PROP HUNT · ROUND ${G.roundNum} / ${G.bombRounds || 5} · props left <b style="color:#ffb347">${props}</b>` +
+            (ph.hide > 0 ? " · hiding…" : ` · 🔊 next whistle ${Math.max(0, Math.ceil(ph.whistleT))}s`) +
+            ` · you: ${P.phSide === "CT" ? "BLUE" : "RED"} side`;
+          if (P.team === "T") {
+            UI.set("slots", "");
+            UI.set("wname", "🎭 " + (this.CAT[P.prop] ? this.CAT[P.prop].n : "PROP"));
+            UI.set("ammo", `<b>${ph.hide > 0 ? "∞" : P.phChanges | 0}</b><small> changes · ${P.phDecoys | 0} decoys</small>`);
+          }
+          return [top, info];
+        },
+        showRoundWin(side, reason, role) {
+          const P = G.player,
+            mine = P && P.phSide === side;
+          Snd.play(mine ? "win" : "lose");
+          UI.center(role === "P" ? "🎭 PROPS WIN" : "🔫 HUNTERS WIN", reason + (mine ? " · +1 for your side" : ""), 4.5, role === "P" ? "#ffb347" : "#5fa8ff");
+        },
+        netState() {
+          const ph = G.ph;
+          return {
+            ps: ph.propSide,
+            hd: r2(ph.hide),
+            wt: r2(ph.whistleT),
+            rt: r2(ph.roundTime),
+            sd: ph.seed,
+            dc: ph.decoys.map((q) => [q.id, q.t, r2(q.x), r2(q.y), r2(q.z), r3(q.yaw), r2(q.s)]),
+          };
+        },
+        applyNet(n) {
+          if (!G.ph || G.ph.seed !== n.sd || G.ph.mapIdx !== G.mapIdx) {
+            G.ph = this.fresh();
+            G.ph.seed = n.sd;
+            this.gen(n.sd);
+            buildStatic();
+          }
+          const ph = G.ph;
+          ph.propSide = n.ps;
+          ph.hide = n.hd;
+          ph.whistleT = n.wt;
+          ph.roundTime = n.rt;
+          ph.decoys = (n.dc || []).map((q) => ({ id: q[0], t: q[1], x: q[2], y: q[3], z: q[4], yaw: q[5], s: q[6] }));
+        },
+        finish() {
+          for (const a of G.actors) {
+            if (a.phSide) a.team = a.phSide;
+            a.prop = -1;
+          }
+          endMatch(G.score.T === G.score.CT ? null : G.score.T > G.score.CT ? "T" : "CT");
+        },
+      };
+      PH.initCat();
+
+      /* ---------------- the mode (host / offline) ---------------- */
+      Mode.prophunt = {
+        init() {
+          G.score = { T: 0, CT: 0 };
+          G.roundNum = 0;
+          G.bombRounds = bombRoundsOf(S.bombRounds);
+          G.winTo = Math.ceil(G.bombRounds / 2) + (G.bombRounds % 2 ? 0 : 1);
+          G.freeze = false;
+          G.timeLeft = 0;
+          for (const a of G.actors) a.phSide = a.team === "CT" ? "CT" : "T";
+          this.newRound();
+        },
+        newRound() {
+          G.roundNum++;
+          G.roundOver = false;
+          G.freeze = false;
+          const ph = (G.ph = PH.fresh());
+          ph.propSide = G.roundNum % 2 ? "T" : "CT";
+          ph.seed = (Math.random() * 1e9) | 0;
+          PH.gen(ph.seed);
+          buildStatic();
+          ph.hide = PH.HIDE;
+          ph.roundTime = W.w > 40 ? 240 : 150;
+          ph.whistleT = PH.WHISTLE;
+          FX.rockets.length = FX.nades.length = FX.areas.length = FX.decoys.length = FX.shots.length = FX.bullets.length = FX.beams.length = 0;
+          for (const it of W.items) {
+            it.active = true;
+            it.t = 0;
+          }
+          G.actors = G.actors.filter((a) => !a.clone);
+          for (const a of G.actors) {
+            if (!a.phSide) a.phSide = a.team === "CT" ? "CT" : "T";
+            a.team = a.phSide === ph.propSide ? "T" : "CT";
+            a.prop = -1;
+            a.propS = 1;
+            a.propLock = false;
+            respawn(a);
+            PH.setupRole(a);
+          }
+          ph.hadProps = G.actors.filter((a) => a.team === "T").length;
+        },
+        roundWin(side, reason) {
+          if (G.roundOver) return;
+          const ph = G.ph,
+            role = side === ph.propSide ? "P" : "H";
+          G.roundOver = true;
+          G.roundEndT = 5;
+          G.score[side]++;
+          PH.showRoundWin(side, reason, role);
+          netEv(["phr", side, reason, role]);
+        },
+        update(dt) {
+          const ph = G.ph;
+          if (!ph) return;
+          updateItems(dt);
+          for (const a of G.actors) if (!a.phSide) a.phSide = a.team === "T" ? ph.propSide : PH.other(ph.propSide);
+          if (G.roundOver) {
+            G.roundEndT -= dt;
+            if (G.roundEndT <= 0) {
+              if (G.roundNum >= G.bombRounds || G.score.T >= G.winTo || G.score.CT >= G.winTo) PH.finish();
+              else this.newRound();
+            }
+            return;
+          }
+          if (ph.hide > 0) ph.hide = Math.max(0, ph.hide - dt);
+          else {
+            ph.roundTime -= dt;
+            ph.whistleT -= dt;
+            if (ph.whistleT <= 0) {
+              ph.whistleT = ph.roundTime <= 30 ? 10 : PH.WHISTLE;
+              PH.queueWhistles();
+            }
+          }
+          PH.runWhistles(dt);
+          for (const a of G.actors) {
+            if (a.alive && a.team === "CT" && a.inv) for (const k of ["p90", "deagle"]) if (a.inv[k]) a.inv[k].res = 999;
+            if (a.alive && a.team === "T" && !(a.prop >= 0)) PH.setupRole(a); // joined mid-round
+            if (!a.alive && a.deadT > 2.5) {
+              // CODM rule: a found prop joins the hunters
+              if (a.team === "T") a.team = "CT";
+              respawn(a);
+              PH.setupRole(a);
+            }
+          }
+          const alive = G.actors.filter((a) => a.alive && a.team === "T").length;
+          if (ph.hadProps > 0 && alive === 0 && !G.actors.some((a) => !a.alive && a.team === "T"))
+            return this.roundWin(PH.other(ph.propSide), "Every prop was found");
+          if (ph.roundTime <= 0) return this.roundWin(ph.propSide, alive + " prop" + (alive === 1 ? "" : "s") + " survived");
+        },
+        onKill(v, k) {
+          if (v.team !== "T") return;
+          const c = PH.CAT[v.prop],
+            m = "🔎 " + (k && k !== v ? k.name : "Someone") + " found " + v.name + (c ? " (" + c.n + ")" : "");
+          Chat.sys(m);
+          if (Net.online && Net.isHost) Net.relay("all", { k: "csys", m });
+        },
+        goal(b) {
+          const ai = b.ai;
+          if (ai.phSearch && G.time - ai.phSearch.t < 14) {
+            if (!ai.goal || ai.goalKind !== "ws" || Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 1.2) {
+              ai.goal = randomReachable(ai.phSearch.x, ai.phSearch.z, 5);
+              ai.goalKind = "ws";
+            }
+            return ai.goal;
+          }
+          if (!ai.goal || Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 1.2 || (ai.goalT = (ai.goalT || 0) - 1 / 60) < 0) {
+            ai.goalT = rand(7, 14);
+            ai.goalKind = "w";
+            const o = G.ph && G.ph.scen.length ? pick(G.ph.scen) : null;
+            ai.goal = o ? randomReachable(o.x, o.z, 4) : randomReachable();
+          }
+          return ai.goal;
+        },
+        walk(b) {
+          const ai = b.ai;
+          return ai.goalKind === "ws" && ai.goal && Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 7;
+        },
+      };
+
+      /* ---------------- hooks into the engine ---------------- */
+      // the "weapon" a prop holds (no attack, no viewmodel)
+      {
+        const frozenHunter = (a) => PH.on() && a.team === "CT" && G.ph.hide > 0 && !G.roundOver;
+        const _gl = giveLoadout;
+        giveLoadout = function (a, primary) {
+          _gl(a, primary);
+          if (G.mode !== "prophunt" || a.zombie) return;
+          if (a.team === "T") {
+            a.inv.propctl = { mag: 0, res: 0 };
+            a.slots = ["propctl"];
+            a.cur = a.prev = a.primary = "propctl";
+            a.special = null;
+          } else {
+            a.slots = ["p90", "deagle", "knife"];
+            for (const k of ["p90", "deagle"]) if (a.inv[k]) a.inv[k].res = 999;
+            a.cur = a.primary = "p90";
+            a.prev = "deagle";
+          }
+          a.ads = false;
+        };
+        const _cf = canFire;
+        canFire = function (a) {
+          if (PH.on() && (a.team === "T" || frozenHunter(a))) return false;
+          return _cf(a);
+        };
+        const _ua = updateActor;
+        updateActor = function (a, dt) {
+          const on = PH.on() && a.alive && !a.remote;
+          if (on) {
+            if (frozenHunter(a) || (a.team === "T" && a.propLock)) {
+              a.wishX = a.wishZ = 0;
+              a.wantJump = false;
+            }
+            if (a.team === "T") a.crouch = false;
+          }
+          _ua(a, dt);
+          if (on && G.ph.cell) {
+            // scenery collision (solid objects only)
+            const cx = cellOf(a.x),
+              cz = cellOf(a.z);
+            let hit = false;
+            for (let dz = -1; dz <= 1; dz++)
+              for (let dx = -1; dx <= 1; dx++) {
+                if (!inB(cx + dx, cz + dz)) continue;
+                const o = G.ph.cell.get(cellIdx(cx + dx, cz + dz));
+                if (!o) continue;
+                const c = PH.CAT[o.t];
+                if (!c.solid || a.y > o.y + c.h * o.s - 0.25) continue;
+                const rr = c.cr * o.s + RADIUS,
+                  ex = a.x - o.x,
+                  ez = a.z - o.z,
+                  d = Math.hypot(ex, ez);
+                if (d >= rr || d < 1e-4) continue;
+                a.x = o.x + (ex / d) * rr;
+                a.z = o.z + (ez / d) * rr;
+                hit = true;
+              }
+            if (hit) collideActor(a);
+          }
+        };
+        const _pc = playerControl;
+        playerControl = function (P, dt) {
+          if (PH.on() && P && P.alive && P.team === "T") {
+            const press = G.input.press,
+              fire = G.input.fire;
+            G.input.press = G.input.fire = false;
+            _pc(P, dt);
+            G.input.fire = fire;
+            if (press && !G.roundOver) PH.act("copy");
+            return;
+          }
+          _pc(P, dt);
+        };
+        const _bu = botUpdate;
+        botUpdate = function (b, dt) {
+          if (PH.on()) {
+            if (b.team === "T") return PH.botProp(b, dt);
+            if (frozenHunter(b)) {
+              b.wishX = b.wishZ = 0;
+              b.ai.target = null;
+              return;
+            }
+          }
+          return _bu(b, dt);
+        };
+        // hunters (bots) only notice a prop when it moves, is very close, gets shot, or after studying it
+        const _ft = findTarget;
+        findTarget = function (b) {
+          if (!PH.on() || b.team !== "CT") return _ft(b);
+          if (G.ph.hide > 0) return null;
+          const ai = b.ai,
+            ey = eyeY(b),
+            D = DIFF[S.difficulty] || DIFF.normal,
+            f = dirFrom(b.yaw, 0);
+          let best = null,
+            bd = 1e9;
+          for (const t of G.actors) {
+            if (!t.alive || t.team !== "T") continue;
+            const dx = t.x - b.x,
+              dz = t.z - b.z,
+              d = Math.hypot(dx, dz);
+            if (d > 45 || d > bd) continue;
+            const h = t.prop >= 0 ? PH.dims(t).h : 1.4;
+            if (!los(b.x, ey, b.z, t.x, t.y + h * 0.6, t.z)) continue;
+            if (smokeBlocks(b.x, ey, b.z, t.x, t.y + h * 0.6, t.z)) continue;
+            const facing = (dx * f[0] + dz * f[2]) / (d || 1),
+              sp = Math.hypot(t.vx || 0, t.vz || 0);
+            let seen = false;
+            if (ai.target === t && G.time - (ai.phSeenT || -9) < 2.5) seen = "track";
+            else if (t.hurtT > 0 && d < 30) seen = "hurt";
+            else if (sp > 1.6 && d < 22 && facing > 0.35) seen = "moving";
+            else if (d < 1.0 && facing > 0.3 && Math.random() < 0.15) seen = "close"; // bumped right into it
+            else if (facing > 0.7 && d < 12) {
+              // studying an object: small chance per scan (~0.1–0.2 s) to realise it is a prop
+              const p = (0.003 + 0.011 * (1 - d / 12)) * clamp(0.45 / (D.react || 0.45), 0.5, 1.6);
+              seen = Math.random() < p ? "study" : false;
+            }
+            if (seen) {
+              best = t;
+              bd = d;
+              if (seen !== "track") ai.phWhy = seen + (t.propLock ? "/locked" : "/free") + "@" + G.time.toFixed(0);
+            }
+          }
+          if (best) ai.phSeenT = G.time;
+          return best;
+        };
+        // bots aim at the middle of the object
+        const _aim = aimAt;
+        aimAt = function (b, t, dt, D) {
+          if (PH.on() && t && t.team === "T" && t.prop >= 0) {
+            const q = Object.create(t);
+            q.y = t.y + PH.dims(t).h * 0.5 - 1.0;
+            q.crouch = false;
+            const hp = b.ai.headPref;
+            b.ai.headPref = false;
+            const r = _aim(b, q, dt, D);
+            b.ai.headPref = hp;
+            return r;
+          }
+          return _aim(b, t, dt, D);
+        };
+        // hitbox = the object's bounding box (no headshots on a barrel)
+        const _rva = rayVsActor;
+        rayVsActor = function (ox, oy, oz, dx, dy, dz, t, maxT) {
+          if (!(G.mode === "prophunt" && t.team === "T" && t.prop >= 0)) return _rva(ox, oy, oz, dx, dy, dz, t, maxT);
+          const m = PH.dims(t),
+            hx = Math.max(m.w, m.d) / 2,
+            lo = [t.x - hx, t.y, t.z - hx],
+            hi = [t.x + hx, t.y + m.h, t.z + hx],
+            o = [ox, oy, oz],
+            dv = [dx, dy, dz];
+          let t0 = 0,
+            t1 = maxT;
+          for (let i = 0; i < 3; i++) {
+            if (Math.abs(dv[i]) < 1e-9) {
+              if (o[i] < lo[i] || o[i] > hi[i]) return null;
+              continue;
+            }
+            let a = (lo[i] - o[i]) / dv[i],
+              b = (hi[i] - o[i]) / dv[i];
+            if (a > b) [a, b] = [b, a];
+            t0 = Math.max(t0, a);
+            t1 = Math.min(t1, b);
+            if (t0 > t1) return null;
+          }
+          return t0 > 0 && t0 < maxT ? { t: t0, head: false, part: "body" } : null;
+        };
+        const _fb = fireBullet;
+        fireBullet = function (a, w, yaw, pitch, spread, first, pellet) {
+          const end = _fb(a, w, yaw, pitch, spread, first, pellet);
+          if (PH.on() && a.team === "CT" && !a.remote && (a.isPlayer || !Net.client)) PH.decoyHit(a, end);
+          return end;
+        };
+        // draw props instead of animals
+        const _da = drawActor;
+        drawActor = function (b, a) {
+          if (G.mode === "prophunt" && a.team === "T" && a.prop >= 0) {
+            if (a.alive) PH.drawProp(b, a.prop, a.x, a.y, a.z, a.propLock ? a.propYaw : a.yaw, a.propS);
+            return;
+          }
+          _da(b, a);
+        };
+        const _dw = drawWorldDynamic;
+        drawWorldDynamic = function (b, dt, cam) {
+          _dw(b, dt, cam);
+          if (!PH.on()) return;
+          for (const q of G.ph.decoys) PH.drawProp(b, q.t, q.x, q.y, q.z, q.yaw, q.s);
+          const P = G.player;
+          if (P && P.alive && P.team === "T" && P.prop >= 0) {
+            PH.drawProp(b, P.prop, P.x, P.y, P.z, P.propLock ? P.propYaw : P.yaw, P.propS);
+            const q = PH.aimObj;
+            if (q) {
+              const c = PH.CAT[q.t];
+              b.box(q.x, q.y + c.h * q.s + 0.3 + Math.sin(G.time * 4) * 0.05, q.z, 0.14, 0.14, 0.14, [1, 0.85, 0.2], 1, G.time * 3, 0.785);
+            }
+          }
+        };
+        const _dv = drawViewModel;
+        drawViewModel = function (b, a, dt) {
+          if (PH.on() && a.team === "T") return;
+          return _dv(b, a, dt);
+        };
+        // scenery is part of the static world (rebuilt each round)
+        const _bs = buildStatic;
+        buildStatic = function () {
+          _bs();
+          const ph = G.ph;
+          if (G.mode !== "prophunt" || !ph || ph.mapIdx !== G.mapIdx || !ph.scen.length) return;
+          const b = Renderer.layers.static;
+          for (const o of ph.scen) PH.drawProp(b, o.t, o.x, o.y, o.z, o.yaw, o.s);
+          Renderer.commitStatic();
+        };
+        // third-person camera for props
+        const _cs = cameraSetup;
+        cameraSetup = function () {
+          const P = G.player;
+          if (PH.on() && P && P.alive && P.team === "T" && P.prop >= 0) {
+            const m = PH.dims(P),
+              yaw = P.yaw,
+              pitch = P.pitch,
+              f = dirFrom(yaw, pitch),
+              px = P.x,
+              py = P.y + Math.max(0.9, m.h * 0.85) + 0.25,
+              pz = P.z,
+              dist = 2.4 + Math.max(m.h, m.r * 2) * 0.9;
+            let t = Math.min(dist, rayWorld(px, py, pz, -f[0], -f[1], -f[2], dist));
+            // keep the camera out of scenery / decoys too (ray vs bounding spheres)
+            const bx = -f[0],
+              by = -f[1],
+              bz = -f[2];
+            const clip = (q) => {
+              const c = PH.CAT[q.t];
+              if (!c || Math.abs(q.x - px) > dist + 2 || Math.abs(q.z - pz) > dist + 2) return;
+              const r = Math.max(c.r, (c.h / 2) * 0.8) * q.s * 0.8,
+                ox = q.x - px,
+                oy = q.y + (c.h * q.s) / 2 - py,
+                oz = q.z - pz,
+                tc = ox * bx + oy * by + oz * bz;
+              if (tc <= 0) return;
+              const d2 = ox * ox + oy * oy + oz * oz - tc * tc;
+              if (d2 > r * r) return;
+              if (ox * ox + oy * oy + oz * oz < r * r) return; // we are inside it (own disguise spot)
+              const te = tc - Math.sqrt(r * r - d2);
+              if (te > 0.2 && te < t) t = te;
+            };
+            for (const q of G.ph.scen) clip(q);
+            for (const q of G.ph.decoys) clip(q);
+            t = Math.max(0.3, t - 0.25);
+            const x = px - f[0] * t,
+              y = Math.max(0.25, py - f[1] * t),
+              z = pz - f[2] * t;
+            G.spectating = null;
+            G.camPos = [x, y, z];
+            G.camYaw = yaw;
+            G.camPitch = pitch;
+            return [x, y, z, yaw, pitch, 0];
+          }
+          return _cs();
+        };
+        // radar: props are never "spotted"
+        const _se = spotEnemies;
+        spotEnemies = function (dt) {
+          _se(dt);
+          if (PH.on()) for (const a of G.actors) if (a.team === "T") a.spotT = -99;
+        };
+        // animal skills are off; F = decoy (props) / scanner (hunters)
+        const _sr = Skills.request.bind(Skills),
+          _scu = Skills.canUse.bind(Skills),
+          _si = Skills.intro ? Skills.intro.bind(Skills) : null;
+        Skills.request = function (P) {
+          if (G.mode === "prophunt") return PH.act(P && P.team === "T" ? "decoy" : "scan");
+          return _sr(P);
+        };
+        Skills.canUse = function (a) {
+          return G.mode === "prophunt" ? false : _scu(a);
+        };
+        if (_si)
+          Skills.intro = function () {
+            if (G.mode === "prophunt") return;
+            return _si();
+          };
+        // keyboard: props use R / F / E, hunters F
+        window.addEventListener(
+          "keydown",
+          (e) => {
+            if (!PH.on() || G.state !== "play" || Chat.open || e.repeat) return;
+            const P = G.player;
+            if (!P || !P.alive) return;
+            let op = null;
+            if (P.team === "T") {
+              if (e.code === "KeyR") op = "random";
+              else if (e.code === "KeyF") op = "decoy";
+              else if (e.code === "KeyE") op = "lock";
+              else if (/^Digit[1-6]$/.test(e.code) || ["KeyQ", "KeyB", "KeyT", "KeyC"].includes(e.code)) op = "-";
+            } else if (e.code === "KeyF") op = "scan";
+            if (!op) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (op !== "-") PH.act(op);
+          },
+          true,
+        );
+        // touch buttons
+        const _td = TC.down;
+        TC.down = function (a) {
+          const P = G.player;
+          if (PH.on() && P && P.alive) {
+            if (P.team === "T") {
+              if (a === "fire" || a === "fireL") return void (G.input.press = true);
+              if (a === "aim") return PH.act("lock");
+              if (a === "reload") return PH.act("random");
+              if (a === "nade" || a === "util") return PH.act("decoy");
+              if (a === "switch" || a === "crouch") return;
+            } else if (a === "nade" || a === "util") return PH.act("scan");
+          }
+          return _td.call(this, a);
+        };
+        // network: snapshot extras + events + host messages
+        const _as = Net.applySnap.bind(Net);
+        Net.applySnap = function (s) {
+          if (s.m && s.m.ph && G.mode === "prophunt") PH.applyNet(s.m.ph);
+          _as(s);
+        };
+        const _ae = Net.applyEvent.bind(Net);
+        Net.applyEvent = function (ev) {
+          if (ev[0] === "phw") return PH.playWhistle(ev[1], ev[2]);
+          if (ev[0] === "phr") return PH.showRoundWin(ev[1], ev[2], ev[3]);
+          if (ev[0] === "phd") return PH.decoyFx(ev[1], ev[2], ev[3]);
+          return _ae(ev);
+        };
+        const _sm = startMatch;
+        startMatch = function () {
+          G.ph = null;
+          PH.lastRound = -1;
+          PH.loadWhistle();
+          return _sm();
         };
       }
       /* =================== BOOT =================== */
