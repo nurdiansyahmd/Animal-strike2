@@ -3079,6 +3079,113 @@
           display: flex;
         }
       }
+      /* ---------- v4.0 touch layout editor + opacity ---------- */
+      #touch .tcb {
+        opacity: var(--tco, 0.85);
+      }
+      #touch .tcb.tc-hid {
+        display: none !important;
+      }
+      #touch.edit {
+        display: block !important;
+        z-index: 300;
+        background:
+          linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 5% 10%,
+          linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 5% 10%,
+          rgba(8, 12, 20, 0.9);
+      }
+      #touch.edit .tc-top,
+      #touch.edit .tc-pad,
+      #touch.edit .tc-jb {
+        display: none !important;
+      }
+      #touch.edit .tcb[data-s] {
+        display: flex !important;
+        opacity: 1;
+        cursor: move;
+      }
+      #touch.edit .tcb.tc-hid {
+        opacity: 0.3;
+        border-style: dashed;
+      }
+      #touch.edit .tcb[data-s]::after {
+        content: attr(data-n);
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        transform: translateX(-50%);
+        margin-top: 3px;
+        font-size: 10px;
+        font-weight: 700;
+        white-space: nowrap;
+        color: #cfe3ff;
+        text-shadow: 0 1px 2px #000;
+        pointer-events: none;
+      }
+      #touch.edit .tcb.sel {
+        border-color: #ffd23f;
+        box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.5);
+      }
+      #tcEd {
+        display: none;
+        position: fixed;
+        left: 50%;
+        top: 6px;
+        transform: translateX(-50%);
+        z-index: 301;
+        width: min(96vw, 860px);
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        padding: 7px 10px;
+        border-radius: 10px;
+        background: rgba(16, 22, 34, 0.96);
+        border: 1px solid #2c3c56;
+        color: #e8eef8;
+        font-size: 12px;
+      }
+      #tcEd b {
+        color: #ffd23f;
+        letter-spacing: 1px;
+      }
+      #tcEd #tcEdName {
+        min-width: 120px;
+        opacity: 0.85;
+      }
+      #tcEd label {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      #tcEd input[type="range"] {
+        width: 110px;
+      }
+      #tcEd button {
+        padding: 5px 10px;
+        font-size: 12px;
+        border-radius: 7px;
+      }
+      #tcEd button:disabled {
+        opacity: 0.4;
+      }
+      #tcEd button.ok {
+        background: #1f8f4a;
+        border-color: #39c06c;
+        color: #fff;
+      }
+      #tcEd .sp {
+        flex: 1;
+      }
+      .sec .tc-sbtns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-top: 6px;
+      }
+      .sec .tc-sbtns small {
+        opacity: 0.7;
+      }
     </style>
   </head>
   <body>
@@ -4639,6 +4746,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         touchSens: 1,
         touchSize: 1,
         touchFull: true,
+        touchOpacity: 0.85, // v4.0
+        touchLayout: null, // v4.0 custom button positions { action: { x %, y %, s, h } }
+        gyroOn: false, // v4.0 gyro aiming
+        gyroMode: "always", // always · ads
+        gyroSens: 1,
+        gyroAdsSens: 0.8,
+        gyroPitch: true,
+        gyroInvX: false,
+        gyroInvY: false,
+        gyroSmooth: 0.3,
+        gyroDead: 1,
         difficulty: "normal",
         viewBob: true,
         adsMode: "hold",
@@ -14141,7 +14259,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (dt <= 0) dt = 0.001;
         if (G.mode === "type") CT.tick(dt);
         Music.tick(dt);
-        TC.tick();
+        TC.tick(dt);
         fpsAcc += dt;
         fpsN++;
         if (fpsAcc > 0.5) {
@@ -16467,6 +16585,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               ["touchSens", "Touch look sensitivity", "range", 0.3, 3, 0.05],
               ["touchSize", "Touch button size", "range", 0.7, 1.3, 0.05],
               ["touchFull", "Fullscreen + landscape on phone", "check"],
+              ["touchOpacity", "Touch button opacity", "range", 0.2, 1, 0.05],
+            ],
+          ],
+          [
+            "Gyroscope (phone)",
+            [
+              ["gyroOn", "Gyro aiming", "check"],
+              ["gyroMode", "Gyro active", "select", [["always", "Always"], ["ads", "Only while aiming (ADS / scope)"]]],
+              ["gyroSens", "Gyro sensitivity", "range", 0.1, 3, 0.05],
+              ["gyroAdsSens", "Gyro sensitivity — ADS / scope", "range", 0.1, 3, 0.05],
+              ["gyroPitch", "Gyro up / down (vertical)", "check"],
+              ["gyroInvX", "Invert gyro horizontal", "check"],
+              ["gyroInvY", "Invert gyro vertical", "check"],
+              ["gyroSmooth", "Gyro smoothing", "range", 0, 0.9, 0.05],
+              ["gyroDead", "Gyro deadzone (anti-shake, °/s)", "range", 0, 5, 0.1],
             ],
           ],
         ],
@@ -16490,6 +16623,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   inp = `<select id="s_${k}">${a.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>`;
                 h += `<label class="row"><span>${label}</span><span class="ctl">${inp}</span></label>`;
               }
+              if (sec === "Touch / Mobile")
+                h += `<div class="presets tc-sbtns"><button id="sTcEdit">✥ Edit button layout</button><button id="sTcReset">↺ Reset layout</button></div>`;
+              if (sec === "Gyroscope (phone)")
+                h += `<div class="presets tc-sbtns"><button id="sGyroPerm">🌀 Allow gyro (iPhone)</button><small id="sGyroSt"></small></div>`;
               h += "</div>";
             }
             h += `<div class="sec"><button id="sReset" class="ghost">Reset to defaults</button></div>`;
@@ -16525,6 +16662,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     S.gfx = "custom";
                   if (k === "volume") Snd.setVol(S.volume);
                   if (k.startsWith("touch")) TC.apply();
+                  if (k.startsWith("gyro")) {
+                    TC.gyroApply(true);
+                    setTimeout(() => TC.gyroStatus(), 300);
+                  }
                   if (
                     (k === "gfx" || k === "skyDecor") &&
                     W.ch &&
@@ -16576,8 +16717,24 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   this.sync();
                 }),
             );
+            $("sTcEdit").onclick = () => TC.openEditor();
+            $("sTcReset").onclick = () => {
+              S.touchLayout = null;
+              saveSettings();
+              TC.relayout();
+              UI.toast("Touch layout reset to default");
+            };
+            $("sGyroPerm").onclick = () => {
+              S.gyroOn = true;
+              saveSettings();
+              TC.gyroApply(true);
+              this.sync();
+              TC.gyroStatus();
+            };
             $("sReset").onclick = () => {
               Object.assign(S, DEFAULTS);
+              TC.apply();
+              TC.relayout();
               saveSettings();
               Snd.setVol(S.volume);
               if (W.ch) buildStatic();
@@ -16585,6 +16742,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             };
           }
           this.sync();
+          TC.gyroStatus();
         },
         sync() {
           for (const [, list] of this.fields)
@@ -16606,7 +16764,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                             k === "chAlpha" ||
                             k === "volume" ||
                             k === "touchSens" ||
-                            k === "touchSize"
+                            k === "touchSize" ||
+                            k === "touchOpacity" ||
+                            k.startsWith("gyro")
                             ? 2
                             : k === "chThick"
                               ? 1
@@ -20814,6 +20974,288 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (cb) cb.classList.toggle("tg", this.crouch);
         },
       };
+      /* =====================================================================
+         v4.0 GYRO AIMING + TOUCH LAYOUT EDITOR
+         · gyro uses devicemotion.rotationRate (deg/s) → relative aim like PUBG/CODM
+           landscape mapping: turn left/right = rotation around the screen's vertical axis,
+           tilt top edge away/toward you = look up/down (auto-flips for both landscape sides)
+         · iPhone needs a permission tap (DeviceMotionEvent.requestPermission, HTTPS only)
+         · layout editor: drag buttons, change size per button, hide/show, reset; saved per browser
+         ===================================================================== */
+      Object.assign(TC, {
+        gy: { on: false, asked: false, granted: false, yaw: 0, pitch: 0, t: 0, has: false },
+        editing: false,
+        ed: null,
+        NAMES: { fire: "Fire", fireL: "Fire (left)", jump: "Jump", aim: "Aim / Scope", reload: "Reload", crouch: "Crouch", switch: "Switch weapon", nade: "Grenade", util: "Utility", e: "Use / Plant", g: "Place (zombie)" },
+        /* ---------------- gyro ---------------- */
+        gyroNeedsPerm() {
+          return typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function";
+        },
+        gyroApply(fromUser) {
+          if (!S.gyroOn) return;
+          if (this.gy.on) return;
+          if (this.gyroNeedsPerm() && !this.gy.granted) {
+            if (!fromUser) return; // iOS: must come from a tap
+            this.gy.asked = true;
+            DeviceMotionEvent.requestPermission()
+              .then((st) => {
+                if (st === "granted") {
+                  this.gy.granted = true;
+                  this.gyroListen();
+                  UI.toast("🌀 Gyro aiming enabled");
+                } else UI.toast("🌀 Gyro blocked — allow Motion & Orientation access for this site");
+                this.gyroStatus();
+              })
+              .catch(() => this.gyroStatus());
+            return;
+          }
+          this.gyroListen();
+        },
+        gyroListen() {
+          if (this.gy.on) return;
+          this.gy.on = true;
+          window.addEventListener("devicemotion", (e) => {
+            const r = e.rotationRate;
+            if (!r || (r.beta === null && r.gamma === null)) return;
+            const g = this.gy;
+            g.has = true;
+            g.t = performance.now();
+            // screen orientation: 90 = landscape (top of phone to the left), 270/-90 = other side
+            const o = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle : +window.orientation || 90;
+            const s = o === 270 || o === -90 ? -1 : 1;
+            let y = (r.beta || 0) * s, // deg/s · + = turn left
+              p = -(r.gamma || 0) * s; // deg/s · + = look up
+            if (o === 0 || o === 180) {
+              // portrait fallback (tablets): vertical axis = device y
+              const q = o === 180 ? -1 : 1;
+              y = (r.gamma || 0) * q;
+              p = (r.beta || 0) * q;
+            }
+            const sm = clamp(+S.gyroSmooth || 0, 0, 0.9);
+            g.yaw += (y - g.yaw) * (1 - sm);
+            g.pitch += (p - g.pitch) * (1 - sm);
+          });
+          this.gyroStatus();
+        },
+        gyroStatus() {
+          const el = $("sGyroSt");
+          if (!el) return;
+          el.textContent = !S.gyroOn
+            ? "Gyro is off"
+            : this.gy.has
+              ? "✔ Gyro working"
+              : this.gyroNeedsPerm() && !this.gy.granted
+                ? "Tap “Allow gyro” to grant access (iPhone)"
+                : this.gy.on
+                  ? "Waiting for sensor data… (needs HTTPS + a phone)"
+                  : "Gyro ready";
+        },
+        gyroTick(dt) {
+          const P = G.player,
+            g = this.gy;
+          if (!S.gyroOn || !g.on || !this.shown || this.editing || !P || !P.alive || G.state !== "play" || G.paused) return;
+          if (performance.now() - g.t > 150) return; // stale sensor (no fresh data)
+          const w = WEAPONS[P.cur],
+            ads = (w.scope && P.scoped > 0) || !!P.ads;
+          if (S.gyroMode === "ads" && !ads) return;
+          const dz = +S.gyroDead || 0,
+            DEG = Math.PI / 180;
+          const ry = Math.abs(g.yaw) < dz ? 0 : g.yaw - Math.sign(g.yaw) * dz,
+            rp = Math.abs(g.pitch) < dz ? 0 : g.pitch - Math.sign(g.pitch) * dz;
+          const zoom = zoomVFov() / (G.baseVFov || 1);
+          const k = DEG * dt * (ads ? +S.gyroAdsSens || 1 : +S.gyroSens || 1) * Math.min(1, zoom);
+          P.yaw += ry * k * (S.gyroInvX ? -1 : 1);
+          if (S.gyroPitch) P.pitch = clamp(P.pitch + rp * k * (S.gyroInvY ? -1 : 1), -1.5, 1.5);
+        },
+        /* ---------------- layout ---------------- */
+        applyLayout(L) {
+          L = L || {};
+          document.querySelectorAll("#touch .tcb[data-s]").forEach((b) => {
+            const a = b.dataset.a,
+              o = L[a],
+              base = +b.dataset.s;
+            b.classList.toggle("tc-hid", !!(o && o.h));
+            if (!o || o.x === undefined) {
+              const sc = o && o.s ? o.s : 1;
+              b.style.width = b.style.height = `calc(${base * sc}vmin * var(--tcs))`;
+              return;
+            }
+            b.style.left = o.x + "%";
+            b.style.top = o.y + "%";
+            b.style.right = b.style.bottom = "auto";
+            b.style.transform = "translate(-50%,-50%)";
+            b.style.width = b.style.height = `calc(${base * (o.s || 1)}vmin * var(--tcs))`;
+          });
+        },
+        relayout() {
+          this.build();
+          this.applyLayout(this.editing ? this.ed.L : S.touchLayout);
+        },
+        openEditor() {
+          this.editing = true;
+          this.ed = { L: JSON.parse(JSON.stringify(S.touchLayout || {})), sel: null, drag: null };
+          this.release();
+          const t = $("touch");
+          t.classList.add("edit");
+          t.dataset.m = "edit";
+          t.style.display = "block";
+          this.relayout();
+          $("tcEd").style.display = "flex";
+          this.edSel(null);
+        },
+        closeEditor(save) {
+          if (save) {
+            S.touchLayout = Object.keys(this.ed.L).length ? this.ed.L : null;
+            saveSettings();
+            UI.toast("✔ Touch layout saved");
+          }
+          this.editing = false;
+          this.ed = null;
+          const t = $("touch");
+          t.classList.remove("edit");
+          t.style.display = "none";
+          this.shown = false;
+          this.mode = "";
+          $("tcEd").style.display = "none";
+          this.relayout();
+        },
+        edSel(a) {
+          this.ed.sel = a;
+          document.querySelectorAll("#touch .tcb.sel").forEach((b) => b.classList.remove("sel"));
+          const b = a && document.querySelector(`#touch .tcb[data-a="${a}"]`);
+          if (b) b.classList.add("sel");
+          const o = (a && this.ed.L[a]) || {};
+          $("tcEdName").textContent = a ? this.NAMES[a] || a : "Tap a button to select · drag to move";
+          $("tcEdSize").disabled = $("tcEdHide").disabled = $("tcEdRes").disabled = !a;
+          $("tcEdSize").value = o.s || 1;
+          $("tcEdSzV").textContent = Math.round((o.s || 1) * 100) + "%";
+          $("tcEdHide").textContent = o.h ? "👁 Show" : "🚫 Hide";
+        },
+        edDown(e) {
+          const b = e.target.closest && e.target.closest(".tcb[data-s]");
+          if (!b) return this.edSel(null);
+          const a = b.dataset.a,
+            r = b.getBoundingClientRect();
+          this.edSel(a);
+          this.ed.drag = { id: e.pointerId, a, b, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2) };
+        },
+        edMove(e) {
+          const d = this.ed && this.ed.drag;
+          if (!d || d.id !== e.pointerId) return;
+          const r = d.b.getBoundingClientRect(),
+            hw = r.width / 2,
+            hh = r.height / 2;
+          const cx = clamp(e.clientX - d.dx, hw, innerWidth - hw),
+            cy = clamp(e.clientY - d.dy, hh, innerHeight - hh);
+          const o = this.ed.L[d.a] || (this.ed.L[d.a] = {});
+          o.x = Math.round((cx / innerWidth) * 1000) / 10;
+          o.y = Math.round((cy / innerHeight) * 1000) / 10;
+          this.applyLayout(this.ed.L);
+          d.b.classList.add("sel");
+        },
+        edUp(e) {
+          if (this.ed && this.ed.drag && this.ed.drag.id === e.pointerId) this.ed.drag = null;
+        },
+        initEditor() {
+          const ed = document.createElement("div");
+          ed.id = "tcEd";
+          ed.innerHTML =
+            `<b>✥ TOUCH LAYOUT</b><span id="tcEdName"></span>` +
+            `<label>Size <input id="tcEdSize" type="range" min="0.6" max="1.8" step="0.05"><i id="tcEdSzV"></i></label>` +
+            `<button id="tcEdHide"></button><button id="tcEdRes">↺ Button</button>` +
+            `<span class="sp"></span><button id="tcEdAll" class="ghost">Reset all</button><button id="tcEdCancel" class="ghost">Cancel</button><button id="tcEdSave" class="ok">✔ Save</button>`;
+          document.body.appendChild(ed);
+          const cur = () => this.ed.L[this.ed.sel] || (this.ed.L[this.ed.sel] = {});
+          $("tcEdSize").oninput = (e) => {
+            if (!this.ed.sel) return;
+            cur().s = +e.target.value;
+            $("tcEdSzV").textContent = Math.round(cur().s * 100) + "%";
+            this.applyLayout(this.ed.L);
+          };
+          $("tcEdHide").onclick = () => {
+            if (!this.ed.sel) return;
+            cur().h = !cur().h;
+            this.applyLayout(this.ed.L);
+            this.edSel(this.ed.sel);
+          };
+          $("tcEdRes").onclick = () => {
+            if (!this.ed.sel) return;
+            delete this.ed.L[this.ed.sel];
+            const a = this.ed.sel;
+            this.relayout();
+            this.edSel(a);
+          };
+          $("tcEdAll").onclick = () => {
+            this.ed.L = {};
+            this.relayout();
+            this.edSel(null);
+          };
+          $("tcEdCancel").onclick = () => this.closeEditor(false);
+          $("tcEdSave").onclick = () => this.closeEditor(true);
+          // mouse support so the layout can also be edited on PC
+          const root = $("touch"),
+            m = (e) => ({ pointerId: "m", clientX: e.clientX, clientY: e.clientY, target: e.target });
+          root.addEventListener("mousedown", (e) => this.editing && this.edDown(m(e)));
+          window.addEventListener("mousemove", (e) => this.editing && this.edMove(m(e)));
+          window.addEventListener("mouseup", (e) => this.editing && this.edUp(m(e)));
+        },
+      });
+      // route touches to the editor while it is open + run gyro every frame
+      {
+        const _d = TC.pdown,
+          _m = TC.pmove,
+          _u = TC.pup,
+          _t = TC.tick,
+          _dn = TC.down,
+          _b = TC.build;
+        TC.pdown = function (e) {
+          return this.editing ? this.edDown(e) : _d.call(this, e);
+        };
+        TC.pmove = function (e) {
+          return this.editing ? this.edMove(e) : _m.call(this, e);
+        };
+        TC.pup = function (e) {
+          return this.editing ? this.edUp(e) : _u.call(this, e);
+        };
+        TC.tick = function (dt) {
+          if (this.editing) return;
+          _t.call(this);
+          if (this.shown) {
+            const gb = document.querySelector('#touch [data-a="gyro"]');
+            if (gb) gb.classList.toggle("tg", !!S.gyroOn && this.gy.on);
+          }
+          this.gyroTick(dt || 0);
+        };
+        TC.down = function (a) {
+          if (a === "gyro") {
+            S.gyroOn = !S.gyroOn;
+            saveSettings();
+            if (S.gyroOn) this.gyroApply(true);
+            UI.toast(S.gyroOn ? "🌀 Gyro ON" + (S.gyroMode === "ads" ? " (while aiming)" : "") : "🌀 Gyro OFF");
+            return;
+          }
+          return _dn.call(this, a);
+        };
+        TC.build = function () {
+          _b.call(this);
+          // base sizes + names for the layout editor, gyro quick toggle in the top bar
+          const S0 = { fireL: 14, fire: 22, jump: 12, aim: 12, reload: 11, crouch: 11, switch: 10, nade: 10, util: 10, e: 11, g: 11 };
+          document.querySelectorAll("#touch .tcb[data-a]").forEach((b) => {
+            const a = b.dataset.a;
+            if (S0[a]) {
+              b.dataset.s = S0[a];
+              b.dataset.n = this.NAMES[a] || a;
+            }
+          });
+          const top = document.querySelector("#touch .tc-top");
+          if (top && !top.querySelector('[data-a="gyro"]')) top.insertAdjacentHTML("beforeend", `<button class="tcb" data-a="gyro">🌀</button>`);
+        };
+        const _ap = TC.apply;
+        TC.apply = function () {
+          _ap.call(this);
+          document.documentElement.style.setProperty("--tco", String(clamp(+S.touchOpacity || 0.85, 0.2, 1)));
+        };
+      }
       /* =================== BOOT =================== */
       (async function boot() {
         // ?renderer=classic|three in the URL overrides the setting (handy for testing)
@@ -20862,6 +21304,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         Menu.build();
         OnlineUI.build();
         TC.init(); // v3.9 mobile / touch
+        TC.initEditor(); // v4.0 layout editor
+        TC.applyLayout(S.touchLayout);
+        TC.apply();
+        TC.gyroApply(false); // Android: starts right away · iPhone: waits for a tap
+        window.addEventListener("touchend", () => S.gyroOn && !TC.gy.on && TC.gyroApply(true), true);
         loadMap(G.mapIdx);
         UI.showScreen("online"); // v3.0: the lobby is the first page
         OnlineUI.ensure(true);
