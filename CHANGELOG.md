@@ -1,0 +1,80 @@
+# Animal Strike — Changelog
+
+All notable changes to the game. The newest version is on top.
+The in-game **📰 News** popup shows the same list.
+
+## v4.3 — Game Guide & News (2026-11-05)
+
+- New 📖 Guide button in the lobby and room: how to play, controls, every game mode, weapons, equipment and more
+- New 📰 News popup when you enter the lobby after an update (also available from the News button)
+- Project now includes CHANGELOG.md with the full update history
+
+## v4.2 — Prop Hunt: 1 Hunter vs everyone (2026-11-05)
+
+- Each round starts with ONE random Hunter — every other player is a Prop
+- A Prop that is found becomes a Hunter on the spot and helps find the rest
+- Winner is HUNTERS vs PROPS (rounds won by each side)
+- Bots fill the match up to 8 players · hunt time 180 s (270 s on large maps)
+- Maps are about twice as full: 14 new objects (38 in total) incl. benches, lamp posts, hydrants, sunflowers, doghouses, snowmen
+
+## v4.1 — New mode: Prop Hunt (2026-11-05)
+
+- Props disguise as any object or plant on the map · Hunters must find them
+- 30 s hide phase · Props whistle every 20 s — the whistle gets quieter with distance (Assets/Audio/Whistle.mp3)
+- Props: copy aimed object, random object, lock in place, decoys · third-person camera
+- Hunters: P90 + Desert Eagle with unlimited reserve + prop scanner
+
+## v4.0 — Gyro aiming & touch layout editor (2026-11-04)
+
+- Gyroscope aiming on phones (always or only while aiming) with sensitivity, smoothing and deadzone
+- iPhone fix: correct gyro axes on iOS Safari + manual axis / swap / invert options
+- Touch layout editor: move, resize and hide every touch button · button opacity
+
+## v3.9 — Mobile & tablet support
+
+- Touch controls: joystick, look, fire, aim, jump, crouch, reload, grenades
+- Fullscreen + landscape on phones, 'rotate your phone' screen
+
+## v3.8 — Nickname
+
+- Choose your own nickname on your first visit
+
+## v3.7 — Music
+
+- Background music in the lobby and room with volume and on/off settings
+
+## v3.6 — CS:GO weapon system & Dust II
+
+- Every CS:GO gun, Incendiary, Decoy and Zeus x27
+- CS:GO damage, armor, range and hit groups
+- New map: Dust II
+
+## v3.4 — Free For All & match length
+
+- New mode: Free For All
+- Kill limit (TDM/FFA) and number of rounds (Bomb Mission)
+
+## v3.2 — Counter Type
+
+- New mode: Counter Type — eliminate enemies by typing the 4-digit code on their head
+
+## v3.1 — Weapon stats
+
+- Full stat sheet for every gun: falloff, spread, recoil patterns, bullet drop, wall penetration
+
+## v3.0 — Lobby first
+
+- The lobby is the first page · BOT room to play offline against bots
+
+## v2.9 — Online lobby & room
+
+- Room browser, room chat, team slots, passwords, ready state, kick
+
+## v2.8 — Big update
+
+- Weapon classes, weapon mods, 2-storey buildings with stairs, special weapons, zombie rounds
+
+## v2.2 — Zombie defenses
+
+- Turrets, mounted guns, traps, barriers, scrap & upgrades · K/D/A, MVP, multi-kills
+
