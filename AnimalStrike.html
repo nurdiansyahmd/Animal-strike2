@@ -4778,7 +4778,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "4.1"; // v4.1: Prop Hunt (network data changed)
+      const GAME_VERSION = "4.2"; // v4.2: Prop Hunt 1 hunter vs all
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
         ROUND_OPTS = [3, 5, 7, 9];
@@ -13817,6 +13817,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             P.kills +
             ")";
           Snd.play("lose");
+        } else if (G.mode === "prophunt") {
+          // v4.2: HUNTERS vs PROPS — rounds won by each side
+          title = win === "CT" ? "🔫 HUNTERS WIN THE MATCH" : win === "T" ? "🎭 PROPS WIN THE MATCH" : "DRAW";
+          const best = [...G.actors].sort((a, b) => b.kills - a.kills)[0];
+          sub =
+            "Rounds  🎭 Props " + G.score.T + " : " + G.score.CT + " Hunters 🔫 · you found " + P.kills + " prop" + (P.kills === 1 ? "" : "s") +
+            (best && best.kills ? " · best hunter: " + best.name + " (" + best.kills + ")" : "");
+          Snd.play("win");
         } else if (G.mode === "ffa") {
           const W = G.actors.find((a) => a.team === win),
             rank = [...G.actors].filter((a) => !a.clone).sort((a, b) => b.kills - a.kills).indexOf(P) + 1;
@@ -15272,6 +15280,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const teams =
           G.mode === "zombie"
             ? [["CT", "Survivors"]]
+            : G.mode === "prophunt"
+              ? [
+                  ["CT", "🔫 HUNTERS — " + G.score.CT + " rounds"],
+                  ["T", "🎭 PROPS — " + G.score.T + " rounds"],
+                ]
             : [
                 ["T", TEAM_NAME.T + " — " + G.score.T],
                 ["CT", TEAM_NAME.CT + " — " + G.score.CT],
@@ -21331,7 +21344,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return G.mode === "prophunt" && (G.state === "play" || G.state === "over") && !!G.ph;
         },
         fresh() {
-          return { propSide: "T", hide: this.HIDE, whistleT: this.WHISTLE, roundTime: 150, seed: 0, scen: [], cell: new Map(), decoys: [], wq: [], mapIdx: -1, hadProps: 0 };
+          return { propSide: "T", hide: this.HIDE, whistleT: this.WHISTLE, roundTime: 180, seed: 0, scen: [], cell: new Map(), blocked: new Set(), decoys: [], wq: [], mapIdx: -1, hadProps: 0 };
         },
         other(s) {
           return s === "T" ? "CT" : "T";
@@ -21386,6 +21399,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             { n: "Wheelbarrow", p: [[0, 0.46, 0.05, 0.6, 0.3, 0.9, [0.3, 0.46, 0.26]], [0, 0.18, -0.48, 0.08, 0.36, 0.36, DK], [0.22, 0.48, 0.62, 0.05, 0.05, 0.5, WDD], [-0.22, 0.48, 0.62, 0.05, 0.05, 0.5, WDD], [0.2, 0.17, 0.32, 0.05, 0.34, 0.05, DK], [-0.2, 0.17, 0.32, 0.05, 0.34, 0.05, DK]] },
             { n: "Water Trough", p: [[0, 0.3, 0, 1.4, 0.6, 0.62, WD, 3], [0, 0.58, 0, 1.28, 0.04, 0.5, [0.3, 0.55, 0.85]]] },
             { n: "Flower Bed", plant: true, p: [[0, 0.12, 0, 1.0, 0.24, 0.6, [0.42, 0.28, 0.16]], [-0.3, 0.32, 0, 0.22, 0.22, 0.22, [0.95, 0.3, 0.45]], [0, 0.34, 0.05, 0.22, 0.24, 0.22, [0.98, 0.85, 0.2]], [0.3, 0.32, -0.05, 0.22, 0.22, 0.22, [0.6, 0.35, 0.95]], [0, 0.26, 0, 0.9, 0.08, 0.5, GR]] },
+            // v4.2 more objects
+            { n: "Bench", p: [[0, 0.42, 0, 1.4, 0.07, 0.42, WD, 3], [0, 0.72, -0.19, 1.4, 0.32, 0.06, WD, 3], [0.6, 0.21, 0, 0.07, 0.42, 0.4, DK], [-0.6, 0.21, 0, 0.07, 0.42, 0.4, DK]] },
+            { n: "Lamp Post", trunk: 0.12, p: [[0, 0.1, 0, 0.32, 0.2, 0.32, DK], [0, 1.25, 0, 0.12, 2.3, 0.12, DK], [0, 2.45, 0, 0.36, 0.3, 0.36, [1, 0.92, 0.6], 1], [0, 2.64, 0, 0.44, 0.08, 0.44, DK]] },
+            { n: "Fire Hydrant", p: [[0, 0.28, 0, 0.3, 0.56, 0.3, RD], [0, 0.6, 0, 0.24, 0.1, 0.24, RD], [0, 0.32, 0, 0.5, 0.1, 0.12, RD], [0, 0.68, 0, 0.1, 0.06, 0.1, MET]] },
+            { n: "Gas Cylinder", p: [[0, 0.5, 0, 0.36, 0.92, 0.36, [0.85, 0.75, 0.2]], [0, 0.5, 0, 0.36, 0.92, 0.36, [0.85, 0.75, 0.2], 0, R45], [0, 1.0, 0, 0.12, 0.12, 0.12, MET]] },
+            { n: "Box Stack", p: [[0.05, 0.35, 0, 0.75, 0.7, 0.75, [0.72, 0.56, 0.36]], [-0.05, 0.98, 0.05, 0.6, 0.56, 0.6, [0.76, 0.6, 0.4], 0, 0.3], [0.05, 0.98, 0.05, 0.62, 0.04, 0.62, [0.85, 0.8, 0.6], 0, 0.3]] },
+            { n: "Sunflower", plant: true, p: [[0, 0.7, 0, 0.06, 1.4, 0.06, GRD], [0.12, 0.6, 0, 0.22, 0.04, 0.12, GR], [0, 1.45, 0.04, 0.42, 0.42, 0.08, [0.98, 0.8, 0.12]], [0, 1.45, 0.08, 0.2, 0.2, 0.04, [0.4, 0.25, 0.1]]] },
+            { n: "Fern", plant: true, p: [[0, 0.2, 0, 0.9, 0.12, 0.25, GR, 0, 0.3], [0, 0.22, 0, 0.9, 0.12, 0.25, GRL, 0, 1.9], [0, 0.26, 0, 0.8, 0.12, 0.25, GRD, 0, 1.1], [0, 0.12, 0, 0.3, 0.24, 0.3, GRD]] },
+            { n: "Watering Can", p: [[0, 0.18, 0, 0.36, 0.36, 0.22, [0.3, 0.55, 0.45]], [0.28, 0.3, 0, 0.3, 0.06, 0.06, [0.3, 0.55, 0.45], 0, 0], [0, 0.42, 0, 0.26, 0.05, 0.05, [0.3, 0.55, 0.45]]] },
+            { n: "Doghouse", p: [[0, 0.42, 0, 0.9, 0.84, 1.0, [0.7, 0.3, 0.2], 3], [0.25, 1.0, 0, 0.6, 0.08, 1.1, [0.35, 0.2, 0.15], 0, 0], [-0.25, 1.0, 0, 0.6, 0.08, 1.1, [0.35, 0.2, 0.15]], [0, 0.32, 0.51, 0.4, 0.5, 0.02, [0.08, 0.06, 0.05]]] },
+            { n: "Stool", p: [[0, 0.5, 0, 0.42, 0.06, 0.42, WD, 3], [0.15, 0.25, 0.15, 0.05, 0.5, 0.05, WDD], [-0.15, 0.25, 0.15, 0.05, 0.5, 0.05, WDD], [0.15, 0.25, -0.15, 0.05, 0.5, 0.05, WDD], [-0.15, 0.25, -0.15, 0.05, 0.5, 0.05, WDD]] },
+            { n: "Fence Piece", p: [[0, 0.45, 0, 1.4, 0.1, 0.05, WD], [0, 0.8, 0, 1.4, 0.1, 0.05, WD], [0.6, 0.5, 0, 0.1, 1.0, 0.1, WDD], [-0.6, 0.5, 0, 0.1, 1.0, 0.1, WDD], [0, 0.5, 0, 0.1, 1.0, 0.1, WDD]] },
+            { n: "Grass Tuft", plant: true, p: [[0, 0.15, 0, 0.5, 0.3, 0.1, GRL, 0, 0.2], [0, 0.15, 0, 0.5, 0.3, 0.1, GR, 0, 1.6], [0, 0.12, 0, 0.45, 0.24, 0.1, GRD, 0, 0.9]] },
+            { n: "Snowman", only: ["snow"], p: [[0, 0.32, 0, 0.66, 0.6, 0.66, WH], [0, 0.85, 0, 0.48, 0.46, 0.48, WH], [0, 1.25, 0, 0.34, 0.34, 0.34, WH], [0, 1.27, 0.2, 0.06, 0.06, 0.16, OR], [0, 1.43, 0, 0.36, 0.06, 0.36, DK], [0, 1.55, 0, 0.24, 0.2, 0.24, DK]] },
+            { n: "Anchor Rope", only: ["docks", "harbor"], p: [[0, 0.12, 0, 0.8, 0.24, 0.8, [0.75, 0.62, 0.4]], [0, 0.12, 0, 0.8, 0.24, 0.8, [0.75, 0.62, 0.4], 0, R45], [0, 0.26, 0, 0.3, 0.04, 0.3, [0.4, 0.33, 0.22]]] },
           ];
           for (const c of L) {
             let w = 0,
@@ -21442,52 +21470,73 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         /* ---------------- scenery generation (seeded, identical everywhere) ---------------- */
         gen(seed) {
+          // v4.2: much denser maps — clusters along walls + free-standing objects in open areas.
+          // A centred solid object only goes where its whole 3×3 neighbourhood is free,
+          // so it can never cut a path in two (pathfinding also steers around it).
           const ph = G.ph,
             R = seeded((seed ^ (G.mapIdx * 7919)) >>> 0);
           ph.scen = [];
           ph.cell = new Map();
+          ph.blocked = new Set();
           ph.mapIdx = G.mapIdx;
-          const cap = W.w > 40 ? 260 : 170,
+          const big = W.w > 40,
+            cap = big ? 520 : 340,
             walk = (x, z) => inB(x, z) && !!W.walk[cellIdx(x, z)];
+          const flat = (i) => W.walk[i] && !W.step[i] && W.lo[i] === 0 && W.hm[i] <= 0.05 && !"TCheaD".includes(W.ch[i]);
           const cand = [];
           for (let z = 1; z < W.h - 1; z++)
             for (let x = 1; x < W.w - 1; x++) {
               const i = cellIdx(x, z);
-              if (!W.walk[i] || W.step[i] || W.lo[i] !== 0 || W.hm[i] > 0.05) continue;
-              if ("TCheaD".includes(W.ch[i])) continue;
+              if (!flat(i)) continue;
               const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => !walk(x + dx, z + dz));
-              // keep 1-cell corridors free
-              if ((!walk(x + 1, z) && !walk(x - 1, z)) || (!walk(x, z + 1) && !walk(x, z - 1))) continue;
-              cand.push({ x, z, i, nb });
+              if ((!walk(x + 1, z) && !walk(x - 1, z)) || (!walk(x, z + 1) && !walk(x, z - 1))) continue; // 1-cell corridor
+              let open8 = true;
+              for (let dz = -1; dz <= 1 && open8; dz++) for (let dx = -1; dx <= 1; dx++) if (!walk(x + dx, z + dz)) open8 = false;
+              cand.push({ x, z, i, nb, open8 });
             }
           shuffle(cand, R);
+          const nearBlocked = (x, z) => {
+            for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (ph.blocked.has(cellIdx(x + dx, z + dz))) return true;
+            return false;
+          };
           for (const c of cand) {
             if (ph.scen.length >= cap) break;
-            if (R() > (c.nb.length ? 0.45 : 0.11)) continue;
-            // clusters: copy the type of a neighbouring object half of the time
+            const wallSide = c.nb.length > 0;
+            if (R() > (wallSide ? 0.82 : 0.3)) continue;
             let t = -1;
             for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
               const o = ph.cell.get(cellIdx(c.x + dx, c.z + dz));
-              if (o && R() < 0.55) t = o.t;
+              if (o && R() < 0.5) t = o.t;
             }
             if (t < 0) t = this.randType(R);
-            const C = this.CAT[t],
-              s = 0.85 + R() * 0.3;
+            let C = this.CAT[t];
+            const s = 0.85 + R() * 0.3;
             let [mx, mz] = cellCenter(c.x, c.z),
-              yaw = R() * TAU;
-            if (c.nb.length) {
+              yaw = R() * TAU,
+              blocks = false;
+            if (wallSide) {
               const [dx, dz] = c.nb[(R() * c.nb.length) | 0],
                 off = CS / 2 - C.r * s - 0.06;
               mx += dx * Math.max(0, off);
               mz += dz * Math.max(0, off);
               if (!C.plant && R() < 0.7) yaw = Math.atan2(dx, dz) + (R() - 0.5) * 0.3;
             } else {
+              if (C.solid) {
+                if (!c.open8 || nearBlocked(c.x, c.z)) {
+                  // not safe to block here → use a walk-through plant / flat object instead
+                  const soft = this.CAT.map((q, k) => k).filter((k) => !this.CAT[k].solid && this.catOk(k));
+                  if (!soft.length) continue;
+                  t = soft[(R() * soft.length) | 0];
+                  C = this.CAT[t];
+                } else blocks = true;
+              }
               mx += (R() - 0.5) * 0.5;
               mz += (R() - 0.5) * 0.5;
             }
             const o = { t, x: mx, y: 0, z: mz, yaw, s, i: c.i };
             ph.scen.push(o);
             ph.cell.set(c.i, o);
+            if (blocks) ph.blocked.add(c.i);
           }
         },
         /* ---------------- roles ---------------- */
@@ -21875,11 +21924,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             this.lastTeam = P.team;
             this.lastHide = ph.hide;
             this.scanCd = 0;
-            if (P.team === "T") UI.center("🎭 YOU ARE A PROP", "Round " + G.roundNum + " — hide! Become an object before the hunters are released", 4, "#ffb347");
-            else UI.center("🔫 YOU ARE A HUNTER", "Round " + G.roundNum + " — the props are hiding… listen for whistles", 4, "#5fa8ff");
+            const hn = G.actors.filter((a) => a.team === "CT"),
+              pn = G.actors.filter((a) => a.team === "T").length;
+            if (P.team === "T") UI.center("🎭 YOU ARE A PROP", "Round " + G.roundNum + " — " + (hn[0] ? hn[0].name : "1 player") + " is the HUNTER · hide before you are found!", 4, "#ffb347");
+            else UI.center("🔫 YOU ARE THE HUNTER", "Round " + G.roundNum + " — 1 vs " + pn + " · every prop you find joins your side", 4, "#5fa8ff");
           } else if (this.lastTeam === "T" && P.team === "CT" && !G.roundOver) {
             this.lastTeam = "CT";
             UI.center("🔫 YOU WERE FOUND!", "You are a HUNTER now — help find the remaining props", 3.5, "#5fa8ff");
+            Snd.play("lose");
           } else this.lastTeam = P.team;
           if (this.lastHide > 0 && ph.hide <= 0 && !G.roundOver)
             UI.center(P.team === "CT" ? "GO! FIND THE PROPS" : "HUNTERS RELEASED", P.team === "CT" ? "Shoot anything suspicious · F scanner" : "Stay still… whistles every " + this.WHISTLE + " s", 2.5, "#ffd23f");
@@ -21922,12 +21974,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const ph = G.ph,
             props = G.actors.filter((a) => a.alive && a.team === "T").length,
             tl = ph.hide > 0 ? `<span style="color:#ffd23f">🙈 ${fmtT(ph.hide)}</span>` : fmtT(Math.max(0, ph.roundTime));
-          const top = `<span class="tT">${G.score.T}</span><span class="tm">${tl}</span><span class="tCT">${G.score.CT}</span>`;
+          const hunters = G.actors.filter((a) => a.team === "CT").length;
+          // v4.2: score = rounds won by PROPS (left) vs HUNTERS (right)
+          const top = `<span class="tT" title="Props">🎭 ${G.score.T}</span><span class="tm">${tl}</span><span class="tCT" title="Hunters">${G.score.CT} 🔫</span>`;
           const info =
             on +
-            `PROP HUNT · ROUND ${G.roundNum} / ${G.bombRounds || 5} · props left <b style="color:#ffb347">${props}</b>` +
-            (ph.hide > 0 ? " · hiding…" : ` · 🔊 next whistle ${Math.max(0, Math.ceil(ph.whistleT))}s`) +
-            ` · you: ${P.phSide === "CT" ? "BLUE" : "RED"} side`;
+            `PROP HUNT · ROUND ${G.roundNum} / ${G.bombRounds || 5} · <b style="color:#5fa8ff">🔫 ${hunters} hunter${hunters === 1 ? "" : "s"}</b> vs <b style="color:#ffb347">🎭 ${props} prop${props === 1 ? "" : "s"}</b>` +
+            (ph.hide > 0 ? " · hiding…" : ` · 🔊 next whistle ${Math.max(0, Math.ceil(ph.whistleT))}s`);
           if (P.team === "T") {
             UI.set("slots", "");
             UI.set("wname", "🎭 " + (this.CAT[P.prop] ? this.CAT[P.prop].n : "PROP"));
@@ -21936,10 +21989,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return [top, info];
         },
         showRoundWin(side, reason, role) {
+          // v4.2: HUNTERS vs PROPS — you win the round if you are on the winning side when it ends
           const P = G.player,
-            mine = P && P.phSide === side;
+            mine = !!P && (role === "H" ? P.team === "CT" : P.team === "T" && P.alive);
           Snd.play(mine ? "win" : "lose");
-          UI.center(role === "P" ? "🎭 PROPS WIN" : "🔫 HUNTERS WIN", reason + (mine ? " · +1 for your side" : ""), 4.5, role === "P" ? "#ffb347" : "#5fa8ff");
+          UI.center(role === "P" ? "🎭 PROPS WIN THE ROUND" : "🔫 HUNTERS WIN THE ROUND", reason + (mine ? " · you win!" : " · you lose"), 4.5, role === "P" ? "#ffb347" : "#5fa8ff");
         },
         netState() {
           const ph = G.ph;
@@ -21967,25 +22021,52 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           ph.decoys = (n.dc || []).map((q) => ({ id: q[0], t: q[1], x: q[2], y: q[3], z: q[4], yaw: q[5], s: q[6] }));
         },
         finish() {
-          for (const a of G.actors) {
-            if (a.phSide) a.team = a.phSide;
-            a.prop = -1;
-          }
+          for (const a of G.actors) a.prop = -1;
           endMatch(G.score.T === G.score.CT ? null : G.score.T > G.score.CT ? "T" : "CT");
+        },
+        // v4.2: a found prop becomes a hunter right where it was found
+        toHunter(a) {
+          const x = a.x,
+            z = a.z,
+            yaw = a.yaw;
+          a.team = "CT";
+          a.prop = -1;
+          a.propLock = false;
+          respawn(a);
+          if (walkableXZ(x, z)) {
+            a.x = a.px = x;
+            a.z = a.pz = z;
+            a.yaw = yaw;
+            if (a.remote && a.net) {
+              a.net.x = x;
+              a.net.z = z;
+            }
+          }
+          a.prot = 0;
+          this.setupRole(a);
+          if (a.ai) a.ai.goal = null;
         },
       };
       PH.initCat();
 
       /* ---------------- the mode (host / offline) ---------------- */
       Mode.prophunt = {
+        // v4.2 rules: each round starts with ONE random hunter vs everyone else as props.
+        // Every prop that is found becomes a hunter. Round: HUNTERS win (all props found) or PROPS win (someone survives).
         init() {
-          G.score = { T: 0, CT: 0 };
+          G.score = { T: 0, CT: 0 }; // T = rounds won by props · CT = rounds won by hunters
           G.roundNum = 0;
           G.bombRounds = bombRoundsOf(S.bombRounds);
-          G.winTo = Math.ceil(G.bombRounds / 2) + (G.bombRounds % 2 ? 0 : 1);
+          G.winTo = 99; // play every round
           G.freeze = false;
           G.timeLeft = 0;
-          for (const a of G.actors) a.phSide = a.team === "CT" ? "CT" : "T";
+          // 1 hunter vs 7 props: bots fill the match up to 8 players
+          const humans = G.actors.filter((a) => a.isPlayer || a.remote),
+            bots = G.actors.filter((a) => a.ai);
+          const keep = Math.max(0, 8 - humans.length);
+          G.actors = humans.concat(bots.slice(0, keep));
+          for (const a of G.actors) a.phSurv = 0;
+          if (G.actors.length < 2) setTimeout(() => G.state === "play" && UI.toast("🎭 Prop Hunt needs at least 2 players — turn bots on", 4), 1500);
           this.newRound();
         },
         newRound() {
@@ -21993,12 +22074,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           G.roundOver = false;
           G.freeze = false;
           const ph = (G.ph = PH.fresh());
-          ph.propSide = G.roundNum % 2 ? "T" : "CT";
           ph.seed = (Math.random() * 1e9) | 0;
           PH.gen(ph.seed);
           buildStatic();
           ph.hide = PH.HIDE;
-          ph.roundTime = W.w > 40 ? 240 : 150;
+          ph.roundTime = W.w > 40 ? 270 : 180;
           ph.whistleT = PH.WHISTLE;
           FX.rockets.length = FX.nades.length = FX.areas.length = FX.decoys.length = FX.shots.length = FX.bullets.length = FX.beams.length = 0;
           for (const it of W.items) {
@@ -22006,9 +22086,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             it.t = 0;
           }
           G.actors = G.actors.filter((a) => !a.clone);
+          const hunter = G.actors.length > 1 ? pick(G.actors) : null; // random first hunter
           for (const a of G.actors) {
-            if (!a.phSide) a.phSide = a.team === "CT" ? "CT" : "T";
-            a.team = a.phSide === ph.propSide ? "T" : "CT";
+            a.team = a === hunter ? "CT" : "T";
+            a.phR = G.roundNum;
             a.prop = -1;
             a.propS = 1;
             a.propLock = false;
@@ -22016,26 +22097,29 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             PH.setupRole(a);
           }
           ph.hadProps = G.actors.filter((a) => a.team === "T").length;
+          if (hunter) {
+            const m = "🔫 Round " + G.roundNum + ": " + hunter.name + " is the HUNTER (1 vs " + ph.hadProps + ")";
+            Chat.sys(m);
+            if (Net.online && Net.isHost) Net.relay("all", { k: "csys", m });
+          }
         },
-        roundWin(side, reason) {
+        roundWin(role, reason) {
           if (G.roundOver) return;
-          const ph = G.ph,
-            role = side === ph.propSide ? "P" : "H";
           G.roundOver = true;
           G.roundEndT = 5;
-          G.score[side]++;
-          PH.showRoundWin(side, reason, role);
-          netEv(["phr", side, reason, role]);
+          G.score[role === "P" ? "T" : "CT"]++;
+          if (role === "P") for (const a of G.actors) if (a.alive && a.team === "T") a.phSurv = (a.phSurv || 0) + 1;
+          PH.showRoundWin(role === "P" ? "T" : "CT", reason, role);
+          netEv(["phr", role === "P" ? "T" : "CT", reason, role]);
         },
         update(dt) {
           const ph = G.ph;
           if (!ph) return;
           updateItems(dt);
-          for (const a of G.actors) if (!a.phSide) a.phSide = a.team === "T" ? ph.propSide : PH.other(ph.propSide);
           if (G.roundOver) {
             G.roundEndT -= dt;
             if (G.roundEndT <= 0) {
-              if (G.roundNum >= G.bombRounds || G.score.T >= G.winTo || G.score.CT >= G.winTo) PH.finish();
+              if (G.roundNum >= G.bombRounds) PH.finish();
               else this.newRound();
             }
             return;
@@ -22052,18 +22136,36 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           PH.runWhistles(dt);
           for (const a of G.actors) {
             if (a.alive && a.team === "CT" && a.inv) for (const k of ["p90", "deagle"]) if (a.inv[k]) a.inv[k].res = 999;
-            if (a.alive && a.team === "T" && !(a.prop >= 0)) PH.setupRole(a); // joined mid-round
+            if (a.phR !== G.roundNum) {
+              // joined mid-round → hunter
+              a.phR = G.roundNum;
+              a.phSurv = a.phSurv || 0;
+              if (a.alive) PH.toHunter(a);
+              else a.team = "CT";
+              continue;
+            }
+            if (a.alive && a.team === "T" && !(a.prop >= 0)) PH.setupRole(a);
             if (!a.alive && a.deadT > 2.5) {
-              // CODM rule: a found prop joins the hunters
-              if (a.team === "T") a.team = "CT";
-              respawn(a);
-              PH.setupRole(a);
+              if (a.team === "T") PH.toHunter(a); // CODM rule: a found prop joins the hunters
+              else {
+                respawn(a);
+                PH.setupRole(a);
+              }
+            }
+          }
+          // the only hunter left the game → a random prop takes over
+          if (ph.hide <= 0 && !G.actors.some((a) => a.team === "CT")) {
+            const p = G.actors.filter((a) => a.alive && a.team === "T");
+            if (p.length > 1) {
+              const n = pick(p);
+              PH.toHunter(n);
+              Chat.sys("🔫 " + n.name + " is the new HUNTER");
             }
           }
           const alive = G.actors.filter((a) => a.alive && a.team === "T").length;
           if (ph.hadProps > 0 && alive === 0 && !G.actors.some((a) => !a.alive && a.team === "T"))
-            return this.roundWin(PH.other(ph.propSide), "Every prop was found");
-          if (ph.roundTime <= 0) return this.roundWin(ph.propSide, alive + " prop" + (alive === 1 ? "" : "s") + " survived");
+            return this.roundWin("H", "Every prop was found");
+          if (ph.roundTime <= 0) return this.roundWin("P", alive + " prop" + (alive === 1 ? "" : "s") + " survived");
         },
         onKill(v, k) {
           if (v.team !== "T") return;
@@ -22425,6 +22527,24 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (ev[0] === "phr") return PH.showRoundWin(ev[1], ev[2], ev[3]);
           if (ev[0] === "phd") return PH.decoyFx(ev[1], ev[2], ev[3]);
           return _ae(ev);
+        };
+        const _fp = findPath;
+        findPath = function (sx, sz, gx, gz) {
+          const B = PH.on() && G.ph.blocked;
+          if (!B || !B.size) return _fp(sx, sz, gx, gz);
+          const s0 = cellIdx(cellOf(sx), cellOf(sz)),
+            g0 = cellIdx(cellOf(gx), cellOf(gz)),
+            off = [];
+          for (const i of B)
+            if (i !== s0 && i !== g0 && W.walk[i]) {
+              W.walk[i] = 0;
+              off.push(i);
+            }
+          try {
+            return _fp(sx, sz, gx, gz);
+          } finally {
+            for (const i of off) W.walk[i] = 1;
+          }
         };
         const _sm = startMatch;
         startMatch = function () {
