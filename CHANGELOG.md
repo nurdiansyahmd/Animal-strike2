@@ -3,6 +3,15 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v4.8 — Tactical attachments (2026-11-09)
+
+- New 5th Weapon Mod slot: Tactical — Flashlight, Laser Sight, Heartbeat Sensor, Bipod and Sling
+- Flashlight lights up where you aim (best with the Three.js renderer) · L or 🔦 toggles it · other players see your light
+- Laser Sight: 30% tighter hip-fire and a visible red beam that enemies can see
+- Heartbeat Sensor shows running enemies within 15 m on your radar every 3 s (disabled in Prop Hunt)
+- Bipod halves recoil while crouched and still · Sling makes weapon switching much faster
+- The old Laser Sight in the Sight / Grip slot is now called Holo Sight (same stats)
+
 ## v4.7 — Glass scopes and big map (2026-11-09)
 
 - Scopes on the AUG, SG 553, SCAR-20, G3SG1, SSG 08 and SVD now have a see-through glass lens — they no longer block your view when aiming

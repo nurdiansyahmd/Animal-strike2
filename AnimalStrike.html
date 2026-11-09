@@ -473,6 +473,33 @@
       .inv4 {
         grid-template-columns: repeat(4, minmax(190px, 1fr)) !important;
       }
+      .inv5 {
+        grid-template-columns: repeat(5, minmax(168px, 1fr)) !important;
+      }
+      @media (max-width: 1100px) {
+        .inv5 {
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        }
+      }
+      #tacHud {
+        position: absolute;
+        right: 16px;
+        bottom: 96px;
+        font-size: 12px;
+        font-weight: 700;
+        background: rgba(10, 12, 18, 0.55);
+        padding: 3px 10px;
+        border-radius: 6px;
+        white-space: nowrap;
+        display: none;
+      }
+      body.touch #tacHud {
+        right: auto;
+        left: 50%;
+        bottom: 92px;
+        transform: translateX(-50%);
+        font-size: 11px;
+      }
       .inv3 {
         grid-template-columns: repeat(3, minmax(220px, 1fr)) !important;
       }
@@ -3293,6 +3320,7 @@
         </div>
       </div>
       <div id="slots"></div>
+      <div id="tacHud"></div>
       <div id="br">
         <div id="wname"></div>
         <div id="ammo"></div>
@@ -3493,7 +3521,7 @@
             <h1 style="font-size: 30px">🎒 INVENTORY</h1>
             <div class="tag">
               🛡 Gear: one helmet, vest and pair of shoes. 🔧 Weapon Mods: one
-              barrel, ammo, sight/grip and trigger — they boost every gun you
+              barrel, ammo, sight/grip, trigger and tactical attachment — they boost every gun you
               carry. Saved in this browser — used from your next spawn / match.
             </div>
           </div>
@@ -4886,7 +4914,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "4.7"; // v4.7: glass scopes + big map
+      const GAME_VERSION = "4.8"; // v4.8: tactical slot
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -5085,7 +5113,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         optic: {
           std: { name: "Iron Sights", icon: "➖", desc: "No change" },
-          laser: { name: "Laser Sight", icon: "🔴", acc: 0.75, desc: "Tighter hip-fire spread" },
+          laser: { name: "Holo Sight", icon: "🔷", acc: 0.75, desc: "Tighter spread (the visible laser is now in the Tactical slot)" },
           grip: { name: "Vertical Grip", icon: "✊", recoil: 0.78, acc: 0.95, speed: 0.98, desc: "Steadier spray" },
           reddot: { name: "Red Dot", icon: "🎯", acc: 0.85, range: 1.1, desc: "More accurate, a bit more range" },
         },
@@ -5095,16 +5123,26 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           match: { name: "Match Trigger", icon: "🏅", acc: 0.88, rof: 0.95, dmg: 1.03, desc: "Precise & slightly harder hits" },
           speed: { name: "Speed Loader", icon: "🔄", reload: 0.72, desc: "Reload 28% faster" },
         },
+        // v4.8: 5th slot — tactical attachment
+        tactical: {
+          none: { name: "No Attachment", icon: "➖", desc: "No change" },
+          flashlight: { name: "Flashlight", icon: "🔦", desc: "Lights up where you aim · L turns it on / off", rows: [["Toggle", "L (🔦 on phones)"], ["Downside", "the lens glow gives away your position"]] },
+          laser: { name: "Laser Sight", icon: "🔴", hip: 0.7, desc: "Much tighter hip-fire · visible red beam · L on / off", rows: [["Downside", "enemies can see the beam"]] },
+          heartbeat: { name: "Heartbeat Sensor", icon: "💓", ads: 1.25, equip: 1.2, desc: "Running enemies within 15 m appear on your radar every 3 s", rows: [["Scan", "15 m · every 3 s"], ["Not detected", "walking (Shift) or crouching"], ["Prop Hunt", "disabled"]] },
+          bipod: { name: "Bipod", icon: "🦵", bipod: 1, desc: "Half the recoil while crouched and standing still", rows: [["Recoil (crouched & still)", "-50%"]] },
+          sling: { name: "Sling", icon: "🎒", equip: 0.65, speed: 0.97, desc: "Switch weapons much faster · slightly slower movement" },
+        },
       };
-      const WMOD_SLOTS = ["barrel", "ammo", "optic", "trigger"],
-        WMOD_NAME = { barrel: "Barrel", ammo: "Ammo", optic: "Sight / Grip", trigger: "Trigger" };
-      const WM0 = { dmg: 1, rof: 1, range: 1, acc: 1, recoil: 1, pen: 0, mag: 1, reload: 1, speed: 1 };
+      const WMOD_SLOTS = ["barrel", "ammo", "optic", "trigger", "tactical"],
+        WMOD_NAME = { barrel: "Barrel", ammo: "Ammo", optic: "Sight / Grip", trigger: "Trigger", tactical: "Tactical" };
+      const WM0 = { dmg: 1, rof: 1, range: 1, acc: 1, recoil: 1, pen: 0, mag: 1, reload: 1, speed: 1, ads: 1, equip: 1, hip: 1, bipod: 0 };
       function wmodResolve(e) {
         const o = Object.assign({}, WM0);
         for (const k of WMOD_SLOTS) {
           const m = WMODS[k][(e && e[k]) || "std"] || WMODS[k].std;
-          for (const st of ["dmg", "rof", "range", "acc", "recoil", "mag", "reload", "speed"]) if (m[st]) o[st] *= m[st];
+          for (const st of ["dmg", "rof", "range", "acc", "recoil", "mag", "reload", "speed", "ads", "equip", "hip"]) if (m[st]) o[st] *= m[st];
           if (m.pen) o.pen += m.pen;
+          if (m.bipod) o.bipod = 1;
         }
         return o;
       }
@@ -5116,7 +5154,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       function magOf(a, w) {
         return w.type === "throw" || w.type === "melee" ? w.mag || 0 : Math.max(1, Math.round((w.mag || 0) * wmod(a, w).mag));
       }
-      const DEF_EQ = { helmet: "bucket", vest: "kevlar", shoes: "boots", barrel: "std", ammo: "std", optic: "std", trigger: "std" };
+      const DEF_EQ = { helmet: "bucket", vest: "kevlar", shoes: "boots", barrel: "std", ammo: "std", optic: "std", trigger: "std", tactical: "none" };
       let EQ = Object.assign({}, DEF_EQ);
       try {
         Object.assign(
@@ -5159,12 +5197,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           : "";
       }
       function eqFromCode(c) {
-        if (typeof c !== "string" || (c.length !== 3 && c.length !== 7)) return null;
+        if (typeof c !== "string" || (c.length !== 3 && c.length !== 7 && c.length !== 8)) return null;
         const o = {};
         EQ_SLOTS.forEach((k, i) => {
           o[k] = Object.keys(EQUIP[k])[+c[i]];
         });
-        if (c.length === 7)
+        if (c.length >= 7)
           WMOD_SLOTS.forEach((k, i) => {
             o[k] = Object.keys(WMODS[k])[+c[3 + i]];
           });
@@ -9643,7 +9681,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (!a.onGround) s += S2.jump;
         if (a.crouch && a.onGround) s *= S2.crouch;
         s += Math.min(a.bloom || 0, S2.maxBloom);
-        return s * wmod(a, w).acc;
+        const M = wmod(a, w);
+        return s * M.acc * ((a.adsK || 0) < 0.5 ? M.hip : 1); // v4.8 laser sight: tighter hip-fire
       }
       function startReload(a) {
         const w = WEAPONS[a.cur],
@@ -9673,7 +9712,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         a.cur = k;
         a.nextFire = Math.min(a.nextFire, G.time); // v3.6.1: the equip time (switchT) is the only delay
         const S2 = WEAPONS[k].st;
-        a.switchT = a.switchDur = S2 ? S2.equip : k === "knife" ? 0.3 : isThrow(k) ? 0.35 : 0.45;
+        a.switchT = a.switchDur = S2 ? S2.equip * wmod(a, WEAPONS[k]).equip : k === "knife" ? 0.3 : isThrow(k) ? 0.35 : 0.45;
         a.reloadT = 0;
         a.shellRel = false;
         a.scoped = 0;
@@ -9796,7 +9835,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const ri = Math.floor(a.recoilIdx);
         a.recoilIdx++;
         const pt = recoilStep(S2 ? S2.pattern : "random", ri),
-          rk = M.recoil * ((a.adsK || 0) > 0.5 ? 0.85 : 1) * (a.crouch && a.onGround ? 0.9 : 1);
+          rk = M.recoil * ((a.adsK || 0) > 0.5 ? 0.85 : 1) * (a.crouch && a.onGround ? 0.9 : 1) * (M.bipod && a.crouch && a.onGround && Math.hypot(a.vx, a.vz) < 0.6 ? 0.5 : 1); // v4.8 bipod
         a.punchP += w.rv * pt[1] * rk * rand(0.95, 1.05);
         a.punchY -= w.rh * pt[0] * rk * rand(0.95, 1.05);
         a.punchP = Math.min(a.punchP, 0.3);
@@ -11615,7 +11654,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           // v3.1: ADS transition (adsTime), bloom recovery, run-to-fire
           const w0 = WEAPONS[a.cur],
             gun = isGun(w0),
-            at = (gun && w0.st.adsTime) || 0.15,
+            at = ((gun && w0.st.adsTime) || 0.15) * (gun ? wmod(a, w0).ads : 1),
             want = (w0 && w0.scope ? a.scoped > 0 && a.boltT <= 0 : !!a.ads) && a.reloadT <= 0 && a.switchT <= 0;
           a.adsK = clamp((a.adsK || 0) + ((want ? 1 : -1.6) * dt) / at, 0, 1);
           if (gun && G.time > a.nextFire + 0.05) a.bloom = Math.max(0, (a.bloom || 0) - w0.st.recover * dt);
@@ -15896,11 +15935,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (m.mag) r.push(["Magazine size", pc(m.mag)]);
           if (m.reload) r.push(["Reload time", pc(m.reload, true)]);
           if (m.speed) r.push(["Move speed", pc(m.speed)]);
+          if (m.hip) r.push(["Hip-fire spread", pc(m.hip, true)]);
+          if (m.ads) r.push(["ADS time", pc(m.ads, true)]);
+          if (m.equip) r.push(["Weapon switch time", pc(m.equip, true)]);
+          if (m.rows) r.push(...m.rows);
           if (!r.length) r.push(["—", "no change"]);
           return r;
         },
         renderMods() {
-          $("invCols").className = "wcols inv4";
+          $("invCols").className = "wcols inv5";
           $("invCols").innerHTML = WMOD_SLOTS.map(
             (slot) =>
               `<div class="wcol"><h2>${WMOD_NAME[slot]}</h2>${Object.entries(WMODS[slot])
@@ -15945,7 +15988,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         render() {
           $("invTabs").innerHTML = [
             ["gear", "🛡 Gear", "Helmet · vest · shoes"],
-            ["mods", "🔧 Weapon Mods", "Barrel · ammo · sight · trigger"],
+            ["mods", "🔧 Weapon Mods", "Barrel · ammo · sight · trigger · tactical"],
           ]
             .map(([k, n, d]) => `<button class="wt-cat ${this.tab === k ? "on" : ""}" data-invtab="${k}"><small>${d}</small><b>${n}</b></button>`)
             .join("");
@@ -17218,7 +17261,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           (a.reloadT > 0 ? 128 : 0) |
           (a.zombie ? 256 : 0) |
           (a.hurtT > 0 ? 512 : 0) |
-          (a.boss ? 1024 : 0)
+          (a.boss ? 1024 : 0) |
+          (a.tacOff ? 0 : 2048) // v4.8 flashlight / laser on
         );
       }
 
@@ -18093,6 +18137,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               a.scoped = d.sc ? 1 : 0;
               a.ads = !!d.ad;
               a.reloadT = d.rl ? 1 : 0;
+              a.tacOff = d.tl === 0;
               if (WEAPONS[d.w] && d.w !== "claw" && (G.mode !== "type" || ["typer", "flash", "smoke"].includes(d.w))) a.cur = d.w;
               break;
             }
@@ -18550,6 +18595,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             return;
           }
           a.scoped = f & 16 ? 1 : 0;
+          a.tacOff = !(f & 2048);
           a.onGround = !!(f & 64);
           a.reloadT = f & 128 ? 1 : 0;
           if (f & 512) a.hurtT = Math.max(a.hurtT, 0.1);
@@ -18786,6 +18832,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ad: P.ads ? 1 : 0,
             w: P.cur,
             rl: P.reloadT > 0 ? 1 : 0,
+            tl: P.tacOff ? 0 : 1,
             sq: P.spawnSeq,
           });
         },
@@ -23026,6 +23073,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "4.8",
+          date: "2026-11-09",
+          title: "Tactical attachments",
+          items: [
+          "New 5th Weapon Mod slot: Tactical — Flashlight, Laser Sight, Heartbeat Sensor, Bipod and Sling",
+          "Flashlight lights up where you aim (best with the Three.js renderer) · L or 🔦 toggles it · other players see your light",
+          "Laser Sight: 30% tighter hip-fire and a visible red beam that enemies can see",
+          "Heartbeat Sensor shows running enemies within 15 m on your radar every 3 s (disabled in Prop Hunt)",
+          "Bipod halves recoil while crouched and still · Sling makes weapon switching much faster",
+          "The old Laser Sight in the Sight / Grip slot is now called Holo Sight (same stats)",
+          ],
+        },
+        {
           v: "4.7",
           date: "2026-11-09",
           title: "Glass scopes and big map",
@@ -23173,6 +23233,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <tr><td><kbd>T</kbd></td><td>Loadout (weapon tab)</td></tr>
             <tr><td><kbd>Tab</kbd></td><td>Scoreboard</td></tr>
             <tr><td><kbd>M</kbd></td><td>Big map (press again to close)</td></tr>
+              <tr><td><kbd>L</kbd></td><td>Flashlight / laser on · off (Tactical slot)</td></tr>
             <tr><td><kbd>Enter</kbd> / <kbd>Y</kbd></td><td>Chat all / team chat</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Pause · settings</td></tr></table>`,
         },
@@ -23185,7 +23246,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <li><b>Right side:</b> drag anywhere to look around.</li>
             <li><b>✛ FIRE</b> — drag on it to aim while shooting.</li>
             <li><b>🎯</b> aim/scope · <b>⤒</b> jump · <b>⤓</b> crouch · <b>↻</b> reload · <b>⇄</b> next weapon · <b>💣 💨</b> grenades.</li>
-            <li>Top bar: ⏸ pause · 📋 scoreboard · 💬 chat · 🔫 loadout · 🌀 gyro on/off · 🗺 big map.</li></ul>
+            <li>Top bar: ⏸ pause · 📋 scoreboard · 💬 chat · 🔫 loadout · 🌀 gyro on/off · 🗺 big map · 🔦 flashlight / laser.</li></ul>
             <h4>Gyro aiming</h4><p>Settings → <b>Gyroscope</b>. On iPhone, tap <b>Allow gyro</b> first (needs HTTPS). If the direction feels wrong, use <i>Sensor axes</i>, <i>Swap</i> or <i>Invert</i>.</p>
             <h4>Custom layout</h4><p>Settings → Touch / Mobile → <b>Edit button layout</b>: drag, resize or hide each button.</p>`,
         },
@@ -23282,7 +23343,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           h: `<h4>🛡 Gear</h4><ul><li><b>Helmet</b> — headshot protection and flashbang resistance.</li>
             <li><b>Vest</b> — armor amount and strength; the Blast Suit halves explosive & fire damage.</li>
             <li><b>Shoes</b> — speed, jump height, agility or knockback resistance.</li></ul>
-            <h4>🔧 Weapon Mods</h4><p>Barrel, ammo, sight/grip and trigger — they apply to every gun you carry (damage, range, accuracy, recoil, fire rate, magazine, reload).</p>
+            <h4>🔧 Weapon Mods</h4><p>Barrel, ammo, sight/grip, trigger and tactical — they apply to every gun you carry (damage, range, accuracy, recoil, fire rate, magazine, reload).</p>
+              <h4>🔦 Tactical attachment</h4><table class="gd-t">
+              <tr><td>🔦 Flashlight</td><td>Lights up where you aim (<kbd>L</kbd> on/off) — the lens glow shows your position</td></tr>
+              <tr><td>🔴 Laser Sight</td><td>30% tighter hip-fire — enemies can see the red beam</td></tr>
+              <tr><td>💓 Heartbeat Sensor</td><td>Running enemies within 15 m show on the radar every 3 s · slower ADS & switching · off in Prop Hunt</td></tr>
+              <tr><td>🦵 Bipod</td><td>Half the recoil while crouched and standing still</td></tr>
+              <tr><td>🎒 Sling</td><td>Much faster weapon switching · slightly slower movement</td></tr></table>
             <p>Heavier gear slows you down — find your balance. Changes apply from your next spawn.</p>`,
         },
         {
@@ -23541,6 +23608,203 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         } finally {
           G.vmAds = false;
         }
+      };
+    }
+    /* =====================================================================
+       v4.8 TACTICAL SLOT — flashlight · laser sight · heartbeat sensor · bipod · sling
+       ===================================================================== */
+    const TAC = {
+      list: [],
+      of(a) {
+        return (a && !a.zombie && a.eq && a.eq.tactical) || "none";
+      },
+      visible(a) {
+        // light / laser is shown while holding a gun and switched on
+        if (!a || !a.alive || a.zombie || a.tacOff) return false;
+        const t = this.of(a);
+        if (t !== "flashlight" && t !== "laser") return false;
+        if (G.mode === "prophunt" && a.team === "T") return false;
+        const w = WEAPONS[a.cur];
+        return !!(w && isGun(w) && !w.mounted && a.switchT <= 0 && !(a.reloadT > 0 && !a.remote && !a.proxy));
+      },
+      toggle(P) {
+        if (!P || !P.alive) return;
+        const t = this.of(P);
+        if (t !== "flashlight" && t !== "laser") return UI.toast("🔦 No flashlight / laser equipped — 🎒 Inventory → Weapon Mods → Tactical");
+        P.tacOff = !P.tacOff;
+        Snd.play("click");
+        UI.toast((t === "flashlight" ? "🔦 Flashlight " : "🔴 Laser ") + (P.tacOff ? "OFF" : "ON"));
+      },
+      compute() {
+        this.list.length = 0;
+        if (G.state === "menu") return;
+        for (const a of G.actors) {
+          if (!this.visible(a) || isInvis(a)) continue;
+          const t = this.of(a),
+            d = dirFrom(a.yaw, a.pitch),
+            ex = a.x,
+            ey = eyeY(a),
+            ez = a.z,
+            R = t === "laser" ? 120 : 26;
+          let hit = rayWorld(ex, ey, ez, d[0], d[1], d[2], R);
+          const n = [RH.nx, RH.ny, RH.nz];
+          let onActor = false;
+          for (const o of G.actors) {
+            if (o === a || !o.alive || Math.abs(o.x - ex) + Math.abs(o.z - ez) > hit + 3) continue;
+            const r = rayVsActor(ex, ey, ez, d[0], d[1], d[2], o, hit);
+            if (r) {
+              hit = r.t;
+              onActor = true;
+            }
+          }
+          this.list.push({ a, t, d, m: muzzlePos(a), hx: ex + d[0] * hit, hy: ey + d[1] * hit, hz: ez + d[2] * hit, dist: hit, n, end: hit < R - 0.01, onActor });
+        }
+      },
+      draw(b) {
+        const P = G.player,
+          classic = /classic/.test(Renderer.backend || "");
+        for (const L of this.list) {
+          const own = L.a === P && P.alive && !G.spectating;
+          if (L.t === "laser") {
+            const x0 = L.m[0], y0 = L.m[1], z0 = L.m[2], dx = L.hx - x0, dy = L.hy - y0, dz = L.hz - z0, len = Math.hypot(dx, dy, dz);
+            if (len > 0.2) {
+              const w = own ? 0.006 : 0.012;
+              b.box(x0 + dx / 2, y0 + dy / 2, z0 + dz / 2, w, w, len, [1, 0.12, 0.08], 4, Math.atan2(-dx, -dz), Math.asin(clamp(dy / len, -1, 1)));
+            }
+            if (L.end) {
+              const ds = clamp(L.dist * 0.008, 0.012, 0.07);
+              b.box(L.hx - L.d[0] * 0.02, L.hy - L.d[1] * 0.02, L.hz - L.d[2] * 0.02, ds, ds, ds, [1, 0.2, 0.15], 4, G.time * 4);
+            }
+          } else {
+            if (!own) b.box(L.m[0], L.m[1], L.m[2], 0.09, 0.09, 0.09, [1, 0.96, 0.82], 1); // lens glow (others see you)
+            if (classic && L.end && !L.onActor) {
+              // Classic renderer has no point lights → draw a soft lit patch on the surface
+              const s = clamp(0.5 + L.dist * 0.06, 0.6, 1.8),
+                n = L.n,
+                px = L.hx + n[0] * 0.02,
+                py = L.hy + n[1] * 0.02,
+                pz = L.hz + n[2] * 0.02;
+              b.box(px, py, pz, n[0] ? 0.01 : s, n[1] ? 0.01 : s, n[2] ? 0.01 : s, [0.62, 0.58, 0.46], 1.25);
+            }
+          }
+        }
+      },
+      lights(out) {
+        const P = G.player;
+        for (const L of this.list) {
+          if (L.t !== "flashlight" || !L.end) continue;
+          const own = L.a === P,
+            f = clamp(1.25 - L.dist / 26, 0.35, 1.1) * 2.6,
+            back = Math.min(0.7, L.dist * 0.3);
+          out.push({ x: L.hx - L.d[0] * back, y: L.hy - L.d[1] * back, z: L.hz - L.d[2] * back, r: f, g: f * 0.95, b: f * 0.82, rad: 5.5 + L.dist * 0.12, s: own ? -1e4 : -50 });
+        }
+        return out;
+      },
+      // heartbeat sensor: running enemies within 15 m show on the radar every 3 s
+      beat(dt) {
+        const P = G.player;
+        if (!P || !P.alive || G.state !== "play" || G.mode === "prophunt" || this.of(P) !== "heartbeat") return;
+        P.hbT = (P.hbT || 0) - dt;
+        if (P.hbT > 0) return;
+        P.hbT = 3;
+        let n = 0;
+        for (const a of G.actors) {
+          if (!a.alive || a.team === P.team || isInvis(a)) continue;
+          if (Math.hypot(a.x - P.x, a.z - P.z) > 15) continue;
+          if (Math.hypot(a.vx || 0, a.vz || 0) < 3.4 || a.crouch || a.walk) continue;
+          a.spotT = G.time;
+          n++;
+        }
+        Snd.play(n ? "beep" : "click");
+        G.hbFlash = n ? 1 : 0.4;
+      },
+    };
+    {
+      const _dw = drawWorldDynamic;
+      drawWorldDynamic = function (b, dt, cam) {
+        _dw(b, dt, cam);
+        TAC.compute();
+        TAC.draw(b);
+      };
+      const _sl = sceneLights;
+      sceneLights = function (cam, dt) {
+        const out = _sl(cam, dt);
+        if (!out || !TAC.list.length) return out;
+        TAC.lights(out);
+        out.sort((p, q) => p.s - q.s);
+        if (out.length > 8) out.length = 8;
+        return out;
+      };
+      const _se = spotEnemies;
+      spotEnemies = function (dt) {
+        _se(dt);
+        TAC.beat(dt);
+      };
+      // attachment model on the weapon in hand
+      const _dvm = drawViewModel;
+      drawViewModel = function (b, a, dt) {
+        _dvm(b, a, dt);
+        const t = TAC.of(a),
+          w = WEAPONS[a.cur];
+        if (t === "none" || !w || !isGun(w) || w.shoulder || w.mounted) return;
+        if (w.scope && a.scoped && a.boltT <= 0 && (a.adsK || 0) > 0.75) return;
+        if (G.mode === "prophunt" && a.team === "T") return;
+        const zc = w.cls === "pistol" ? -0.2 : -0.36;
+        if (t === "flashlight") {
+          part(b, _B, 0, 0, 0, 0, 0.045, 0.0, zc, 0.034, 0.034, 0.1, C_DARK);
+          part(b, _B, 0, 0, 0, 0, 0.045, 0.0, zc - 0.052, 0.03, 0.03, 0.006, a.tacOff ? [0.4, 0.4, 0.38] : [1, 0.96, 0.8], a.tacOff ? 0 : 4);
+        } else if (t === "laser") {
+          part(b, _B, 0, 0, 0, 0, 0.042, -0.012, zc, 0.024, 0.026, 0.07, C_DARK);
+          part(b, _B, 0, 0, 0, 0, 0.042, -0.012, zc - 0.037, 0.01, 0.01, 0.004, a.tacOff ? [0.35, 0.1, 0.1] : [1, 0.15, 0.1], a.tacOff ? 0 : 4);
+        } else if (t === "bipod") {
+          part(b, _B, 0, 0, 0, 0, 0.02, -0.07, zc - 0.05, 0.012, 0.11, 0.012, C_METAL, 0, 0.25);
+          part(b, _B, 0, 0, 0, 0, -0.02, -0.07, zc - 0.05, 0.012, 0.11, 0.012, C_METAL, 0, -0.25);
+        } else if (t === "heartbeat") {
+          part(b, _B, 0, 0, 0, 0, -0.05, 0.02, zc + 0.06, 0.012, 0.06, 0.08, C_DARK);
+          const on = (G.hbFlash || 0) > 0.05;
+          part(b, _B, 0, 0, 0, 0, -0.057, 0.02, zc + 0.06, 0.004, 0.05, 0.07, on ? [1, 0.25, 0.3] : [0.15, 0.35, 0.2], on ? 4 : 1);
+        }
+      };
+      const _hud = UI.hud;
+      UI.hud = function (dt) {
+        _hud.call(this, dt);
+        if (G.hbFlash > 0) G.hbFlash = Math.max(0, G.hbFlash - dt * 1.5);
+        const P = G.player,
+          el = $("tacHud");
+        if (!el || !P) return;
+        const t = TAC.of(P),
+          it = WMODS.tactical[t];
+        const show = P.alive && t !== "none" && it && !(G.mode === "prophunt" && P.team === "T");
+        let h = "";
+        if (show) {
+          const tog = t === "flashlight" || t === "laser";
+          h = `${it.icon} ${it.name}` + (tog ? ` · <b style="color:${P.tacOff ? "#ff8a7a" : "#7dff9a"}">${P.tacOff ? "OFF" : "ON"}</b> <kbd>${TC.on ? "🔦" : "L"}</kbd>` : "") +
+            (t === "heartbeat" ? (G.mode === "prophunt" ? " · off in Prop Hunt" : ` · scan ${Math.max(0, Math.ceil(P.hbT || 0))}s`) : "");
+        }
+        el.style.display = h ? "block" : "none";
+        if (el._h !== h) el.innerHTML = el._h = h;
+      };
+    }
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (G.state !== "play" || Chat.open || e.repeat || e.code !== "KeyL") return;
+        e.preventDefault();
+        TAC.toggle(G.player);
+      },
+      true,
+    );
+    {
+      const _b = TC.build,
+        _d = TC.down;
+      TC.build = function () {
+        _b.call(this);
+        const top = document.querySelector("#touch .tc-top");
+        if (top && !top.querySelector('[data-a="tac"]')) top.insertAdjacentHTML("beforeend", `<button class="tcb" data-a="tac">🔦</button>`);
+      };
+      TC.down = function (a) {
+        if (a === "tac") return TAC.toggle(G.player);
+        return _d.call(this, a);
       };
     }
       /* =================== BOOT =================== */
