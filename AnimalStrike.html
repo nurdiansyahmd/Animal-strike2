@@ -4819,7 +4819,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "4.4"; // v4.4: bug fixes (spawn protection, fire while running, back to room)
+      const GAME_VERSION = "4.5"; // v4.5: host migration keeps the match running
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -16856,6 +16856,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
    validates & applies damage. The host broadcasts snapshots 20x/s; other players are
    rendered 100 ms in the past with interpolation so movement looks smooth.
 =================================================================================== */
+      // v4.5: match settings stored in the room → used by whoever hosts
+      function roomCfgToS(r) {
+        if (!r) return;
+        if (r.kl) S.killLimit = killLimitOf(r.kl);
+        if (r.br) S.bombRounds = bombRoundsOf(r.br);
+        if (r.zr) S.zRounds = [10, 15, 20].includes(r.zr) ? r.zr : 10;
+        if (typeof r.bots === "boolean") S.onlineBots = r.bots;
+      }
       const WKEYS = Object.keys(WEAPONS),
         TEAMS = ["T", "CT", "Z"].concat(Array.from({ length: 20 }, (_, i) => "F" + i));
       const MODE_NAMES = {
@@ -17242,17 +17250,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             !first &&
             (G.state === "play" || G.state === "over")
           ) {
-            // host migration
-            this.hostStart();
-            setTimeout(
-              () =>
-                announce(
-                  "HOST MIGRATED",
-                  "The host left — you are hosting now. New match started.",
-                  3.5,
-                ),
-              100,
-            );
+            // v4.5 host migration: continue the running match (no restart)
+            if (G.state === "play") this.migrate();
+            OnlineUI.renderLobby();
             return;
           }
           if (this.isHost && this.inMatch && G.state === "play")
@@ -17270,8 +17270,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               Chat.sys("🌐 " + ev.leftName + " left the match");
             }
           }
-          if (this.isHost) this.sendLobbyCfg();
-          if (first) this.roomBots = undefined;
           if (G.state !== "play" && G.state !== "over") OnlineUI.showLobby();
           else OnlineUI.renderLobby();
         },
@@ -17317,6 +17315,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!this.room || !this.isHost) return;
           G.mode = this.room.mode;
           G.mapIdx = this.room.map;
+          roomCfgToS(this.room);
           this.send({ t: "state", state: "playing" });
           startMatch();
         },
@@ -17372,9 +17371,133 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         peerEq: {},
         botsOn() {
+          // v4.5: the room (server) owns the setting — the same for every host
           if (OnlineUI.local) return !!(this.room && this.room.bots);
-          return this.isHost ? !!S.onlineBots : this.roomBots !== false;
+          return !!(this.room && this.room.bots !== false);
         },
+        /* v4.5 HOST MIGRATION — the new host takes over the running match from the last snapshot */
+        lastSnapT: 0,
+        canContinue() {
+          const A = G.actors.filter((a) => !a.clone);
+          if (G.mode === "zombie") return A.some((a) => !a.zombie);
+          if (G.mode === "ffa" || G.mode === "prophunt") return A.filter((a) => !a.zombie).length >= 2;
+          return A.some((a) => a.team === "T") && A.some((a) => a.team === "CT");
+        },
+        endEarly() {
+          const m = "🌐 The host left and there are not enough players to continue";
+          Chat.sys(m);
+          this.relay("all", { k: "csys", m, toast: 1 });
+          if (G.mode === "prophunt") return PH.finish();
+          if (G.mode === "ffa") {
+            const L = Mode.ffa.leader();
+            return endMatch(L ? L.team : null);
+          }
+          if (G.mode === "zombie") return endMatch(null, true);
+          endMatch(G.score.T === G.score.CT ? null : G.score.T > G.score.CT ? "T" : "CT");
+        },
+        migrate() {
+          try {
+            G.time = Math.max(G.time, this.lastSnapT || 0);
+            for (const a of G.actors) {
+              a.px = a.x;
+              a.py = a.y;
+              a.pz = a.z;
+              a.peh = a.eyeH;
+              if (a.isPlayer) continue;
+              const mt = this.meta[a.id],
+                nid = mt && mt.netId;
+              a.proxy = false;
+              a.nb = null;
+              if (nid) {
+                // another human: now a remote player of this host
+                a.remote = true;
+                a.netId = nid;
+                a.ai = null;
+                a.net = { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: a.pitch };
+                a.hb = [];
+                a.hoff = null;
+                a.protWait = 0;
+                if (a.netMount) a.mountId = a.netMount;
+                continue;
+              }
+              // bot or zombie: this machine now runs its AI
+              a.remote = false;
+              a.netId = null;
+              a.ai = newAI();
+              if (a.zombie) {
+                const w = G.wave || 1;
+                a.cur = "claw";
+                a.inv = { claw: { mag: 0, res: 0 } };
+                a.clawDmg = a.boss ? 30 + (w / 3) * 8 : 12 + w * 2;
+                a.speedMul = a.boss ? Math.min(1.05, 0.78 + (w / 3) * 0.04) : Math.min(1.35, 0.72 + w * 0.05);
+                continue;
+              }
+              const prim = CATS.primary.includes(a.cur) ? a.cur : a.team === "T" ? "ak17" : "m4a1",
+                hp = a.hp,
+                ar = a.armor;
+              a.primary = prim;
+              a.slots = [prim, "glock18", "knife", "he", "smoke"];
+              giveLoadout(a, prim);
+              a.hp = hp;
+              a.armor = ar;
+              a.armorMax = a.eqs ? a.eqs.v.armor : 100;
+            }
+            this.inMatch = true;
+            this.events = [];
+            this.snapT = 0;
+            this.syncRoster(); // the old host's animal becomes a bot (or is removed when bots are off)
+            // ---- mode state that only the host keeps ----
+            if (G.mode === "bomb") {
+              const B = G.bomb;
+              B.carrier = G.actors.find((a) => a.alive && a.carrying) || null;
+              if (B.state === "carried" && !B.carrier) B.state = G.actors.some((a) => a.team === "T" && a.alive) ? "dropped" : "none";
+              B.beepT = 0;
+              G.ctCall = null;
+              G.tSite = B.site || (Math.random() < 0.5 ? "A" : "B");
+              let k = 0;
+              for (const a of G.actors) if (a.ai) a.ai.role = a.team === "CT" ? (k++ % 2 ? "A" : "B") : G.tSite;
+            }
+            if (G.mode === "zombie") {
+              G.overT = 0;
+              G.bossWave = false;
+              G.bossSpawnT = 0;
+              G.spawnT = 0;
+              ZD.pend = [];
+              let mx = 1;
+              if (G.deps)
+                G.deps = G.deps.map((d) => {
+                  const it = ZD_ITEMS[d.type] || {},
+                    mh = (it.hp || 1) * (it.cat === "trap" ? 1 : ZD.mul("hp"));
+                  mx = Math.max(mx, d.id);
+                  return { id: d.id, type: d.type, x: d.x, z: d.z, yaw: d.yaw, ay: d.ay, hp: Math.max(1, (mh * (d.hpPct ?? 100)) / 100), maxHp: mh, ammo: d.ammo | 0, user: d.user || 0, owner: 0, fire: 0 };
+                });
+              for (const p of G.drops || []) mx = Math.max(mx, p.id);
+              ZD.nid = mx + 1;
+            }
+            if (G.mode === "prophunt" && G.ph) {
+              const ph = G.ph;
+              ph.wq = [];
+              ph.hadProps = Math.max(1, G.actors.filter((a) => a.team === "T").length);
+              for (const a of G.actors) a.phR = G.roundNum;
+            }
+            if (G.roundOver) G.roundEndT = 3;
+            this.sendMeta();
+            this.startBgTicker();
+            if (!this.canContinue()) return this.endEarly();
+            announce("HOST LEFT", "You are hosting now — the match continues", 3);
+            const m = "🌐 The host left · " + (this.name || "a player") + " is hosting now — the match continues";
+            Chat.sys(m);
+            this.relay("all", { k: "csys", m, toast: 1 });
+          } catch (e) {
+            console.error("[Host migration] failed", e);
+            // fallback: end the match cleanly, everybody returns to the room
+            try {
+              this.inMatch = true;
+              endMatch(null);
+            } catch (x) {}
+          }
+        },
+
         sendLobbyCfg(to) {
           if (this.isHost)
             this.relay(to || "all", { k: "lcfg", bots: !!S.onlineBots, zr: S.zRounds || 10, kl: killLimitOf(S.killLimit), br: bombRoundsOf(S.bombRounds) });
@@ -17979,6 +18102,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return a;
         },
         applySnap(s) {
+          this.lastSnapT = s.t;
           const now = performance.now() / 1000,
             off = s.t - now;
           if (!this.clockInit || Math.abs(off - this.clockOff) > 1) {
@@ -18597,7 +18721,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("oQuick").onclick = () =>
             this.go(() => {
               Net.pendingQuick = true;
-              Net.send({ t: "quick", mode: $("oMode").value, map: -1, bots: !!S.onlineBots });
+              Net.send({ t: "quick", mode: $("oMode").value, map: -1, bots: !!S.onlineBots, kl: killLimitOf(S.killLimit), br: bombRoundsOf(S.bombRounds), zr: S.zRounds || 10 });
               Net.status("Finding a match…");
             });
           $("oCreate").onclick = () => this.createDlg();
@@ -19047,6 +19171,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     map: +$("dMap").value,
                     pub: st.pub,
                     bots: st.bots,
+                    kl: killLimitOf(S.killLimit),
+                    br: bombRoundsOf(S.bombRounds),
+                    zr: S.zRounds || 10,
                     name: $("dName").value.trim(),
                     pw: $("dPw").value.trim(),
                   };
@@ -19222,6 +19349,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             name: o.name || "Training vs Bots",
             lock: false,
             bots: o.bots !== false,
+            kl: killLimitOf(S.killLimit),
+            br: bombRoundsOf(S.bombRounds),
+            zr: [10, 15, 20].includes(S.zRounds) ? S.zRounds : 10,
             mode,
             map,
             public: false,
@@ -19261,6 +19391,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               if (r.mode === "type") r.map = typeSafeMap(r.map);
               if (typeof o.name === "string" && o.name.trim()) r.name = o.name.trim().slice(0, 24);
               if (typeof o.bots === "boolean") r.bots = o.bots;
+              if (KILL_OPTS.includes(o.kl)) r.kl = o.kl;
+              if (ROUND_OPTS.includes(o.br)) r.br = o.br;
+              if ([10, 15, 20].includes(o.zr)) r.zr = o.zr;
               break;
             case "set":
               if (o.team === "T" || o.team === "CT" || o.team === null) me.team = o.team;
@@ -19285,6 +19418,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!r) return;
           G.mode = r.mode;
           G.mapIdx = r.map;
+          roomCfgToS(r);
           S.bots = !!r.bots;
           saveSettings();
           const t = this.myTeam();
@@ -19359,14 +19493,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             zm = r.mode === "zombie",
             edit = host && lobby;
           const L = this.local;
-          if (host && !L) {
-            Net.roomBots = !!S.onlineBots;
-            const want = !!S.onlineBots;
-            if (r.bots !== undefined && r.bots !== want && this._botsSent !== want + r.code) {
-              this._botsSent = want + r.code;
-              Net.send({ t: "cfg", bots: want });
-            }
-          }
           const bots = Net.botsOn();
           // live 3D backdrop follows the room's map
           if (G.state === "menu" && this.bgMap !== r.map && MAPS[r.map]) {
@@ -19460,45 +19586,42 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           this.stepper(
             "lKLS",
             KILL_OPTS.map((k) => [k, k + " kills"]),
-            host ? killLimitOf(S.killLimit) : Net.roomKL || 40,
+            killLimitOf(r.kl || 40),
             edit,
             (v) => {
               S.killLimit = v;
               saveSettings();
-              Net.sendLobbyCfg();
-              this.renderLobby();
+              Net.send({ t: "cfg", kl: v });
             },
           );
           this.stepper(
             "lBRS",
             ROUND_OPTS.map((k) => [k, k + " rounds"]),
-            host ? bombRoundsOf(S.bombRounds) : Net.roomBR || 7,
+            bombRoundsOf(r.br || 7),
             edit,
             (v) => {
               S.bombRounds = v;
               saveSettings();
-              Net.sendLobbyCfg();
-              this.renderLobby();
+              Net.send({ t: "cfg", br: v });
             },
           );
           this.stepper(
             "lZRS",
             [[10, "10 rounds"], [15, "15 rounds"], [20, "20 rounds"]],
-            host ? S.zRounds || 10 : Net.roomZR || 10,
+            [10, 15, 20].includes(r.zr) ? r.zr : 10,
             edit,
             (v) => {
               S.zRounds = v;
               saveSettings();
-              Net.sendLobbyCfg();
-              this.renderLobby();
+              Net.send({ t: "cfg", zr: v });
             },
           );
           this.stepper("lBotsS", [[true, "On"], [false, "Off"]], bots, edit, (v) => {
-            if (L) return Net.send({ t: "cfg", bots: v });
-            S.onlineBots = v;
-            saveSettings();
-            Net.sendLobbyCfg();
-            this.renderLobby();
+            if (!L) {
+              S.onlineBots = v;
+              saveSettings();
+            }
+            Net.send({ t: "cfg", bots: v });
           });
           this.stepper("lPubS", [[true, "Public"], [false, "Hidden (code)"]], !!r.public, edit, (v) =>
             Net.send({ t: "cfg", pub: v }),
@@ -22620,6 +22743,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "4.5",
+          date: "2026-11-09",
+          title: "Bug fixes and stability improvements",
+          items: [
+          "Fixed: the match ended when the host (room master) left — another player now takes over and the match continues with the same score, time and round",
+          "Fixed: bots appeared after the host left a room with bots turned off — room settings now stay the same whoever hosts",
+          "Kill limit, number of rounds and zombie waves are now saved with the room",
+          "If too few players remain after the host leaves, the match ends cleanly and everyone returns to the room",
+          "Smaller stability improvements for online play",
+          ],
+        },
+        {
           v: "4.4",
           date: "2026-11-09",
           title: "Bug fixes and performance improvements",
@@ -22872,7 +23007,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           h: `<ul><li>Up to 10 players per room; bots can fill empty slots.</li>
             <li>After a match the results are shown, then everyone returns to the same room.</li>
             <li>Everyone gets 3 s of spawn protection at the start, counted from when the map has loaded.</li>
-            <li>The room host runs the match — if the host leaves, another player takes over.</li>
+            <li>The room host runs the match — if the host leaves, another player takes over and the match simply continues (score, time and rounds are kept).</li>
+            <li>Room settings (bots, kill limit, rounds, waves) belong to the room and stay the same when the host changes.</li>
             <li>🔒 rooms need a password · hidden rooms can only be joined with the code.</li>
             <li><b>Invite</b> copies a link that opens the room directly.</li>
             <li>Everyone must use the <b>same game version</b> — refresh the page after an update.</li></ul>`,

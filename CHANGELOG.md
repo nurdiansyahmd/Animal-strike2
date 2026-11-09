@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v4.5 — Bug fixes and stability improvements (2026-11-09)
+
+- Fixed: the match ended when the host (room master) left — another player now takes over and the match continues with the same score, time and round
+- Fixed: bots appeared after the host left a room with bots turned off — room settings now stay the same whoever hosts
+- Kill limit, number of rounds and zombie waves are now saved with the room
+- If too few players remain after the host leaves, the match ends cleanly and everyone returns to the room
+- Smaller stability improvements for online play
+
 ## v4.4 — Bug fixes and performance improvements (2026-11-09)
 
 - Fixed: players could be killed right after the match started online — everyone now gets 3 s of spawn protection, counted from when the map has loaded

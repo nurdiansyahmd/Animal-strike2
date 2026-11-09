@@ -19,6 +19,9 @@ const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie', 
 const TYPE_BANNED = new Set([5]);
 const fixTypeMap = r => { if (r.mode === 'type' && TYPE_BANNED.has(r.map)) { const ok = []; for (let i = 0; i < MAP_COUNT; i++) if (!TYPE_BANNED.has(i)) ok.push(i); r.map = ok[(Math.random() * ok.length) | 0]; } };
 const ANIMALS = ['cow', 'chicken', 'pig', 'horse', 'sheep', 'monkey'];
+// v4.5: match settings live in the room, so they survive a host change
+const KL_OPTS = [40, 60, 80, 100, 200], BR_OPTS = [3, 5, 7, 9], ZR_OPTS = [10, 15, 20];
+const pickOpt = (v, list, def) => (list.includes(+v) ? +v : def);
 
 const clients = new Map();   // id -> client
 const rooms = new Map();     // code -> room
@@ -138,7 +141,7 @@ function newCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do { c
 const cleanRoom = s => String(s || '').replace(/[<>&"'`\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
 const cleanPw = s => String(s || '').replace(/[^\x21-\x7e]/g, '').slice(0, 12);
 function roomInfo(r) {
-  return { code: r.code, no: r.no, name: r.name, lock: !!r.pw, bots: r.bots !== false, mode: r.mode, map: r.map, public: r.public, hostId: r.hostId, state: r.state,
+  return { code: r.code, no: r.no, name: r.name, lock: !!r.pw, bots: r.bots !== false, kl: r.kl, br: r.br, zr: r.zr, mode: r.mode, map: r.map, public: r.public, hostId: r.hostId, state: r.state,
     players: [...r.players].map(id => { const c = clients.get(id); return { id, name: c.name, animal: c.animal, team: c.team, ready: !!c.ready }; }) };
 }
 function broadcastRoom(r, ev) {
@@ -153,9 +156,11 @@ function roomList() {
   });
 }
 function lobbyUsers() { const out = []; for (const c of clients.values()) if (!c.room && c.named) { out.push({ id: c.id, name: c.name, animal: c.animal }); if (out.length >= 60) break; } return out; }
-function createRoom(c, mode, map, pub, name, pw, bots) {
+function createRoom(c, mode, map, pub, name, pw, bots, m) {
+  m = m || {};
   const no = nextNo; nextNo = nextNo >= 999 ? 1 : nextNo + 1;
   const r = { code: newCode(), no, name: cleanRoom(name) || (c.name + "'s room").slice(0, 24), pw: cleanPw(pw), bots: bots !== false,
+    kl: pickOpt(m.kl, KL_OPTS, 40), br: pickOpt(m.br, BR_OPTS, 7), zr: pickOpt(m.zr, ZR_OPTS, 10),
     mode: MODES.includes(mode) ? mode : 'tdm', map: (map >= 0 && map < MAP_COUNT) ? map | 0 : (Math.random() * MAP_COUNT) | 0,
     public: !!pub, hostId: c.id, state: 'lobby', players: new Set(), created: Date.now() };
   fixTypeMap(r);
@@ -213,9 +218,9 @@ function handle(c, m) {
       const mode = MODES.includes(m.mode) ? m.mode : 'tdm';
       const cand = [...rooms.values()].filter(x => x.public && !x.pw && x.mode === mode && x.players.size < MAX_PLAYERS && x.code !== c.room)
         .sort((a, b) => b.players.size - a.players.size);
-      return joinRoom(c, cand[0] || createRoom(c, mode, m.map, true, '', '', m.bots));
+      return joinRoom(c, cand[0] || createRoom(c, mode, m.map, true, '', '', m.bots, m));
     }
-    case 'create': return joinRoom(c, createRoom(c, m.mode, m.map, m.pub, m.name, m.pw, m.bots));
+    case 'create': return joinRoom(c, createRoom(c, m.mode, m.map, m.pub, m.name, m.pw, m.bots, m));
     case 'join': {
       const t = rooms.get(String(m.code || '').toUpperCase().trim());
       if (!t) return send(c, { t: 'error', msg: 'Room not found' });
@@ -244,6 +249,9 @@ function handle(c, m) {
       fixTypeMap(r);
       if (typeof m.pub === 'boolean') r.public = m.pub;
       if (typeof m.bots === 'boolean') r.bots = m.bots;
+      if (KL_OPTS.includes(m.kl)) r.kl = m.kl;
+      if (BR_OPTS.includes(m.br)) r.br = m.br;
+      if (ZR_OPTS.includes(m.zr)) r.zr = m.zr;
       if (typeof m.name === 'string') r.name = cleanRoom(m.name) || r.name;
       if (typeof m.pw === 'string') r.pw = cleanPw(m.pw);
       return broadcastRoom(r, {});
