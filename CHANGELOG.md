@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v4.7 — Glass scopes and big map (2026-11-09)
+
+- Scopes on the AUG, SG 553, SCAR-20, G3SG1, SSG 08 and SVD now have a see-through glass lens — they no longer block your view when aiming
+- New big map: press M (🗺 on phones) to open a large map of the whole level, press again to close
+- The big map shows you, your team, spotted enemies, bomb sites, the bomb and pickups — just like the radar
+- Snipers show a thin crosshair while the scope is coming up
+
 ## v4.6 — Better firing and movement feel (2026-11-09)
 
 - Fresh gun sounds: sharper crack, deeper boom and an echo tail — distant shots sound muffled

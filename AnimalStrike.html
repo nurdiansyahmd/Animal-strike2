@@ -650,6 +650,35 @@
         box-shadow: 0 0 6px #ff2a2a;
         display: none;
       }
+      /* v4.7 big map + sniper reticle while the scope comes up */
+      #bigmap {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: none;
+        z-index: 5;
+        pointer-events: none;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 10px;
+        background: rgba(8, 10, 16, 0.78);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+      }
+      #bigmap.show {
+        display: block;
+      }
+      #adsx {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 30px;
+        height: 30px;
+        margin: -15px 0 0 -15px;
+        display: none;
+        background:
+          linear-gradient(#111, #111) 50% 0 / 1px 100% no-repeat,
+          linear-gradient(#111, #111) 0 50% / 100% 1px no-repeat;
+      }
       #perf {
         position: absolute;
         left: 16px;
@@ -3221,6 +3250,8 @@
       <div id="flashov"></div>
       <div id="invisov"></div>
       <div id="adsdot"></div>
+      <div id="adsx"></div>
+      <canvas id="bigmap" width="10" height="10"></canvas>
       <div id="perf"></div>
       <div id="scope"></div>
       <div id="dirs"></div>
@@ -3650,6 +3681,7 @@ float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.545
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-dist*uFogD),0.0,1.0);
+  if(m > 5.5){ o = vec4(c*uBright,0.16); return; }
   if(m > 3.5){ o = vec4(c*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(mix(c,uFog,f*0.6)*uBright,1.0); return; }
   vec3 n = normalize(vNor);
@@ -3798,7 +3830,13 @@ void main(){
           static: new Layer(4096),
           dynamic: new Layer(8192),
           viewmodel: new Layer(256),
+          vmGlass: new Layer(64), // v4.7 see-through parts of the weapon in hand
         };
+        {
+          const vm = layers.viewmodel, vg = layers.vmGlass, pm = vm.pushM.bind(vm), rs = vm.reset.bind(vm);
+          vm.pushM = (M, r, g, b, mode) => (mode > 5.5 ? vg.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
+          vm.reset = () => (rs(), vg.reset());
+        }
         let width = 1,
           height = 1;
         const R = {
@@ -3903,6 +3941,16 @@ void main(){
               gl.uniform1f(U.uFogD, 0);
               gl.uniform3f(U.uCam, 0, 0, 0);
               vm.draw();
+              const vg = layers.vmGlass;
+              if (vg.n) {
+                vg.upload(true);
+                gl.enable(gl.BLEND);
+                gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+                gl.depthMask(false);
+                vg.draw();
+                gl.depthMask(true);
+                gl.disable(gl.BLEND);
+              }
             }
           },
           project(x, y, z) {
@@ -4013,6 +4061,7 @@ float shadowF(vec3 n, float ndl){
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
+  if(m > 5.5){ o = vec4(tone(c)*uBright, 0.16); return; }                // v4.7 glass
   if(m > 3.5 && m < 4.5){ o = vec4(tone(c)*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(tone(mix(c*1.12,uFog,f*0.55))*uBright,1.0); return; }
   bool smoothM = m > 4.5;
@@ -4286,7 +4335,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           static: new TLayer(4096, world, 0),
           dynamic: new TLayer(8192, world, 1),
           viewmodel: new TLayer(256, vmScene, 0),
+          vmGlass: new TLayer(64, vmScene, 1), // v4.7 glass (transparent)
         };
+        {
+          const vm = layers.viewmodel, vg = layers.vmGlass, pm = vm.pushM.bind(vm), rs = vm.reset.bind(vm);
+          vm.pushM = (M, r, g, b, mode) => (mode > 5.5 ? vg.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
+          vm.reset = () => (rs(), vg.reset());
+        }
         // rounded primitives for smooth character models (all unit size, centred on the origin)
         const shapeLayers = {
           sphere: new TLayer(1024, world, 1, new THREE.SphereGeometry(0.5, 16, 12)),
@@ -4505,6 +4560,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             layers.static.mat = matStatic;
             layers.dynamic.mat = matDyn;
             layers.viewmodel.mat = matVM;
+            const matVMGlass = mk();
+            matVMGlass.uniforms = matVM.uniforms;
+            matVMGlass.transparent = true;
+            matVMGlass.depthWrite = false;
+            layers.vmGlass.mat = matVMGlass;
             for (const k in layers) layers[k].build();
             for (const k in shapeLayers) {
               shapeLayers[k].mat = matDyn;
@@ -4518,6 +4578,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             layers.static.sync();
             layers.viewmodel.n = 1;
             layers.viewmodel.sync();
+            layers.vmGlass.n = 1;
+            layers.vmGlass.sync();
             renderer.compile(world, cam);
             renderer.compile(vmScene, vmCam);
             renderer.compile(skyScene, cam);
@@ -4536,6 +4598,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               shapeLayers[k].sync();
             }
             layers.static.sync();
+            layers.vmGlass.n = 0;
+            layers.vmGlass.sync();
             layers.viewmodel.sync();
             if (failed) {
               renderer.dispose();
@@ -4667,6 +4731,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (f.viewmodel) {
               const V = matVM.uniforms;
               layers.viewmodel.sync();
+              layers.vmGlass.sync();
               setCommon(V, f, L);
               vmCam.fov = (f.viewmodel.vfov * 180) / Math.PI;
               vmCam.aspect = asp;
@@ -4821,7 +4886,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "4.6"; // v4.6: firing & movement feel
+      const GAME_VERSION = "4.7"; // v4.7: glass scopes + big map
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -9140,6 +9205,50 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       const CS_REWARD_OTHER = { knife: 1500, bat: 1500, katana: 1500, sword: 1500, golf: 1500, hammer: 1500, zeus: 0, he: 300, molotov: 300, incendiary: 300, cluster: 300 };
       // v4.1 Prop Hunt: what a disguised prop "holds" (cannot attack, no viewmodel)
       WEAPONS.propctl = { name: "PROP", type: "melee", noAttack: true, dmg: 0, dmg2: 0, rate: 1, rate2: 1, range: 0, speed: 1, snd: "click", parts: [], lh: null, adsY: -0.1, armorPen: 1, accuracy: 1, recoil: 0, fireMode: "Disguise", desc: "Prop Hunt disguise" };
+    // v4.7: scopes with a hollow tube + glass lens (mode 6 = glass, drawn see-through in the hand)
+    const GLASS_COL = [0.62, 0.82, 1.0];
+    function glassScope(k) {
+      const w = WEAPONS[k];
+      if (!w || !w.parts) return;
+      const P = w.parts,
+        ti = P.findIndex((p) => p[0] === 0 && p[1] >= 0.1 && p[5] >= 0.2 && p[3] <= 0.07 && p[4] <= 0.07);
+      if (ti < 0) return;
+      const [, y, z, sx, sy, L, col] = P[ti],
+        s = Math.max(sx, sy),
+        t = 0.006,
+        hh = s / 2,
+        inner = s - 2 * t,
+        out = [];
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i];
+        if (i === ti) {
+          // tube walls (p[9] = 1 → hidden while aiming so the view is not a long tunnel)
+          out.push([0, y + hh - t / 2, z, s, t, L, col, 0, 0, 1], [0, y - hh + t / 2, z, s, t, L, col, 0, 0, 1], [-hh + t / 2, y, z, t, s, L, col, 0, 0, 1], [hh - t / 2, y, z, t, s, L, col, 0, 0, 1]);
+          continue;
+        }
+        if (p[0] === 0 && Math.abs(p[1] - y) < 0.006 && p[5] <= 0.05 && Math.abs(p[2] - z) <= L / 2 + 0.04) {
+          // lens / end cap → ring frame + glass pane
+          const r = Math.max(p[3], p[4], s),
+            b = Math.max(0.005, (r - inner) / 2),
+            rc = p[6][2] > 0.6 && p[6][0] < 0.4 ? C_DARK : p[6],
+            d = p[5];
+          out.push([0, y + r / 2 - b / 2, p[2], r, b, d, rc], [0, y - r / 2 + b / 2, p[2], r, b, d, rc], [-r / 2 + b / 2, y, p[2], b, r, d, rc], [r / 2 - b / 2, y, p[2], b, r, d, rc]);
+          out.push([0, y, p[2], inner, inner, 0.004, GLASS_COL, 0, 6]);
+          continue;
+        }
+        out.push(p);
+      }
+      // eyepiece ring on the near end if the model had none
+      const ze = z + L / 2;
+      if (!P.some((p) => p[0] === 0 && Math.abs(p[1] - y) < 0.006 && p[5] <= 0.05 && Math.abs(p[2] - ze) < 0.045)) {
+        const r = s + 0.008,
+          b = (r - inner) / 2;
+        out.push([0, y + r / 2 - b / 2, ze, r, b, 0.02, C_DARK], [0, y - r / 2 + b / 2, ze, r, b, 0.02, C_DARK], [-r / 2 + b / 2, y, ze, b, r, 0.02, C_DARK], [r / 2 - b / 2, y, ze, b, r, 0.02, C_DARK]);
+        out.push([0, y, ze, inner, inner, 0.004, GLASS_COL, 0, 6]);
+      }
+      w.parts = out;
+    }
+    for (const k of ["sg553", "aug", "scar20", "g3sg1", "ssg08", "svd"]) glassScope(k);
       const csReward = (k) => (WEAPONS[k] && WEAPONS[k].st ? WEAPONS[k].st.reward : CS_REWARD_OTHER[k] ?? 300);
       // CS:GO damage at a distance: base × rangeMod ^ (distance / 500 u)
       function csRangeK(S2, dist, rangeMul) {
@@ -11747,7 +11856,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const w = WEAPONS[wkey];
         if (!w) return;
         for (const p of w.parts)
-          part(
+          if (!(p[9] && G.vmAds)) part(
             batch,
             base,
             0,
@@ -11761,7 +11870,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             p[4],
             p[5],
             p[6],
-            extraMode,
+            extraMode !== undefined ? extraMode : p[8] || 0,
           );
       }
       /* =====================================================================
@@ -14487,6 +14596,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const canRender = G.state === "menu" ? !!W.ch : !!G.player;
         if (canRender) render(dt);
         if (G.state === "play" && G.player) UI.hud(dt);
+        BigMap.tick(); // v4.7
         perfMs = lerp(perfMs, performance.now() - pt0, 0.1);
       }
 
@@ -15468,6 +15578,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             P.switchT <= 0 &&
             (P.adsK || 0) > 0.6;
           $("adsdot").style.display = adsGun ? "block" : "none";
+          $("adsx").style.display = P.alive && w.scope && P.scoped && P.boltT <= 0 && (P.adsK || 0) > 0.15 && (P.adsK || 0) <= 0.75 ? "block" : "none"; // v4.7
           if (G.blindT > 0) G.blindT = Math.max(0, G.blindT - dt);
           $("flashov").style.opacity = clamp((G.blindT || 0) / 1.3, 0, 1);
           if (S.perf) {
@@ -22915,6 +23026,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "4.7",
+          date: "2026-11-09",
+          title: "Glass scopes and big map",
+          items: [
+          "Scopes on the AUG, SG 553, SCAR-20, G3SG1, SSG 08 and SVD now have a see-through glass lens — they no longer block your view when aiming",
+          "New big map: press M (🗺 on phones) to open a large map of the whole level, press again to close",
+          "The big map shows you, your team, spotted enemies, bomb sites, the bomb and pickups — just like the radar",
+          "Snipers show a thin crosshair while the scope is coming up",
+          ],
+        },
+        {
           v: "4.6",
           date: "2026-11-09",
           title: "Better firing and movement feel",
@@ -23050,6 +23172,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <tr><td><kbd>B</kbd></td><td>Quick select weapon</td></tr>
             <tr><td><kbd>T</kbd></td><td>Loadout (weapon tab)</td></tr>
             <tr><td><kbd>Tab</kbd></td><td>Scoreboard</td></tr>
+            <tr><td><kbd>M</kbd></td><td>Big map (press again to close)</td></tr>
             <tr><td><kbd>Enter</kbd> / <kbd>Y</kbd></td><td>Chat all / team chat</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Pause · settings</td></tr></table>`,
         },
@@ -23062,7 +23185,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <li><b>Right side:</b> drag anywhere to look around.</li>
             <li><b>✛ FIRE</b> — drag on it to aim while shooting.</li>
             <li><b>🎯</b> aim/scope · <b>⤒</b> jump · <b>⤓</b> crouch · <b>↻</b> reload · <b>⇄</b> next weapon · <b>💣 💨</b> grenades.</li>
-            <li>Top bar: ⏸ pause · 📋 scoreboard · 💬 chat · 🔫 loadout · 🌀 gyro on/off.</li></ul>
+            <li>Top bar: ⏸ pause · 📋 scoreboard · 💬 chat · 🔫 loadout · 🌀 gyro on/off · 🗺 big map.</li></ul>
             <h4>Gyro aiming</h4><p>Settings → <b>Gyroscope</b>. On iPhone, tap <b>Allow gyro</b> first (needs HTTPS). If the direction feels wrong, use <i>Sensor axes</i>, <i>Swap</i> or <i>Invert</i>.</p>
             <h4>Custom layout</h4><p>Settings → Touch / Mobile → <b>Edit button layout</b>: drag, resize or hide each button.</p>`,
         },
@@ -23300,6 +23423,126 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           true,
         );
       }
+    /* =====================================================================
+       v4.7 BIG MAP (M) + glass scope helpers
+       ===================================================================== */
+    const BigMap = {
+      open: false,
+      toggle(v) {
+        this.open = v === undefined ? !this.open : !!v;
+        $("bigmap").classList.toggle("show", this.open);
+        if (this.open) this.draw();
+      },
+      tick() {
+        if (!this.open) return;
+        if (G.state !== "play") return this.toggle(false);
+        this.draw();
+      },
+      draw() {
+        const c = $("bigmap"),
+          img = W.radarImg,
+          P = G.player;
+        if (!img || !P) return;
+        const pad = 28,
+          head = 26,
+          maxW = innerWidth * 0.9,
+          maxH = innerHeight * 0.8;
+        const sc = Math.max(0.2, Math.min((maxW - pad) / img.width, (maxH - pad - head) / img.height));
+        const w = Math.round(img.width * sc + pad),
+          h = Math.round(img.height * sc + pad + head);
+        if (c.width !== w || c.height !== h) {
+          c.width = w;
+          c.height = h;
+        }
+        const x = c.getContext("2d");
+        if (!x || !x.drawImage) return;
+        x.clearRect(0, 0, w, h);
+        const ox = pad / 2,
+          oy = pad / 2 + head,
+          k = sc * (8 / CS); // radar image = 8 px per cell
+        x.textBaseline = "middle";
+        x.font = "bold 15px Segoe UI, sans-serif";
+        x.textAlign = "left";
+        x.fillStyle = "#ffd23f";
+        x.fillText("🗺 " + (W.mapName || "MAP"), ox, pad / 2 + 9);
+        x.font = "12px Segoe UI, sans-serif";
+        x.textAlign = "right";
+        x.fillStyle = "#cfd8e6";
+        if (w > 460) x.fillText((TC.on ? "🗺" : "M") + " close · ▲ you · ● team · ● enemy (spotted)", w - ox, pad / 2 + 9);
+        x.imageSmoothingEnabled = false;
+        x.drawImage(img, ox, oy, img.width * sc, img.height * sc);
+        const dot = (px, pz, col, r) => {
+          x.fillStyle = col;
+          x.beginPath();
+          x.arc(ox + px * k, oy + pz * k, r * 1.35, 0, TAU);
+          x.fill();
+          x.strokeStyle = "rgba(0,0,0,.7)";
+          x.lineWidth = 1;
+          x.stroke();
+        };
+        for (const it of W.items) if (it.active) dot(it.x, it.z, it.type === "medkit" ? "#5f5" : it.type === "armor" ? "#59f" : "#fd5", 2.5);
+        for (const a of G.actors) {
+          if (a === P || !a.alive) continue;
+          if (a.team === P.team) dot(a.x, a.z, a.team === "T" ? "#ff9a55" : "#6fb0ff", 4);
+          else if (!isInvis(a) && (a.zombie || G.time - (a.spotT || -9) < 1.5)) dot(a.x, a.z, "#ff3030", 4);
+        }
+        ZD.radar(dot);
+        if (G.mode === "bomb" && G.bomb && G.bomb.state !== "carried") dot(G.bomb.x, G.bomb.z, G.bomb.state === "planted" ? "#ff2020" : "#ffaa00", 5);
+        // you: arrow pointing where you look (map is north-up, it does not rotate)
+        x.save();
+        x.translate(ox + P.x * k, oy + P.z * k);
+        x.rotate(-P.yaw);
+        x.fillStyle = P.alive ? "#fff" : "#999";
+        x.strokeStyle = "#000";
+        x.lineWidth = 2;
+        x.beginPath();
+        x.moveTo(0, -11);
+        x.lineTo(-7, 7);
+        x.lineTo(0, 3);
+        x.lineTo(7, 7);
+        x.closePath();
+        x.stroke();
+        x.fill();
+        x.restore();
+      },
+    };
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (G.state !== "play" || Chat.open || e.repeat) return;
+        if (e.code === "KeyM") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          BigMap.toggle();
+        } else if (e.code === "Escape" && BigMap.open) BigMap.toggle(false);
+      },
+      true,
+    );
+    {
+      const _b = TC.build,
+        _d = TC.down;
+      TC.build = function () {
+        _b.call(this);
+        const top = document.querySelector("#touch .tc-top");
+        if (top && !top.querySelector('[data-a="map"]')) top.insertAdjacentHTML("beforeend", `<button class="tcb" data-a="map">🗺</button>`);
+      };
+      TC.down = function (a) {
+        if (a === "map") return BigMap.toggle();
+        return _d.call(this, a);
+      };
+    }
+    {
+      // v4.7: while aiming, the scope tube walls are hidden — you look through the rings and the glass
+      const _dv = drawViewModel;
+      drawViewModel = function (b, a, dt) {
+        G.vmAds = (a.adsK || 0) > 0.55;
+        try {
+          return _dv(b, a, dt);
+        } finally {
+          G.vmAds = false;
+        }
+      };
+    }
       /* =================== BOOT =================== */
       (async function boot() {
         // ?renderer=classic|three in the URL overrides the setting (handy for testing)
