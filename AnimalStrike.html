@@ -4819,7 +4819,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "4.3"; // v4.3: Guide + News
+      const GAME_VERSION = "4.4"; // v4.4: bug fixes (spawn protection, fire while running, back to room)
+      const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
         ROUND_OPTS = [3, 5, 7, 9];
@@ -9275,7 +9276,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         a.hp = a.maxHp;
         a.alive = true;
         a.deadT = 0;
-        a.prot = G.mode === "tdm" || G.mode === "type" || G.mode === "ffa" ? 1.6 : 0;
+        a.prot = G.mode === "prophunt" ? 0 : SPAWN_PROT; // v4.4: 3 s spawn protection
+        a.protWait = a.remote && a.prot > 0 ? G.time + 10 : 0; // online player: starts counting once their game has loaded
         a.skillT = 0;
         a.skillTick = 0;
         a.slowT = 0;
@@ -9499,7 +9501,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         const S2 = w.st;
         // run-to-fire: a lowered weapon (after running) must be raised first
-        if (S2 && a.low && S2.runToFire > 0) {
+        if (false && S2 && a.low && S2.runToFire > 0) { // v4.4: removed — guns fire instantly while running
           a.low = false;
           a.raiseT = S2.runToFire;
           a.pendFire = true;
@@ -11371,7 +11373,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           a.adsK = clamp((a.adsK || 0) + ((want ? 1 : -1.6) * dt) / at, 0, 1);
           if (gun && G.time > a.nextFire + 0.05) a.bloom = Math.max(0, (a.bloom || 0) - w0.st.recover * dt);
           const hs0 = Math.hypot(a.vx, a.vz);
-          if (gun && w0.st.runToFire > 0 && a.onGround && hs0 > 4.6 && !a.walk && !a.crouch && a.adsK < 0.2 && a.reloadT <= 0 && G.time - (a.lastShot || -9) > 0.35) a.low = true;
+          if (false && gun && w0.st.runToFire > 0 && a.onGround && hs0 > 4.6 && !a.walk && !a.crouch && a.adsK < 0.2 && a.reloadT <= 0 && G.time - (a.lastShot || -9) > 0.35) a.low = true;
           else if (a.low && hs0 < 2.5) {
             a.low = false;
             a.raiseT = gun ? w0.st.runToFire : 0;
@@ -13879,28 +13881,38 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           Snd.play(win === P.team ? "win" : "lose");
         }
         UI.results(title, sub);
-        G.nextAt = Net.online ? performance.now() + 15000 : 0;
-        Net.rematchAt = Net.online && Net.isHost ? G.nextAt : 0;
-        $("again").style.display = !Net.online || Net.isHost ? "" : "none";
-        $("again").textContent = Net.online
-          ? "▶ NEXT MATCH NOW"
-          : "↻ PLAY AGAIN";
-        $("toMenu").textContent = Net.online ? "Leave room" : "Back to room";
+        // v4.4: after the results everyone goes back to the room (no automatic rematch)
+        G.nextAt = performance.now() + 10000;
+        Net.rematchAt = 0;
+        $("again").style.display = Net.room ? "" : "none";
+        $("again").textContent = "⏎ BACK TO ROOM";
+        $("toMenu").textContent = "Leave room";
         $("rnext").textContent = "";
       }
       function tickOver() {
-        if (G.state !== "over" || !Net.online || !G.nextAt) return;
+        if (G.state !== "over" || !G.nextAt || !Net.room) return;
         const left = (G.nextAt - performance.now()) / 1000;
-        $("rnext").textContent =
-          left > 0
-            ? "Next match starts in " + Math.ceil(left) + "s"
-            : Net.isHost
-              ? "Starting…"
-              : "Waiting for the host…";
-        if (Net.isHost && Net.rematchAt && performance.now() >= Net.rematchAt) {
-          Net.rematchAt = 0;
-          Net.hostStart();
+        $("rnext").textContent = left > 0 ? "Back to the room in " + Math.ceil(left) + "s" : "";
+        if (left <= 0) backToRoom();
+      }
+      // v4.4: leave the results screen and return to the same room (mode, map & settings kept)
+      function backToRoom() {
+        if (G.state !== "over") return;
+        G.nextAt = 0;
+        G.state = "menu";
+        G.paused = false;
+        Net.inMatch = false;
+        document.exitPointerLock && document.exitPointerLock();
+        if (!Net.room) return UI.showScreen("online");
+        if (Net.online && !OnlineUI.local) {
+          if (Net.isHost) Net.send({ t: "state", state: "lobby" });
+          else Net.send({ t: "set", ready: false });
+          const me = Net.room.players.find((p) => p.id === Net.myId);
+          if (me && !Net.isHost) me.ready = false;
         }
+        OnlineUI.bgMap = -1;
+        OnlineUI.showLobby();
+        LChat.info("— Back in the room · " + (Net.isHost ? "press START for the next match" : "press READY when you are set") + " —");
       }
       function leaveToMenu() {
         if (Net.online) {
@@ -15243,6 +15255,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               TC.on ? "<b>✛</b> throw · <b>🎯</b> shows the trajectory" : "<b>LMB</b> throw · hold <b>RMB</b> to aim and see the trajectory";
           if (P.alive && (Net.online || Chat.needClick) && !isLocked() && !WTab.open && !Chat.open && !TC.on)
             hint = "<b>Click</b> to aim — the match keeps running" + (Net.online ? " online" : "");
+          if (P.alive && P.prot > 0 && !G.roundOver && G.mode !== "prophunt")
+            hint = Net.client ? "🛡 <b>Spawn protection</b> · ends when you shoot" : `🛡 <b>Spawn protection ${Math.max(0, P.prot).toFixed(1)}s</b> · ends when you shoot`; // v4.4
           this.set("hint", hint);
           $("progress").style.display = prog > 0 ? "block" : "none";
           if (prog > 0) {
@@ -15531,12 +15545,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           };
           $("resume").onclick = () => lockPointer();
           $("quit").onclick = () => leaveToMenu();
-          $("again").onclick = () => {
-            if (Net.online) {
-              if (Net.isHost) Net.hostStart();
-            } else startMatch();
+          $("again").onclick = () => backToRoom();
+          $("toMenu").onclick = () => {
+            G.nextAt = 0;
+            if (OnlineUI.local) {
+              G.state = "menu";
+              OnlineUI.exitLocal(true);
+            } else leaveToMenu();
           };
-          $("toMenu").onclick = () => leaveToMenu();
           $("sBack").onclick = () => {
             saveSettings();
             UI.showScreen(this.from || "online");
@@ -16966,7 +16982,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           return;
         }
         if (Net.isHost) {
-          if (a.prot > 0) a.prot -= dt;
+          if (a.prot > 0 && !(a.protWait > G.time)) a.prot -= dt;
           Skills.tick(a, dt);
         }
         const ox = a.x,
@@ -17640,6 +17656,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 ![d.x, d.y, d.z, d.yw, d.p].every(Number.isFinite)
               )
                 return;
+              a.protWait = 0; // v4.4: client has loaded → spawn protection starts counting
               a.net = {
                 x: d.x,
                 y: d.y,
@@ -22603,6 +22620,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "4.4",
+          date: "2026-11-09",
+          title: "Bug fixes and performance improvements",
+          items: [
+            "Fixed: players could be killed right after the match started online — everyone now gets 3 s of spawn protection, counted from when the map has loaded",
+            "Spawn protection also applies to every respawn and round start, and ends as soon as you shoot",
+            "Fixed: guns did not fire when you clicked while running — you can now shoot instantly (moving still makes shots spread)",
+            "After the results screen everyone returns to the same room instead of the lobby",
+            "Smaller stability and quality improvements",
+          ],
+        },
+        {
           v: "4.3",
           date: "2026-11-05",
           title: "Game Guide & News",
@@ -22722,7 +22751,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           ic: "⚔",
           t: "Mode: Team Deathmatch",
           h: `<p>Two teams — <b style="color:#ff8a3d">Red Barn (T)</b> vs <b style="color:#5fa8ff">Blue Fence (CT)</b>.</p>
-            <ul><li>Every kill gives your team 1 point.</li><li>You respawn 3 s after dying, with a short spawn protection.</li>
+            <ul><li>Every kill gives your team 1 point.</li><li>You respawn 3 s after dying, with 3 s of spawn protection (ends early if you shoot).</li>
             <li>The first team to reach the <b>kill limit</b> (40–200, set in the room) wins, or the team with more kills when time runs out.</li></ul>
             <p><b>Tip:</b> stick with teammates and pick up medkits & armor on the map.</p>`,
         },
@@ -22797,7 +22826,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <ul><li>Primary classes: Assault Rifle, SMG, Machine Gun, Sniper, Shotgun, Launcher.</li>
             <li>Damage depends on where you hit: head ×4, stomach ×1.25, legs ×0.75.</li>
             <li>Armor reduces body damage, a helmet protects the head; legs are never protected.</li>
-            <li>Running lowers some weapons — they need a moment to raise before firing.</li>
+            <li>You can fire instantly while running — but moving makes your shots spread a lot.</li>
             <li>Snipers: <kbd>RMB</kbd> cycles the zoom levels.</li>
             <li>Grenades: hold <kbd>RMB</kbd> to see the trajectory, <kbd>LMB</kbd> to throw.</li></ul>
             <p>The detail panel in the Loadout shows every stat of the selected weapon.</p>`,
@@ -22841,6 +22870,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           ic: "🌐",
           t: "Online Play",
           h: `<ul><li>Up to 10 players per room; bots can fill empty slots.</li>
+            <li>After a match the results are shown, then everyone returns to the same room.</li>
+            <li>Everyone gets 3 s of spawn protection at the start, counted from when the map has loaded.</li>
             <li>The room host runs the match — if the host leaves, another player takes over.</li>
             <li>🔒 rooms need a password · hidden rooms can only be joined with the code.</li>
             <li><b>Invite</b> copies a link that opens the room directly.</li>

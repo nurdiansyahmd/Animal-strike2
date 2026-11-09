@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v4.4 — Bug fixes and performance improvements (2026-11-09)
+
+- Fixed: players could be killed right after the match started online — everyone now gets 3 s of spawn protection, counted from when the map has loaded
+- Spawn protection also applies to every respawn and round start, and ends as soon as you shoot
+- Fixed: guns did not fire when you clicked while running — you can now shoot instantly (moving still makes shots spread)
+- After the results screen everyone returns to the same room instead of the lobby
+- Smaller stability and quality improvements
+
 ## v4.3 — Game Guide & News (2026-11-05)
 
 - New 📖 Guide button in the lobby and room: how to play, controls, every game mode, weapons, equipment and more
