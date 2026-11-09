@@ -3,6 +3,15 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v4.6 — Better firing and movement feel (2026-11-09)
+
+- Fresh gun sounds: sharper crack, deeper boom and an echo tail — distant shots sound muffled
+- Real weapon recordings are used automatically when placed in Assets/Audio/Weapons/
+- Screen kick on every shot, scaled to the weapon (can be turned off in Settings)
+- New hit feedback: separate markers and sounds for body, armor, head, helmet and kill
+- Smoother movement: camera bob and strafe tilt (Settings), jump buffer and coyote time
+- Holding Space no longer bunny-hops automatically
+
 ## v4.5 — Bug fixes and stability improvements (2026-11-09)
 
 - Fixed: the match ended when the host (room master) left — another player now takes over and the match continues with the same score, time and round
