@@ -3,11 +3,25 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.3 — Bug fixes and visual improvements (2026-11-10)
+
+- Fixed: jumping onto a crate or box twice could make you sink inside it
+- Wall tops, railings and building roofs (e.g. on Dust II) can no longer be climbed — players who end up there slide off
+- Laser Sight: the beam now stays attached to the weapon while aiming down sights
+- Laser beam is thinner and see-through, like real light
+- Flashlight is much brighter and lights up the area in front of you
+
+## v5.2 — Ghost Mode: easier hop steering (2026-11-10)
+
+- Ghost hop steering: hold A / D (or W) and turn the mouse to curve a hop chain (~115°/s) — direction can now also change while touching down
+- Quick start: Ctrl + W / S + Space from standing launches a ghost at ~80% running speed — forward and backward hops are no longer heavy
+- Ghosts stay invisible between hops, not only in the air
+- A ghost that stands still is now fully invisible, even right next to a soldier (close-range shimmer removed)
+
 ## v5.1 — Ghost Mode: slippery CrossFire movement (2026-11-10)
 
 - Ghost Mode: CrossFire-style slippery movement for ghosts — they glide on the ground and slide to a stop
-- Ghost hop (bunny hop): jump again right as you land (within 0.1 s) to keep all your speed and gain a little more
-- Air-strafing: hold A / D while turning the mouse in the air to gently curve your hops — pulling back in mid-air only brakes a little
+- Ghost hop (bunny hop): jump again right as you land (within 0.1 s) to keep your speed and gain a little more
 - Crouch-hops keep full running speed · top speed is capped at 118% of running speed
 - Ghost landings are silent · soldiers keep the normal movement
 

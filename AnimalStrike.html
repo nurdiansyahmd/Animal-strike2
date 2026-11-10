@@ -3709,6 +3709,7 @@ float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.545
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-dist*uFogD),0.0,1.0);
+  if(m > 6.9 && m < 7.5){ o = vec4(c*uBright, clamp((m - 7.0)/0.4, 0.0, 1.0)); return; }   // v5.3 light beam (laser)
   if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
     vec3 gc = c*(uAmb + uLightCol*max(dot(gn, uLight), 0.0)*0.8); gc = mix(gc, vec3(0.62,0.82,1.0), rim*0.55);
     o = vec4(gc*uBright, clamp(ga*(0.8 + rim*0.9), 0.0, 1.0)); return; }
@@ -3866,7 +3867,7 @@ void main(){
         };
         {
           const dy = layers.dynamic, gh = layers.ghost, pm = dy.pushM.bind(dy), rs = dy.reset.bind(dy);
-          dy.pushM = (M, r, g, b, mode) => (mode > 7.5 ? gh.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
+          dy.pushM = (M, r, g, b, mode) => (mode > 6.9 ? gh.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
           dy.reset = () => (rs(), gh.reset());
         }
         {
@@ -4115,6 +4116,7 @@ float shadowF(vec3 n, float ndl){
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
+  if(m > 6.9 && m < 7.5){ o = vec4(c*uBright, clamp((m - 7.0)/0.4, 0.0, 1.0)); return; }   // v5.3 light beam (laser)
   if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
     vec3 gc = c*(uAmb + uLightCol*max(dot(gn, uLight), 0.0)*0.8); gc = mix(gc, vec3(0.62,0.82,1.0), rim*0.55);
     o = vec4(tone(gc)*uBright, clamp(ga*(0.8 + rim*0.9), 0.0, 1.0)); return; }
@@ -4430,11 +4432,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (this.pre) this.pre.visible = this.n > 0;
           };
         }
-        layers.dynamic.shape = (kind, M, r, g, b, mode) => (mode > 7.5 ? ghostLayers[kind] : shapeLayers[kind]).pushM(M, r, g, b, mode);
+        layers.dynamic.shape = (kind, M, r, g, b, mode) => (mode > 6.9 ? ghostLayers[kind] : shapeLayers[kind]).pushM(M, r, g, b, mode);
         {
           const dy = layers.dynamic,
             pm = dy.pushM.bind(dy);
-          dy.pushM = (M, r, g, b, mode) => (mode > 7.5 ? ghostLayers.box.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
+          dy.pushM = (M, r, g, b, mode) => (mode > 6.9 ? ghostLayers.box.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
         }
         {
           const dr = layers.dynamic.reset.bind(layers.dynamic);
@@ -4994,7 +4996,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.1"; // v5.0: Ghost Mode
+      const GAME_VERSION = "5.3"; // v5.0: Ghost Mode
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -5869,7 +5871,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         EYE_CROUCH = 1.12,
         RADIUS = 0.36,
         GRAV = 17,
-        JUMP_V = 6.8;
+        JUMP_V = 6.8,
+        ROOF_LIM = FLOOR_Y + 0.4; // v5.3: highest standable surface (upper floors / stair tops); anything higher = roof / wall top
 
       const THEMES = {
         dust: {
@@ -6837,10 +6840,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (!inB(cx, cz)) continue;
             const i = cellIdx(cx, cz);
             let hgt = W.hm[i];
-            const allow = W.step[i] && a.vy <= 0.5 ? STEP_UP : 0.06;
+            // v5.3: when falling fast the feet can pass a box top in one physics step → also accept tops
+            // the feet were above on the previous step (fixes sinking into crates after a double jump)
+            const allow = Math.max(W.step[i] && a.vy <= 0.5 ? STEP_UP : 0.06, a.vy < 0 ? -a.vy * STEP + 0.06 : 0);
+            // v5.3 roof guard: wall tops, railings and roofs above the upper floor are never standable
+            if (hgt > ROOF_LIM && hgt < 20) continue;
             if (hgt > 20 || hgt > a.y + allow) {
               // second box (window sill tops etc.)
-              if (W.hi2[i] > 0 && W.hi2[i] <= a.y + 0.06) hgt = W.hi2[i];
+              if (W.hi2[i] > 0 && W.hi2[i] <= a.y + 0.06 && W.hi2[i] <= ROOF_LIM) hgt = W.hi2[i];
               else continue;
             }
             const mx = cx * CS + CS / 2,
@@ -11955,31 +11962,47 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         const sp = actorSpeed(a);
         const acc = a.eqs && !a.zombie ? a.eqs.s.accel : 1;
-        // v5.1 CrossFire-style slippery movement — only ghosts in Ghost Mode
+        // v5.1/5.2 CrossFire-style slippery movement — only ghosts in Ghost Mode
         const slick = G.mode === "ghost" && a.team === "T" && !a.zombie;
         if (slick) {
-          // run speed without crouch / walk penalties (a crouch-hop keeps full speed like in CrossFire)
+          // run speed without crouch / walk penalties (crouch-hops keep full speed like in CrossFire)
           const base = sp / (a.crouch ? 0.42 : 1) / (a.walk ? 0.52 : 1),
-            cap = base * GH_SLICK.cap;
-          if (a.onGround) {
-            const hop = G.time - (a.landT ?? -9) < GH_SLICK.window; // just landed: friction skipped
-            if (!hop) {
-              // on the ground the ghost glides: slower acceleration, long slide to a stop
-              const k = 1 - Math.exp(-(wl > 0.01 ? GH_SLICK.acc : GH_SLICK.fric) * acc * dt);
-              a.vx += (wx * sp - a.vx) * k;
-              a.vz += (wz * sp - a.vz) * k;
-              if (wl <= 0.01 && Math.hypot(a.vx, a.vz) < 0.1) a.vx = a.vz = 0;
-            }
+            cap = base * GH_SLICK.cap,
+            hopWin = a.onGround && G.time - (a.landT ?? -9) < GH_SLICK.window;
+          if (a.onGround && !hopWin) {
+            // on the ground the ghost glides: slower acceleration, long slide to a stop
+            const k = 1 - Math.exp(-(wl > 0.01 ? GH_SLICK.acc : GH_SLICK.fric) * acc * dt);
+            a.vx += (wx * sp - a.vx) * k;
+            a.vz += (wz * sp - a.vz) * k;
+            if (wl <= 0.01 && Math.hypot(a.vx, a.vz) < 0.1) a.vx = a.vz = 0;
           } else if (wl > 0.01) {
-            // air: you can only ADD speed along the wish direction (Quake / CS air-strafe) — no braking in the air
-            const dot = a.vx * wx + a.vz * wz,
-              hs0 = Math.hypot(a.vx, a.vz) || 1,
-              back = dot < 0 ? 0.25 : 1, // pulling back in the air only brakes a little
-              add = Math.min(GH_SLICK.airAdd * dt * base * back, Math.max(0, base * GH_SLICK.airMax - dot));
-            void hs0;
+            // in the air and in the landing window: steer the velocity toward the keys you hold (keeps the speed)
+            // → hold A / D (or W) and turn the mouse to curve a hop chain (air-strafe)
+            const hs = Math.hypot(a.vx, a.vz),
+              ux = wx / Math.max(wl, 1e-6),
+              uz = wz / Math.max(wl, 1e-6);
+            if (hs > 0.3) {
+              const cur = Math.atan2(a.vx, a.vz),
+                want = Math.atan2(ux, uz),
+                d = angDiff(cur, want);
+              if (Math.abs(d) < 2.2) {
+                const rate = hopWin ? GH_SLICK.landTurn : GH_SLICK.airTurn,
+                  nd = cur + clamp(d, -rate * dt, rate * dt);
+                a.vx = Math.sin(nd) * hs;
+                a.vz = Math.cos(nd) * hs;
+              } else {
+                // pulling back (S against your motion) only brakes a little
+                const k = Math.max(0, 1 - GH_SLICK.airBrake * dt);
+                a.vx *= k;
+                a.vz *= k;
+              }
+            }
+            // a little extra push along the keys, up to airMax × run speed
+            const dot = a.vx * ux + a.vz * uz,
+              add = Math.min(GH_SLICK.airAdd * dt * base, Math.max(0, base * GH_SLICK.airMax - dot));
             if (add > 0) {
-              a.vx += wx * add;
-              a.vz += wz * add;
+              a.vx += ux * add;
+              a.vz += uz * add;
             }
           }
           const hs = Math.hypot(a.vx, a.vz);
@@ -12001,12 +12024,27 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const canJump = a.onGround || (G.time - (a.groundT ?? -9) < 0.1 && a.vy <= 0 && !a.jumped);
         if (canJump && a.wantJump && !frozen) {
           a.vy = JUMP_V * (a.eqs && !a.zombie ? a.eqs.s.jump : 1);
-          if (slick && G.time - (a.landT ?? -9) < GH_SLICK.window) {
-            // perfect hop chain: a small speed gain up to the cap
-            a.vx *= GH_SLICK.gain;
-            a.vz *= GH_SLICK.gain;
-            a.hopN = (a.hopN || 0) + 1;
-          } else a.hopN = 0;
+          if (slick) {
+            if (G.time - (a.landT ?? -9) < GH_SLICK.window) {
+              // perfect hop chain: a small speed gain (cap applies)
+              a.vx *= GH_SLICK.gain;
+              a.vz *= GH_SLICK.gain;
+              a.hopN = (a.hopN || 0) + 1;
+            } else a.hopN = 0;
+            // v5.2 launch kick: a hop from standing / crouching (W or S + Space) starts at a useful speed right away
+            const wl2 = Math.hypot(wx, wz);
+            if (wl2 > 0.01) {
+              const base = actorSpeed(a) / (a.crouch ? 0.42 : 1) / (a.walk ? 0.52 : 1),
+                ux = wx / wl2,
+                uz = wz / wl2,
+                along = a.vx * ux + a.vz * uz,
+                need = base * GH_SLICK.launch - along;
+              if (need > 0) {
+                a.vx += ux * need;
+                a.vz += uz * need;
+              }
+            }
+          }
           a.onGround = false;
           a.jumped = true;
           if (a.isPlayer) G.jumpPress = -9;
@@ -12043,6 +12081,26 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (a.onGround && a.y > g + 0.001) a.y = g;
         if (!a.onGround && a.y <= g + 0.001) a.onGround = true;
         if (a.onGround && !wasGround) a.landT = G.time; // v5.1 hop window starts on touchdown
+        if (a.y > ROOF_LIM + 0.2 && a.onGround) {
+          // v5.3 roof guard: standing above the upper floor → slide off toward the nearest open cell
+          const cx = cellOf(a.x), cz = cellOf(a.z);
+          let best = null, bd = 1e9;
+          for (let dz = -2; dz <= 2; dz++)
+            for (let dx = -2; dx <= 2; dx++) {
+              if (!inB(cx + dx, cz + dz)) continue;
+              const j = cellIdx(cx + dx, cz + dz);
+              if (!W.walk[j] || W.hm[j] > ROOF_LIM) continue;
+              const c = cellCenter(cx + dx, cz + dz), d = Math.hypot(c[0] - a.x, c[1] - a.z);
+              if (d < bd) { bd = d; best = c; }
+            }
+          if (best) {
+            a.x = best[0];
+            a.z = best[1];
+          }
+          a.onGround = false;
+          a.vy = Math.min(a.vy, -1);
+        }
+        if (!a.onGround) a.groundT0 = G.time; // last moment in the air
         if (a.onGround) {
           a.groundT = G.time;
           a.jumped = false;
@@ -23028,7 +23086,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 const o = G.ph.cell.get(cellIdx(cx + dx, cz + dz));
                 if (!o) continue;
                 const c = PH.CAT[o.t];
-                if (!c.solid || a.y > o.y + c.h * o.s - 0.25) continue;
+                if (!c.solid || a.y > o.y + c.h * o.s - 0.05) continue; // v5.3: solid up to the very top (no slipping inside)
                 const rr = c.cr * o.s + RADIUS,
                   ex = a.x - o.x,
                   ez = a.z - o.z,
@@ -23345,15 +23403,37 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.3",
+          date: "2026-11-10",
+          title: "Bug fixes and visual improvements",
+          items: [
+            "Fixed: jumping onto a crate or box twice could make you sink inside it",
+            "Wall tops, railings and building roofs (e.g. on Dust II) can no longer be climbed — players who end up there slide off",
+            "Laser Sight: the beam now stays attached to the weapon while aiming down sights",
+            "Laser beam is thinner and see-through, like real light",
+            "Flashlight is much brighter and lights up the area in front of you",
+          ],
+        },
+        {
+          v: "5.2",
+          date: "2026-11-10",
+          title: "Ghost Mode: easier hop steering",
+          items: [
+            "Ghost hop steering: hold A / D (or W) and turn the mouse to curve a hop chain (~115°/s) — direction can now also change while touching down",
+            "Quick start: Ctrl + W / S + Space from standing launches a ghost at ~80% running speed — forward and backward hops are no longer heavy",
+            "Ghosts stay invisible between hops, not only in the air",
+            "A ghost that stands still is now fully invisible, even right next to a soldier (close-range shimmer removed)",
+          ],
+        },
+        {
           v: "5.1",
           date: "2026-11-10",
           title: "Ghost Mode: slippery CrossFire movement",
           items: [
-          "Ghost Mode: CrossFire-style slippery movement for ghosts — they glide on the ground and slide to a stop",
-          "Ghost hop (bunny hop): jump again right as you land (within 0.1 s) to keep all your speed and gain a little more",
-          "Air-strafing: hold A / D while turning the mouse in the air to gently curve your hops — pulling back in mid-air only brakes a little",
-          "Crouch-hops keep full running speed · top speed is capped at 118% of running speed",
-          "Ghost landings are silent · soldiers keep the normal movement",
+            "Ghost Mode: CrossFire-style slippery movement for ghosts — they glide on the ground and slide to a stop",
+            "Ghost hop (bunny hop): jump again right as you land (within 0.1 s) to keep your speed and gain a little more",
+            "Crouch-hops keep full running speed · top speed is capped at 118% of running speed",
+            "Ghost landings are silent · soldiers keep the normal movement",
           ],
         },
         {
@@ -23621,10 +23701,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <ul><li>Melee weapon only (your loadout melee) — no bomb, no shadow.</li>
             <li><b>Invisible</b> when standing still or in the air · very faint when crouching or walking · faint when running.</li>
             <li>You flash into view for a moment when you attack, get hit or stand in a soldier's flashlight.</li>
-            <li><b>Ghost hop:</b> keep jumping to travel while staying invisible (press <kbd>Space</kbd> just before you land).</li>
-            <li><b>Slippery movement:</b> ghosts glide on the ground and slide to a stop. Jump again within 0.1 s of landing to keep all your speed (+4% per perfect hop, max 118% of running speed).</li>
-            <li><b>Air-strafe:</b> hold <kbd>A</kbd>/<kbd>D</kbd> while turning the mouse in the air to curve a hop — pulling back in mid-air only brakes a little. Crouch-hops keep full speed.</li>
-            <li>The HUD shows your visibility: HIDDEN · FAINT · VISIBLE.</li></ul>
+            <li><b>Ghost hop:</b> keep jumping to travel while staying invisible (press <kbd>Space</kbd> just before you land). You stay invisible in the air and between hops.</li>
+            <li><b>Quick start:</b> <kbd>Ctrl</kbd> + <kbd>W</kbd>/<kbd>S</kbd> + <kbd>Space</kbd> from standing launches you at ~80% running speed — no slow wind-up.</li>
+            <li><b>Slippery movement:</b> ghosts glide on the ground and slide to a stop. Jump again within 0.1 s of landing to keep your speed (+4% per perfect hop, max 118% of running speed).</li>
+            <li><b>Steering:</b> hold <kbd>A</kbd>/<kbd>D</kbd> (or <kbd>W</kbd>) and turn the mouse to curve a hop chain (~115°/s). Pulling back in mid-air only brakes a little. Crouch-hops keep full speed.</li>
+            <li>A ghost that stands still is <b>fully invisible</b>, even right next to a soldier.</li>
+            <li>The HUD shows your visibility: HIDDEN · FAINT · VISIBLE, and <b>🐇 hop ×N</b> during a hop chain.</li></ul>
             <h4>Soldiers</h4>
             <ul><li>Normal loadout · Heartbeat Sensor is disabled in this mode.</li>
             <li>Ghosts <b>breathe</b> every ~2 s — louder when close, quieter and muffled behind walls (heard up to 25 m, 35 m on large maps). Use a headset!</li>
@@ -23989,8 +24071,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               onActor = true;
             }
           }
-          this.list.push({ a, t, d, m: muzzlePos(a), hx: ex + d[0] * hit, hy: ey + d[1] * hit, hz: ez + d[2] * hit, dist: hit, n, end: hit < R - 0.01, onActor });
+          this.list.push({ a, t, d, m: this.origin(a), hx: ex + d[0] * hit, hy: ey + d[1] * hit, hz: ez + d[2] * hit, dist: hit, n, end: hit < R - 0.01, onActor });
         }
+      },
+      // v5.3: beam origin follows the weapon model — centred under the sight when aiming down sights
+      origin(a) {
+        if (!(a.isPlayer && !G.spectating)) return muzzlePos(a);
+        const f = dirFrom(a.yaw, a.pitch),
+          k = clamp(a.adsK || 0, 0, 1),
+          rx = Math.cos(a.yaw),
+          rz = -Math.sin(a.yaw),
+          up = [Math.sin(a.yaw) * Math.sin(a.pitch), Math.cos(a.pitch), Math.cos(a.yaw) * Math.sin(a.pitch)],
+          side = 0.16 * (1 - k),
+          down = 0.13 - 0.06 * k;
+        return [a.x + f[0] * 0.6 + rx * side - up[0] * down, eyeY(a) + f[1] * 0.6 - up[1] * down, a.z + f[2] * 0.6 + rz * side - up[2] * down];
       },
       draw(b) {
         const P = G.player,
@@ -24000,12 +24094,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (L.t === "laser") {
             const x0 = L.m[0], y0 = L.m[1], z0 = L.m[2], dx = L.hx - x0, dy = L.hy - y0, dz = L.hz - z0, len = Math.hypot(dx, dy, dz);
             if (len > 0.2) {
-              const w = own ? 0.006 : 0.012;
-              b.box(x0 + dx / 2, y0 + dy / 2, z0 + dz / 2, w, w, len, [1, 0.12, 0.08], 4, Math.atan2(-dx, -dz), Math.asin(clamp(dy / len, -1, 1)));
+              // v5.3: thin, see-through beam (mode 7 + alpha → transparent emissive layer)
+              const w = own ? 0.0035 : 0.006;
+              b.box(x0 + dx / 2, y0 + dy / 2, z0 + dz / 2, w, w, len, [1, 0.16, 0.12], 7 + 0.4 * (own ? 0.38 : 0.55), Math.atan2(-dx, -dz), Math.asin(clamp(dy / len, -1, 1)));
             }
             if (L.end) {
-              const ds = clamp(L.dist * 0.008, 0.012, 0.07);
-              b.box(L.hx - L.d[0] * 0.02, L.hy - L.d[1] * 0.02, L.hz - L.d[2] * 0.02, ds, ds, ds, [1, 0.2, 0.15], 4, G.time * 4);
+              const ds = clamp(L.dist * 0.005, 0.01, 0.045);
+              b.box(L.hx - L.d[0] * 0.02, L.hy - L.d[1] * 0.02, L.hz - L.d[2] * 0.02, ds, ds, ds, [1, 0.25, 0.2], 7 + 0.4 * 0.85, G.time * 4);
             }
           } else {
             if (!own) b.box(L.m[0], L.m[1], L.m[2], 0.09, 0.09, 0.09, [1, 0.96, 0.82], 1); // lens glow (others see you)
@@ -24016,7 +24111,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 px = L.hx + n[0] * 0.02,
                 py = L.hy + n[1] * 0.02,
                 pz = L.hz + n[2] * 0.02;
-              b.box(px, py, pz, n[0] ? 0.01 : s, n[1] ? 0.01 : s, n[2] ? 0.01 : s, [0.62, 0.58, 0.46], 1.25);
+              b.box(px, py, pz, n[0] ? 0.01 : s * 1.25, n[1] ? 0.01 : s * 1.25, n[2] ? 0.01 : s * 1.25, [0.9, 0.86, 0.72], 1.25);
             }
           }
         }
@@ -24026,9 +24121,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         for (const L of this.list) {
           if (L.t !== "flashlight" || !L.end) continue;
           const own = L.a === P,
-            f = clamp(1.25 - L.dist / 26, 0.35, 1.1) * 2.6,
+            f = clamp(1.3 - L.dist / 30, 0.45, 1.15) * 4.4, // v5.3: much brighter
             back = Math.min(0.7, L.dist * 0.3);
-          out.push({ x: L.hx - L.d[0] * back, y: L.hy - L.d[1] * back, z: L.hz - L.d[2] * back, r: f, g: f * 0.95, b: f * 0.82, rad: 5.5 + L.dist * 0.12, s: own ? -1e4 : -50 });
+          out.push({ x: L.hx - L.d[0] * back, y: L.hy - L.d[1] * back, z: L.hz - L.d[2] * back, r: f, g: f * 0.96, b: f * 0.86, rad: 7.5 + L.dist * 0.18, s: own ? -1e4 : -50 });
+          // v5.3: a soft fill light a few metres in front of the lens lights up the floor / walls nearby
+          if (own && L.dist > 3) {
+            const k2 = 2.2;
+            out.push({ x: L.a.x + L.d[0] * 2.5, y: eyeY(L.a) + L.d[1] * 2.5, z: L.a.z + L.d[2] * 2.5, r: k2, g: k2 * 0.96, b: k2 * 0.86, rad: 6, s: -9e3 });
+          }
         }
         return out;
       },
@@ -24491,15 +24591,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          · round: ghosts win when every soldier is dead · soldiers win when every ghost is dead or after 2:30
          · sides swap at half-time · number of rounds = room "rounds" setting
          ===================================================================== */
-      // v5.1 slippery ghost movement (CrossFire b-hop feel)
+      // v5.1/5.2 slippery ghost movement (CrossFire b-hop feel) — tune here
       const GH_SLICK = {
         window: 0.1, // s after touchdown in which a jump keeps all momentum (no friction)
         gain: 1.04, // speed gain per perfect hop
         cap: 1.18, // max horizontal speed × run speed
-        acc: 5, // ground acceleration (normal 12) — slower to start
+        acc: 5, // ground acceleration (normal 12)
         fric: 3.2, // ground braking without input (normal 16) — long glide
-        airAdd: 1.6, // air-strafe acceleration (gentle: steer, barely brake)
-        airMax: 0.32, // max speed you can add along the wish direction in the air (× run speed)
+        launch: 0.8, // a hop from standing starts at 80% run speed along W / S / A / D
+        airTurn: 2.0, // rad/s the hop can curve toward the held keys in the air (~115°/s)
+        landTurn: 7.0, // rad/s while touching down in a hop chain
+        airAdd: 1.6, // extra push along the keys in the air
+        airMax: 0.4, // … up to 40% run speed along the keys
+        airBrake: 0.6, // braking per second when pulling back in the air
       };
       const GH = {
         ROUND: 150,
@@ -24517,7 +24621,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const sp = Math.hypot(a.vx || 0, a.vz || 0),
             air = a.y - groundAt(a) > 0.12 || (a.onGround === false && !a.remote && !a.proxy);
           let v = 0;
-          if (air) v = 0; // ghost hop: invisible in the air (CrossFire)
+          const hopping = G.time - (a.landT ?? -9) < 0.2 && G.time - (a.groundT0 ?? -9) < 0.25; // touching down between hops
+          if (air || hopping) v = 0; // ghost hop: invisible in the air and between hops (CrossFire)
           else if (sp > 0.35) v = a.crouch || a.walk || sp < 3.2 ? 0.1 + clamp((sp - 0.35) / 3, 0, 1) * 0.08 : 0.2 + clamp((sp - 3.2) / 3, 0, 1) * 0.14;
           if (a.swingT > 0 || a.flashT > 0) v = Math.max(v, 0.6); // attacking
           if (a.hurtT > 0) v = Math.max(v, 0.55); // got hit
@@ -24549,10 +24654,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const P = G.player;
           let t = this.baseVis(a);
           if (P && P.team === a.team) t = Math.max(t, 0.45); // allies see their ghosts as pale shapes
-          else if (G.camPos && a.alive) {
-            const d = Math.hypot(a.x - G.camPos[0], a.z - G.camPos[2]);
-            if (d < 3) t = Math.max(t, 0.07 * (1 - d / 3) + 0.02); // faint shimmer up close
-          }
+          // v5.2: no close-range shimmer — a still ghost stays fully invisible even right next to you
           const cur = a.ghA ?? t,
             k = t > cur ? 1 - Math.exp(-dt * 15) : 1 - Math.exp(-dt * 4.5); // appear ~0.2 s · fade ~0.7 s
           a.ghA = cur + (t - cur) * k;
@@ -24916,6 +25018,41 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         startMatch = function () {
           if (G.mode === "ghost") GH.loadBreath();
           return _sm();
+        };
+      }
+      /* v5.3: you can stand on Prop Hunt scenery and zombie defenses (no more sinking into them) */
+      {
+        const _g = groundAt;
+        groundAt = function (a) {
+          let g = _g(a);
+          const allow = Math.max(0.06, a.vy < 0 ? -a.vy * STEP + 0.06 : 0),
+            fr = RADIUS * 0.7;
+          if (G.mode === "prophunt" && G.ph && G.ph.cell && G.ph.cell.size) {
+            const cx = cellOf(a.x),
+              cz = cellOf(a.z);
+            for (let dz = -1; dz <= 1; dz++)
+              for (let dx = -1; dx <= 1; dx++) {
+                if (!inB(cx + dx, cz + dz)) continue;
+                const o = G.ph.cell.get(cellIdx(cx + dx, cz + dz));
+                if (!o) continue;
+                const c = PH.CAT[o.t];
+                if (!c || !c.solid) continue;
+                const top = o.y + c.h * o.s;
+                if (top > ROOF_LIM || top > a.y + allow || top <= g) continue;
+                if (Math.hypot(a.x - o.x, a.z - o.z) < c.cr * o.s + fr) g = top;
+              }
+          }
+          if (G.mode === "zombie" && G.deps)
+            for (const d of G.deps) {
+              if (!ZD.blocks(d, a)) continue;
+              const f = ZD.foot(d),
+                top = f[2];
+              if (top > ROOF_LIM || top > a.y + allow || top <= g) continue;
+              const px = clamp(a.x, d.x - f[0], d.x + f[0]),
+                pz = clamp(a.z, d.z - f[1], d.z + f[1]);
+              if ((a.x - px) ** 2 + (a.z - pz) ** 2 < fr * fr) g = top;
+            }
+          return g;
         };
       }
       /* =================== BOOT =================== */
