@@ -3,6 +3,15 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v4.9 — New map: Midnight Library (2026-11-09)
+
+- New map: Midnight Library — a dark library at night (about 128 × 112 m), playable in every mode
+- Bomb sites on opposite corners: A = Reading Hall (top-left), B = Rare Books Vault (bottom-right)
+- Grand Atrium in the middle with a mezzanine, two staircases and chandeliers
+- Packed with bookshelves, reading tables, chairs, sofas, globes, card catalogs, display cases, pillars and a fireplace
+- Dim moonlight and warm lamps — a flashlight from the Tactical slot lights the room up
+- Prop Hunt on this map uses library objects: book stacks, armchairs, globes, lamps, candelabras, clocks and statues
+
 ## v4.8 — Tactical attachments (2026-11-09)
 
 - New 5th Weapon Mod slot: Tactical — Flashlight, Laser Sight, Heartbeat Sensor, Bipod and Sling

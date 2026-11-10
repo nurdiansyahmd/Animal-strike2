@@ -4914,7 +4914,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "4.8"; // v4.8: tactical slot
+      const GAME_VERSION = "4.9"; // v4.9: Midnight Library map
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -5880,6 +5880,26 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           ],
           win: null,
         },
+        // v4.9: dark indoor library (moonlight + lamps; flashlights shine)
+        library: {
+          sky: [0.02, 0.02, 0.035],
+          fog: [0.025, 0.025, 0.04],
+          fogD: 0.018,
+          floor: [0.3, 0.2, 0.13],
+          floorMode: 3,
+          wall: [0.34, 0.24, 0.16],
+          wallMode: 3,
+          top: [0.18, 0.12, 0.07],
+          crate: [0.42, 0.28, 0.16],
+          sun: [0.22, 0.26, 0.4],
+          sunDir: [0.35, 0.8, 0.45],
+          amb: [0.21, 0.2, 0.25],
+          ground: [0.07, 0.05, 0.04],
+          site: [1.0, 0.72, 0.3],
+          sky2: "night",
+          win: null,
+          indoor: true,
+        },
         // v2.5: wide open countryside for the large map
         valley: {
           sky: [0.56, 0.76, 0.96],
@@ -6197,6 +6217,72 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             "########################################################"
           ],
         },
+        {
+          // v4.9: Midnight Library — dark 64 x 56 indoor map (~128 x 112 m)
+          // A Reading Hall (top-left) · B Rare Books Vault (bottom-right) · T Entrance Lobby · CT Staff Office
+          // Grand Atrium with a mezzanine + 2 staircases · North Stacks · West Stacks (archive) · Card Catalog Corridor · South Corridor
+          name: "Midnight Library",
+          theme: "library",
+          desc: "Dark library at night · mezzanine atrium, book stacks — bring a flashlight",
+          grid: [
+            "################################################################",
+            "#.SSSSSSSSSSSSSSSSSSS.#...................#....................#",
+            "#.SSSSSSSS..SSSSSSSSS.#..S..S..S..S..S..S.#....................#",
+            "#.S...................#..S..S..S..S..S..S.#..LL...CCCCCCCCC.LL.#",
+            "#.S.aAAAAAAAAAAAA..j..#..S..S..S..S..S..S.#..c....CCCCCCCCC.c..#",
+            "#.S..AAcAcAAcAcAA.....#..S..S..S..S..S..S.........CCCCCCCCC....#",
+            "#.S..AALLLAALLLAA.................................CCCCCCCCC....#",
+            "#.S..AAAAAAAAAAAA........S..S..S..S..S..S...G.....CCCCCCCCC..j.#",
+            "#....AAcAcAAcAcAA........S..S..Se.S..S..S.#.......CCCCCCCCC....#",
+            "#....AALLLAALLLAA.G...#..S..S..S..S..S..S.#....................#",
+            "#....AAAAAGAAAAAA.....#..S..S..S..S..S..S.#....................#",
+            "#.S..AAcAcAAcAcAA.....#...j..j.....j..j...#.QQQQQ....nn.QQQQQQ.#",
+            "#.S..AALLLAALLLAA.....#...................#....................#",
+            "#.S..AAcAcAAcAcAA.....#########...#########........h...........#",
+            "#.S..AAAAAAAAAAAA.....#FFFFFFFFFFFFFFFFFFF#....................#",
+            "#.Sj.......h.......nn.#FFFFFFFFFFFFFFFFFFF########...###########",
+            "#.S...................#FFRRRRRRRRRRRRRRRFF#....................#",
+            "#.....................#FFR.............RFF#..................G.#",
+            "########...#####..#####FFR.............RFF#...QQ.....c....QQ...#",
+            "#.....................#FFR..c.......c..RFF#.........LL.........#",
+            "#.....................#FFR..LL.....LL..RFF#.........c..........#",
+            "#..SSSSS...SSSSS..SS..#FFR...c.....c...RFF#...QQ..........QQ...#",
+            "#.....................#FFR......I......RFF#............e.......#",
+            "#....Q.......Q.....Qj.#FFR.............RFF#....................#",
+            "#.....................#FFR......a......RFF#...QQ.....c....QQ...#",
+            "#..SSSSS...SSSSS..SS..#FFR.............RFF#.........LL.........#",
+            "#......................FFR.............RFF..........c..........#",
+            "#.......h...G..........FFF54321.G.12345FFF....QQ..........QQ...#",
+            "#......................FFF54321...12345FFF.....................#",
+            "#..SSSSS...SSSSS..SS..#FFR.............RFF#....................#",
+            "#.....................#FFR......h......RFF#...QQ.....c....QQ...#",
+            "#....Q.......Q.....Q..#FFR.............RFF#.........LL.........#",
+            "#.....................#FFR......I......RFF#.........c..........#",
+            "#..SSSSS...SSSSS..SS..#FFR..c.......c..RFF#...QQ..........QQ...#",
+            "#.....................#FFR..LL.....LL..RFF#.......h............#",
+            "#.Y.n............a....#FFR...c.....c...RFF#....................#",
+            "#...n.................#FFR.............RFF#.j..................#",
+            "#..SSSSS...SSSSS..SS..#FFR.............RFF#....................#",
+            "#.....................#FFRRRRRRRRRRRRRRRFF####..########...#####",
+            "#.....................#FFFFFFFFFFFFFFFFFFF#....................#",
+            "######...##############FFFFFFFFFFFFFFFFFFF#.................n..#",
+            "#.....................#########...#########..................S.#",
+            "#.G.................n.#...................#....BBBBBBBBBBBB..S.#",
+            "#....Z....Z....Z....n.#......nn...........#....BBBBBBBBBBBB..S.#",
+            "#..................e..#...................#....BVVBBBBVVBBB..S.#",
+            "#.....................#....Z....Z....Z....#....BBBBBBBBBBBB..S.#",
+            "#.........................................#....BBBBBBBBBBZB....#",
+            "#..TTTTTTTTTTT....Z.........h..................BBBBBGBBBBBB....#",
+            "#..TTTTTTTTTTT...........j....j....j....j......BBBBBBBBBBBB....#",
+            "#..TTTTTTTTTTTVVVV....#........................BVVBBBBVVBBB..S.#",
+            "#..TTTTTTTTTTTV..V....#...................#..h.BBBBBBBBBBBB..S.#",
+            "#..TTTTTTTTTTT....Z...#....Z....Z....Z....#....BBBXBBBBBBBB..S.#",
+            "#..TTTTTTTTTTT........#................a..#.j..BBBBBBBBBBBB..S.#",
+            "#..TTTTTTTTTTT......j.#.SSS.......LL..SSS.#..SSSSSS..SSSSSSSSS.#",
+            "#.....................#...................#....................#",
+            "################################################################"
+          ],
+        }
       ];
 
       // world state
@@ -6251,7 +6337,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (x === 0 || z === 0 || x === w - 1 || z === h - 1)
               rows[z][x] = "#";
         // v2.8: H/O/U tall walls, 1-6 stairs, p/b/k/f/y decor are solid; F/R/D/M are open at ground level
-        const isWalk = (c) => !"#xXKwPvHOUE123456pbkfy".includes(c);
+        const isWalk = (c) => !"#xXKwPvHOUE123456pbkfySLcGQZIVjnY".includes(c);
         const flood = () => {
           const start = [];
           for (let z = 0; z < h; z++)
@@ -6408,6 +6494,45 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               case "6": // stairs: 0.5 m per step
                 W.hm[i] = W.hr[i] = +c * 0.5;
                 W.step[i] = 1;
+                break;
+              /* ---- v4.9 library decor ---- */
+              case "S": // bookshelf
+                W.hm[i] = W.hr[i] = 2.6;
+                break;
+              case "L": // reading table
+                W.hm[i] = W.hr[i] = 0.85;
+                break;
+              case "c": // chair
+                W.hm[i] = W.hr[i] = 0.95;
+                W.hex[i] = W.hez[i] = 0.4;
+                break;
+              case "G": // globe
+                W.hm[i] = W.hr[i] = 1.35;
+                W.hex[i] = W.hez[i] = 0.5;
+                break;
+              case "Q": // card catalog
+                W.hm[i] = W.hr[i] = 1.45;
+                break;
+              case "Z": // marble pillar
+                W.hm[i] = W.hr[i] = 7.6;
+                W.hex[i] = W.hez[i] = 0.45;
+                break;
+              case "I": // statue
+                W.hm[i] = W.hr[i] = 2.4;
+                W.hex[i] = W.hez[i] = 0.65;
+                break;
+              case "V": // display case
+                W.hm[i] = W.hr[i] = 1.45;
+                break;
+              case "j": // book cart
+                W.hm[i] = W.hr[i] = 0.9;
+                W.hex[i] = W.hez[i] = 0.55;
+                break;
+              case "n": // sofa
+                W.hm[i] = W.hr[i] = 0.95;
+                break;
+              case "Y": // fireplace
+                W.hm[i] = W.hr[i] = 1.9;
                 break;
               /* ---- v2.8 nature / decor ---- */
               case "p": // pine tree
@@ -6974,7 +7099,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 0.2,
                 CS,
                 th.floor,
-                2,
+                th.floorMode ?? 2,
               );
               start = -1;
             }
@@ -6998,7 +7123,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             const v = 0.92 + ((x * 7 + z * 13) % 5) * 0.03;
             if (c === "#") {
               const col = th.wall.map((q) => q * v);
-              b.box(mx, WALL_H / 2, mz, CS, WALL_H, CS, col, 2);
+              b.box(mx, WALL_H / 2, mz, CS, WALL_H, CS, col, th.wallMode ?? 2);
               if (th.top)
                 b.box(
                   mx,
@@ -7275,7 +7400,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 CS,
                 0.012,
                 CS,
-                th.site.map((q) => q * 0.55 + 0.25),
+                th.indoor ? th.site.map((q) => q * 0.22 + 0.12) : th.site.map((q) => q * 0.55 + 0.25), // v4.9 darker site carpet indoors
                 0,
               );
           }
@@ -7388,7 +7513,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   ? "rgba(140,100,60,0.6)"
                 : ch === "w"
                   ? "rgba(40,110,180,0.7)"
-                  : "xXKPv".includes(ch)
+                  : "xXKPvSQZIVY".includes(ch)
+                    ? "rgba(170,130,80,0.75)"
+                    : "LcGjn".includes(ch)
+                    ? "rgba(120,95,65,0.55)"
+                    : "xXKPv".includes(ch)
                     ? "rgba(170,130,80,0.75)"
                     : ch === "A" || ch === "B"
                       ? "rgba(255,170,60,0.35)"
@@ -14939,7 +15068,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             : null,
           // Fase 3 extras (ignored by the Classic renderer)
           quality: {
-            shadows: S.shadows,
+            shadows: W.theme && W.theme.indoor ? 0 : S.shadows, // v4.9 indoor maps: no moon shadows through the roof
             textures: !!S.textures,
             bloom: S.bloom,
           },
@@ -21834,6 +21963,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          · a prop that gets FOUND (killed) becomes a HUNTER and helps find the rest
          · props win if anyone survives the timer · hunters win when every prop is found · roles swap every round
          ===================================================================== */
+      const PH_LIB_OK = new Set(["Crate", "Small Crate", "Bucket", "Chair", "Table", "Potted Plant", "Trash Can", "Box Stack", "Stool", "Bench", "Sack", "Watering Can"]);
       const PH = {
         HIDE: 30,
         WHISTLE: 20,
@@ -21924,6 +22054,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             { n: "Fence Piece", p: [[0, 0.45, 0, 1.4, 0.1, 0.05, WD], [0, 0.8, 0, 1.4, 0.1, 0.05, WD], [0.6, 0.5, 0, 0.1, 1.0, 0.1, WDD], [-0.6, 0.5, 0, 0.1, 1.0, 0.1, WDD], [0, 0.5, 0, 0.1, 1.0, 0.1, WDD]] },
             { n: "Grass Tuft", plant: true, p: [[0, 0.15, 0, 0.5, 0.3, 0.1, GRL, 0, 0.2], [0, 0.15, 0, 0.5, 0.3, 0.1, GR, 0, 1.6], [0, 0.12, 0, 0.45, 0.24, 0.1, GRD, 0, 0.9]] },
             { n: "Snowman", only: ["snow"], p: [[0, 0.32, 0, 0.66, 0.6, 0.66, WH], [0, 0.85, 0, 0.48, 0.46, 0.48, WH], [0, 1.25, 0, 0.34, 0.34, 0.34, WH], [0, 1.27, 0.2, 0.06, 0.06, 0.16, OR], [0, 1.43, 0, 0.36, 0.06, 0.36, DK], [0, 1.55, 0, 0.24, 0.2, 0.24, DK]] },
+            // v4.9 library props
+            { n: "Book Stack", only: ["library"], p: [[0, 0.06, 0, 0.5, 0.12, 0.36, [0.5, 0.1, 0.09]], [0.02, 0.17, 0, 0.46, 0.1, 0.34, [0.13, 0.3, 0.17], 0, 0.2], [-0.02, 0.27, 0.01, 0.48, 0.1, 0.32, [0.12, 0.18, 0.38], 0, -0.15], [0, 0.37, 0, 0.42, 0.1, 0.3, [0.62, 0.48, 0.18], 0, 0.4], [0.01, 0.46, 0, 0.44, 0.08, 0.3, [0.72, 0.66, 0.52], 0, 0.1]] },
+            { n: "Armchair", only: ["library"], p: [[0, 0.25, 0, 0.9, 0.3, 0.85, [0.36, 0.1, 0.09]], [0, 0.45, 0.05, 0.62, 0.12, 0.66, [0.42, 0.12, 0.1]], [0, 0.75, 0.35, 0.9, 0.7, 0.18, [0.36, 0.1, 0.09]], [-0.38, 0.55, 0, 0.16, 0.38, 0.85, [0.3, 0.08, 0.07]], [0.38, 0.55, 0, 0.16, 0.38, 0.85, [0.3, 0.08, 0.07]]] },
+            { n: "Globe", only: ["library"], p: [[0, 0.06, 0, 0.6, 0.12, 0.6, WDD], [0, 0.42, 0, 0.07, 0.64, 0.07, WDD], [0, 0.95, 0, 0.6, 0.6, 0.6, BL, 0, 0.4], [0, 0.95, 0, 0.56, 0.64, 0.56, BL, 0, 1.2], [0.1, 1.02, 0.08, 0.28, 0.24, 0.28, GRL, 0, 0.7], [0, 0.78, 0, 0.84, 0.05, 0.84, [0.75, 0.6, 0.28], 0, 0.4]] },
+            { n: "Reading Lamp", only: ["library"], p: [[0, 0.03, 0, 0.3, 0.06, 0.3, [0.75, 0.6, 0.28]], [0, 0.6, 0, 0.05, 1.15, 0.05, [0.75, 0.6, 0.28]], [0, 1.22, 0, 0.42, 0.22, 0.42, [0.12, 0.5, 0.26], 1], [0, 1.12, 0, 0.26, 0.04, 0.26, [1, 0.88, 0.55], 1]] },
+            { n: "Candelabra", only: ["library"], p: [[0, 0.04, 0, 0.3, 0.08, 0.3, [0.75, 0.6, 0.28]], [0, 0.45, 0, 0.06, 0.8, 0.06, [0.75, 0.6, 0.28]], [0, 0.85, 0, 0.6, 0.05, 0.06, [0.75, 0.6, 0.28]], [-0.27, 0.97, 0, 0.07, 0.22, 0.07, WH], [0, 0.97, 0, 0.07, 0.22, 0.07, WH], [0.27, 0.97, 0, 0.07, 0.22, 0.07, WH], [0, 1.12, 0, 0.6, 0.06, 0.06, [1, 0.7, 0.25], 1]] },
+            { n: "Book Cart", only: ["library"], p: [[0, 0.3, 0, 1.0, 0.05, 0.5, WD], [0, 0.62, 0, 1.0, 0.05, 0.5, WD], [-0.47, 0.47, 0, 0.05, 0.9, 0.5, WDD], [0.47, 0.47, 0, 0.05, 0.9, 0.5, WDD], [-0.2, 0.45, 0, 0.5, 0.25, 0.36, [0.5, 0.1, 0.09]], [0.2, 0.77, 0, 0.6, 0.25, 0.36, [0.12, 0.18, 0.38]]] },
+            { n: "Grandfather Clock", only: ["library"], trunk: 0.3, p: [[0, 0.95, 0, 0.6, 1.9, 0.4, WDD], [0, 2.1, 0, 0.7, 0.4, 0.45, WD], [0, 2.1, -0.23, 0.42, 0.34, 0.02, [0.9, 0.86, 0.74], 1], [0, 1.1, -0.21, 0.3, 0.9, 0.02, [0.75, 0.6, 0.28]]] },
+            { n: "Bust Statue", only: ["library"], p: [[0, 0.5, 0, 0.6, 1.0, 0.6, [0.74, 0.72, 0.68]], [0, 1.25, 0, 0.5, 0.5, 0.3, [0.36, 0.3, 0.22]], [0, 1.65, 0, 0.3, 0.34, 0.3, [0.36, 0.3, 0.22]]] },
             { n: "Anchor Rope", only: ["docks", "harbor"], p: [[0, 0.12, 0, 0.8, 0.24, 0.8, [0.75, 0.62, 0.4]], [0, 0.12, 0, 0.8, 0.24, 0.8, [0.75, 0.62, 0.4], 0, R45], [0, 0.26, 0, 0.3, 0.04, 0.3, [0.4, 0.33, 0.22]]] },
           ];
           for (const c of L) {
@@ -21954,6 +22093,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         catOk(i) {
           const c = this.CAT[i],
             th = MAPS[G.mapIdx] ? MAPS[G.mapIdx].theme : "";
+          if (th === "library" && c && !c.only && !PH_LIB_OK.has(c.n)) return false; // v4.9 indoor props only
           return !!c && (!c.only || c.only.includes(th));
         },
         randType(rng, not) {
@@ -23073,6 +23213,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "4.9",
+          date: "2026-11-09",
+          title: "New map: Midnight Library",
+          items: [
+            "New map: Midnight Library — a dark library at night (about 128 × 112 m), playable in every mode",
+            "Bomb sites on opposite corners: A = Reading Hall (top-left), B = Rare Books Vault (bottom-right)",
+            "Grand Atrium in the middle with a mezzanine, two staircases and chandeliers",
+            "Packed with bookshelves, reading tables, chairs, sofas, globes, card catalogs, display cases, pillars and a fireplace",
+            "Dim moonlight and warm lamps — a flashlight from the Tactical slot lights the room up",
+            "Prop Hunt on this map uses library objects: book stacks, armchairs, globes, lamps, candelabras, clocks and statues",
+          ],
+        },
+        {
           v: "4.8",
           date: "2026-11-09",
           title: "Tactical attachments",
@@ -23362,7 +23515,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <tr><td><b>Jungle Temple</b></td><td>Ancient ruins deep in the jungle</td></tr>
             <tr><td><b>Neon City</b></td><td>Night streets glowing with neon</td></tr>
             <tr><td><b>Grand Valley</b></td><td>Huge countryside · 2-storey houses, stairs, towers</td></tr>
-            <tr><td><b>Dust II</b></td><td>CS:GO classic layout · Long A, Catwalk, Mid, B Tunnels</td></tr></table>
+            <tr><td><b>Dust II</b></td><td>CS:GO classic layout · Long A, Catwalk, Mid, B Tunnels</td></tr>
+            <tr><td><b>Midnight Library</b></td><td>Dark library at night · A Reading Hall (top-left), B Rare Books Vault (bottom-right), Grand Atrium with a mezzanine — use a 🔦 flashlight</td></tr></table>
             <p>Medkits, armor and armor patches respawn at fixed spots.</p>`,
         },
         {
@@ -23807,6 +23961,348 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return _d.call(this, a);
       };
     }
+      /* =====================================================================
+         v4.9 MIDNIGHT LIBRARY — dark indoor map (64 × 56 cells ≈ 128 × 112 m)
+         · A = Reading Hall (top-left) · B = Rare Books Vault (bottom-right)
+         · T = Entrance Lobby (bottom-left) · CT = Staff Office (top-right)
+         · Grand Atrium in the middle with a mezzanine (2 staircases) and chandeliers
+         · dim moonlight + warm lamps; a flashlight (Tactical slot) lights everything up
+         decor cells: S bookshelf · L reading table + lamp · c chair · G globe · Q card catalog
+                      Z marble pillar · I statue · V display case · j book cart · n sofa · Y fireplace
+         ===================================================================== */
+      const LIB = {
+        _M: new Float32Array(16),
+        BOOK: [
+          [0.5, 0.1, 0.09],
+          [0.13, 0.3, 0.17],
+          [0.12, 0.18, 0.38],
+          [0.42, 0.27, 0.12],
+          [0.62, 0.48, 0.18],
+          [0.72, 0.66, 0.52],
+          [0.3, 0.12, 0.28],
+          [0.18, 0.18, 0.2],
+        ],
+        WOOD: [0.32, 0.2, 0.11],
+        WOOD2: [0.22, 0.13, 0.07],
+        BRASS: [0.75, 0.6, 0.28],
+        MARBLE: [0.74, 0.72, 0.68],
+        on() {
+          return !!(W.theme && W.theme.indoor);
+        },
+        // draw a list of local boxes [x, yCenter, z, sx, sy, sz, color, mode?, yawOff?] at (x, y, z) rotated by yaw
+        put(b, parts, x, y, z, yaw) {
+          const M = this._M;
+          mTRS(M, x, y, z, yaw || 0, 0, 0, 1, 1, 1);
+          for (const q of parts)
+            b.box(M[0] * q[0] + M[4] * q[1] + M[8] * q[2] + M[12], M[1] * q[0] + M[5] * q[1] + M[9] * q[2] + M[13], M[2] * q[0] + M[6] * q[1] + M[10] * q[2] + M[14], q[3], q[4], q[5], q[6], q[7] || 0, (yaw || 0) + (q[8] || 0));
+        },
+        hash(x, z, k) {
+          let h = (x * 374761393 + z * 668265263 + (k || 0) * 2246822519) >>> 0;
+          h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+          return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+        },
+        ch(x, z) {
+          return inB(x, z) ? W.ch[cellIdx(x, z)] : "#";
+        },
+        open(x, z) {
+          return inB(x, z) && !!W.walk[cellIdx(x, z)];
+        },
+        // yaw that faces the most open neighbouring direction
+        faceOpen(x, z) {
+          const dirs = [
+            [0, -1, 0],
+            [1, 0, -Math.PI / 2],
+            [0, 1, Math.PI],
+            [-1, 0, Math.PI / 2],
+          ];
+          for (const [dx, dz, y] of dirs) if (this.open(x + dx, z + dz)) return y;
+          return 0;
+        },
+        shelf(b, x, z, mx, mz) {
+          const isS = (xx, zz) => this.ch(xx, zz) === "S";
+          // runs along x when it has shelf neighbours left/right (books face ±z), otherwise along z
+          const alongX = isS(x - 1, z) || isS(x + 1, z) || !(isS(x, z - 1) || isS(x, z + 1));
+          const yaw = alongX ? 0 : Math.PI / 2,
+            H = 2.6,
+            L = CS,
+            D = CS * 0.96,
+            P = [];
+          // book faces: local −z / +z → world direction depends on orientation
+          const nb = alongX ? [[0, -1], [0, 1]] : [[1, 0], [-1, 0]];
+          const faceOK = nb.map(([dx, dz]) => this.open(x + dx, z + dz));
+          P.push([0, H / 2, 0, L, H, D * 0.18, this.WOOD2, 3]); // centre back panel
+          P.push([-L / 2 + 0.05, H / 2, 0, 0.1, H, D, this.WOOD, 3], [L / 2 - 0.05, H / 2, 0, 0.1, H, D, this.WOOD, 3]); // sides
+          P.push([0, H - 0.04, 0, L + 0.06, 0.08, D + 0.06, this.WOOD2, 0], [0, 0.07, 0, L, 0.14, D, this.WOOD2, 0]); // top + plinth
+          for (let lv = 0; lv < 4; lv++) {
+            const y0 = 0.16 + lv * 0.61;
+            P.push([0, y0, 0, L - 0.2, 0.04, D - 0.04, this.WOOD, 0]); // shelf board
+            for (const side of [-1, 1]) {
+              if (!faceOK[side > 0 ? 1 : 0]) continue; // hidden side (against a wall / another shelf)
+              let u = -L / 2 + 0.12;
+              for (let k = 0; k < 2 && u < L / 2 - 0.2; k++) {
+                const r = this.hash(x * 7 + lv, z * 5 + (side > 0 ? 1 : 0), k),
+                  wdt = k ? L - 0.24 - (u + L / 2 - 0.12) : 0.6 + r * 0.5,
+                  ht = 0.36 + this.hash(x, z, lv * 9 + k + (side > 0 ? 50 : 0)) * 0.18;
+                const w2 = Math.min(wdt, L / 2 - 0.12 - u);
+                P.push([u + w2 / 2, y0 + 0.02 + ht / 2, side * (D * 0.09 + 0.17), w2, ht, 0.32, this.BOOK[((r * 97) | 0) % this.BOOK.length], 0]);
+                u += w2 + 0.03;
+              }
+            }
+          }
+          this.put(b, P, mx, 0, mz, yaw);
+        },
+        table(b, x, z, mx, mz, LT) {
+          // long reading tables join their neighbours; a green banker's lamp on every table
+          const alongX = this.ch(x - 1, z) === "L" || this.ch(x + 1, z) === "L";
+          const yaw = alongX ? 0 : Math.PI / 2,
+            P = [
+              [0, 0.78, 0, CS + 0.02, 0.07, 1.5, this.WOOD, 3],
+              [0, 0.72, 0, CS - 0.1, 0.06, 1.38, this.WOOD2, 0],
+              [-0.8, 0.37, -0.6, 0.1, 0.74, 0.1, this.WOOD2, 0],
+              [0.8, 0.37, -0.6, 0.1, 0.74, 0.1, this.WOOD2, 0],
+              [-0.8, 0.37, 0.6, 0.1, 0.74, 0.1, this.WOOD2, 0],
+              [0.8, 0.37, 0.6, 0.1, 0.74, 0.1, this.WOOD2, 0],
+              // lamp: brass base + stem, green glass shade, warm bulb
+              [0.25, 0.84, 0, 0.18, 0.04, 0.12, this.BRASS, 0],
+              [0.25, 0.98, 0, 0.03, 0.26, 0.03, this.BRASS, 0],
+              [0.25, 1.13, 0, 0.42, 0.1, 0.18, [0.12, 0.55, 0.28], 1],
+              [0.25, 1.07, 0, 0.3, 0.03, 0.1, [1, 0.88, 0.55], 1],
+              // open book + papers
+              [-0.35, 0.83, 0.1, 0.34, 0.03, 0.24, [0.9, 0.86, 0.74], 0, 0.15],
+              [-0.35, 0.835, 0.1, 0.02, 0.035, 0.24, [0.4, 0.1, 0.08], 0, 0.15],
+            ];
+          this.put(b, P, mx, 0, mz, yaw);
+          const lx = mx + Math.cos(yaw) * 0.25,
+            lz = mz - Math.sin(yaw) * 0.25;
+          LT.push({ x: lx, y: 1.3, z: lz, c: [1, 0.78, 0.45], k: 0.9, r: 5.5 });
+        },
+        chair(b, x, z, mx, mz) {
+          // face the nearest table
+          let yaw = this.hash(x, z, 3) * TAU;
+          for (const [dx, dz, y] of [
+            [0, -1, 0],
+            [1, 0, -Math.PI / 2],
+            [0, 1, Math.PI],
+            [-1, 0, Math.PI / 2],
+          ])
+            if (this.ch(x + dx, z + dz) === "L") yaw = y;
+          const R = [0.42, 0.12, 0.1];
+          this.put(b, [
+            [0, 0.45, 0, 0.6, 0.1, 0.6, R, 0],
+            [0, 0.92, 0.27, 0.6, 0.85, 0.08, this.WOOD2, 3],
+            [0, 0.92, 0.24, 0.48, 0.6, 0.04, R, 0],
+            [-0.25, 0.2, -0.25, 0.06, 0.4, 0.06, this.WOOD2, 0],
+            [0.25, 0.2, -0.25, 0.06, 0.4, 0.06, this.WOOD2, 0],
+            [-0.25, 0.2, 0.25, 0.06, 0.4, 0.06, this.WOOD2, 0],
+            [0.25, 0.2, 0.25, 0.06, 0.4, 0.06, this.WOOD2, 0],
+          ], mx, 0, mz, yaw + (this.hash(x, z, 4) - 0.5) * 0.4);
+        },
+        globe(b, x, z, mx, mz) {
+          const OC = [0.16, 0.34, 0.55],
+            LD = [0.42, 0.52, 0.26];
+          this.put(b, [
+            [0, 0.06, 0, 0.7, 0.12, 0.7, this.WOOD2, 3],
+            [0, 0.45, 0, 0.08, 0.7, 0.08, this.WOOD2, 0],
+            [0, 0.84, 0, 0.92, 0.06, 0.92, this.BRASS, 0, 0.4],
+            [0, 1.0, 0, 0.66, 0.66, 0.66, OC, 0, 0.4],
+            [0, 1.0, 0, 0.62, 0.7, 0.62, OC, 0, 1.2],
+            [0.12, 1.08, 0.1, 0.3, 0.26, 0.3, LD, 0, 0.7],
+            [-0.14, 0.92, -0.08, 0.26, 0.22, 0.28, LD, 0, 0.2],
+            [0, 1.0, 0, 0.06, 0.86, 0.06, this.BRASS, 0],
+          ], mx, 0, mz, this.hash(x, z, 1) * TAU);
+        },
+        catalog(b, x, z, mx, mz) {
+          const yaw = this.faceOpen(x, z),
+            P = [
+              [0, 0.7, 0, CS - 0.06, 1.4, 1.0, this.WOOD, 3],
+              [0, 1.43, 0, CS + 0.04, 0.06, 1.06, this.WOOD2, 0],
+            ];
+          for (let r = 0; r < 4; r++) {
+            P.push([0, 0.25 + r * 0.32, -0.51, CS - 0.2, 0.27, 0.03, [0.42, 0.28, 0.16], 0]); // drawer row
+            P.push([0, 0.27 + r * 0.32, -0.53, CS - 0.5, 0.03, 0.03, this.BRASS, 0]); // brass pulls
+          }
+          this.put(b, P, mx, 0, mz, yaw);
+        },
+        pillar(b, x, z, mx, mz) {
+          this.put(b, [
+            [0, 0.2, 0, 1.2, 0.4, 1.2, this.MARBLE.map((q) => q * 0.85), 0],
+            [0, 3.9, 0, 0.84, 7.2, 0.84, this.MARBLE, 2],
+            [0, 3.9, 0, 0.84, 7.2, 0.84, this.MARBLE.map((q) => q * 0.92), 2, 0.785],
+            [0, 7.5, 0, 1.2, 0.3, 1.2, this.MARBLE.map((q) => q * 0.85), 0],
+          ], mx, 0, mz, 0);
+        },
+        statue(b, x, z, mx, mz) {
+          const BR = [0.36, 0.3, 0.22];
+          this.put(b, [
+            [0, 0.6, 0, 1.3, 1.2, 1.3, this.MARBLE, 2],
+            [0, 1.25, 0, 1.4, 0.1, 1.4, this.MARBLE.map((q) => q * 0.85), 0],
+            [0, 1.62, 0, 0.62, 0.64, 0.38, BR, 0],
+            [0, 2.1, 0, 0.36, 0.42, 0.36, BR, 0],
+            [0, 2.36, 0.02, 0.38, 0.12, 0.38, BR.map((q) => q * 0.8), 0],
+          ], mx, 0, mz, this.faceOpen(x, z));
+        },
+        vitrine(b, x, z, mx, mz) {
+          this.put(b, [
+            [0, 0.45, 0, CS - 0.1, 0.9, 1.3, this.WOOD, 3],
+            [0, 0.92, 0, CS - 0.04, 0.05, 1.36, this.BRASS, 0],
+            [0, 1.18, 0, CS - 0.16, 0.48, 1.22, [0.32, 0.42, 0.5], 1],
+            [-0.3, 1.0, 0, 0.5, 0.08, 0.36, [0.55, 0.12, 0.1], 0, 0.3],
+            [0.35, 1.0, 0.1, 0.4, 0.07, 0.3, [0.2, 0.28, 0.48], 0, -0.2],
+            [0, 1.43, 0, CS - 0.04, 0.03, 1.36, this.BRASS, 0],
+          ], mx, 0, mz, this.faceOpen(x, z));
+        },
+        cart(b, x, z, mx, mz) {
+          const P = [
+            [0, 0.3, 0, 1.0, 0.05, 0.5, this.WOOD, 0],
+            [0, 0.62, 0, 1.0, 0.05, 0.5, this.WOOD, 0],
+            [-0.47, 0.47, 0, 0.05, 0.9, 0.5, this.WOOD2, 0],
+            [0.47, 0.47, 0, 0.05, 0.9, 0.5, this.WOOD2, 0],
+            [-0.42, 0.06, -0.2, 0.1, 0.12, 0.05, [0.08, 0.08, 0.08], 0],
+            [0.42, 0.06, 0.2, 0.1, 0.12, 0.05, [0.08, 0.08, 0.08], 0],
+          ];
+          for (let k = 0; k < 6; k++) {
+            const r = this.hash(x, z, k + 20);
+            P.push([-0.36 + k * 0.145, (k < 3 ? 0.46 : 0.78) + 0.0, 0, 0.12, 0.26 + r * 0.06, 0.36, this.BOOK[((r * 97) | 0) % this.BOOK.length], 0]);
+          }
+          this.put(b, P, mx, 0, mz, this.hash(x, z, 2) * TAU);
+        },
+        sofa(b, x, z, mx, mz) {
+          const R = [0.36, 0.1, 0.09];
+          this.put(b, [
+            [0, 0.28, 0, CS - 0.12, 0.36, 0.95, R, 0],
+            [0, 0.5, 0.08, CS - 0.4, 0.12, 0.75, R.map((q) => q * 1.15), 0],
+            [0, 0.72, 0.4, CS - 0.12, 0.62, 0.22, R, 0],
+            [-(CS / 2 - 0.12), 0.55, 0, 0.2, 0.45, 0.95, R.map((q) => q * 0.9), 0],
+            [CS / 2 - 0.12, 0.55, 0, 0.2, 0.45, 0.95, R.map((q) => q * 0.9), 0],
+          ], mx, 0, mz, this.faceOpen(x, z));
+        },
+        fireplace(b, x, z, mx, mz, LT) {
+          const SN = [0.42, 0.38, 0.34],
+            yaw = this.faceOpen(x, z);
+          this.put(b, [
+            [0, 0.9, 0.2, CS + 0.3, 1.8, 0.8, SN, 2],
+            [0, 1.86, 0.1, CS + 0.5, 0.14, 1.0, SN.map((q) => q * 0.8), 0],
+            [0, 0.55, -0.15, 1.1, 0.9, 0.3, [0.06, 0.05, 0.05], 0],
+            [0, 0.3, -0.2, 0.8, 0.22, 0.3, [1, 0.45, 0.1], 1],
+            [0.1, 0.48, -0.22, 0.4, 0.3, 0.2, [1, 0.72, 0.2], 1, 0.4],
+            [0, 3.8, 0.45, 0.9, 3.8, 0.6, SN.map((q) => q * 0.9), 2],
+          ], mx, 0, mz, yaw);
+          const f = [Math.sin(yaw), Math.cos(yaw)];
+          LT.push({ x: mx - f[0] * 1.0, y: 0.8, z: mz - f[1] * 1.0, c: [1, 0.5, 0.18], k: 1.6, r: 8 });
+        },
+        // pendant lamps + chandeliers + moonlit windows + outer walls up to the ceiling
+        architecture(b, LT) {
+          const w = W.w,
+            h = W.h,
+            CEIL = 7.6,
+            win = [0.26, 0.34, 0.58];
+          for (let z = 0; z < h; z++)
+            for (let x = 0; x < w; x++) {
+              if (x !== 0 && z !== 0 && x !== w - 1 && z !== h - 1) continue;
+              const [mx, mz] = cellCenter(x, z);
+              b.box(mx, (WALL_H + CEIL) / 2, mz, CS, CEIL - WALL_H, CS, W.theme.wall.map((q) => q * 0.8), 3);
+              for (const [dx, dz] of [
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+              ]) {
+                if (!this.open(x + dx, z + dz) || (x + z) % 4) continue;
+                const fx = mx + dx * (CS / 2 + 0.03),
+                  fz = mz + dz * (CS / 2 + 0.03),
+                  sx = dx ? 0.05 : 1.3,
+                  sz = dz ? 0.05 : 1.3;
+                b.box(fx, 4.3, fz, dx ? 0.08 : 1.6, 4.0, dz ? 0.08 : 1.6, this.WOOD2, 0);
+                b.box(fx + dx * 0.02, 4.3, fz + dz * 0.02, sx, 3.6, sz, win, 1);
+                b.box(fx + dx * 0.04, 4.3, fz + dz * 0.04, dx ? 0.04 : 0.06, 3.6, dz ? 0.04 : 0.06, this.WOOD2, 0);
+                b.box(fx + dx * 0.04, 4.0, fz + dz * 0.04, dx ? 0.04 : 1.3, 0.06, dz ? 0.04 : 1.3, this.WOOD2, 0);
+                b.box(fx + dx * 0.04, 5.4, fz + dz * 0.04, dx ? 0.04 : 1.3, 0.06, dz ? 0.04 : 1.3, this.WOOD2, 0);
+                if ((x + z) % 8 === 0) LT.push({ x: fx + dx * 1.6, y: 3.4, z: fz + dz * 1.6, c: [0.45, 0.6, 1], k: 0.75, r: 7 });
+              }
+            }
+          // pendant lamps over open floor (every 8 cells)
+          for (let z = 3; z < h - 2; z += 7)
+            for (let x = 3; x < w - 2; x += 7) {
+              let best = null;
+              for (let dz = 0; dz < 4 && !best; dz++)
+                for (let dx = 0; dx < 4 && !best; dx++) {
+                  const c = this.ch(x + dx, z + dz);
+                  if (this.open(x + dx, z + dz) && !"FR".includes(c) && !this.atrium(x + dx, z + dz)) best = [x + dx, z + dz];
+                }
+              if (!best) continue;
+              const [mx, mz] = cellCenter(best[0], best[1]);
+              b.box(mx, (CEIL + 5.3) / 2, mz, 0.03, CEIL - 5.3, 0.03, [0.1, 0.1, 0.1], 0);
+              b.box(mx, 5.25, mz, 0.6, 0.18, 0.6, this.BRASS.map((q) => q * 0.6), 0);
+              b.box(mx, 5.1, mz, 0.42, 0.06, 0.42, [1, 0.85, 0.55], 1);
+              LT.push({ x: mx, y: 4.6, z: mz, c: [1, 0.8, 0.5], k: 1.1, r: 9 });
+            }
+          // two chandeliers above the atrium
+          for (const z of [21, 33]) {
+            const [mx, mz] = cellCenter(32, z);
+            b.box(mx, (CEIL + 6.3) / 2, mz, 0.04, CEIL - 6.3, 0.04, [0.1, 0.1, 0.1], 0);
+            b.box(mx, 6.25, mz, 2.6, 0.08, 2.6, this.BRASS, 0, 0.785);
+            b.box(mx, 6.25, mz, 1.6, 0.08, 1.6, this.BRASS, 0);
+            for (let k = 0; k < 8; k++) {
+              const a = (k / 8) * TAU;
+              b.box(mx + Math.cos(a) * 1.25, 6.42, mz + Math.sin(a) * 1.25, 0.1, 0.24, 0.1, [1, 0.86, 0.55], 1);
+            }
+            b.box(mx, 6.0, mz, 0.5, 0.4, 0.5, [1, 0.9, 0.6], 1, 0.785);
+            LT.push({ x: mx, y: 5.6, z: mz, c: [1, 0.82, 0.52], k: 2.2, r: 16 });
+          }
+        },
+        atrium(x, z) {
+          return x >= 23 && x <= 41 && z >= 14 && z <= 40;
+        },
+        build() {
+          if (!this.on()) return;
+          const b = Renderer.layers.static,
+            LT = W.lights || (W.lights = []);
+          for (let z = 0; z < W.h; z++)
+            for (let x = 0; x < W.w; x++) {
+              const c = W.ch[cellIdx(x, z)];
+              if (!"SLcGQZIVjnY".includes(c)) continue;
+              const [mx, mz] = cellCenter(x, z);
+              if (c === "S") this.shelf(b, x, z, mx, mz);
+              else if (c === "L") this.table(b, x, z, mx, mz, LT);
+              else if (c === "c") this.chair(b, x, z, mx, mz);
+              else if (c === "G") this.globe(b, x, z, mx, mz);
+              else if (c === "Q") this.catalog(b, x, z, mx, mz);
+              else if (c === "Z") this.pillar(b, x, z, mx, mz);
+              else if (c === "I") this.statue(b, x, z, mx, mz);
+              else if (c === "V") this.vitrine(b, x, z, mx, mz);
+              else if (c === "j") this.cart(b, x, z, mx, mz);
+              else if (c === "n") this.sofa(b, x, z, mx, mz);
+              else if (c === "Y") this.fireplace(b, x, z, mx, mz, LT);
+            }
+          this.architecture(b, LT);
+          Renderer.commitStatic();
+        },
+        // ceiling is drawn only while playing (the lobby backdrop camera flies above the roof)
+        ceiling(b) {
+          if (!this.on() || G.state === "menu") return;
+          const w = W.w * CS,
+            h = W.h * CS,
+            CEIL = 7.6;
+          b.box(w / 2, CEIL + 0.1, h / 2, w, 0.2, h, [0.12, 0.08, 0.05], 3);
+          for (let x = 8; x < W.w; x += 8) b.box(x * CS, CEIL - 0.15, h / 2, 0.35, 0.3, h, this.WOOD2, 0);
+          for (let z = 8; z < W.h; z += 8) b.box(w / 2, CEIL - 0.15, z * CS, w, 0.3, 0.35, this.WOOD2, 0);
+          // skylight over the atrium (moon glow)
+          const [ax, az] = cellCenter(32, 27);
+          b.box(ax, CEIL + 0.02, az, 12, 0.06, 18, [0.11, 0.15, 0.28], 1);
+        },
+      };
+      {
+        const _bs = buildStatic;
+        buildStatic = function () {
+          _bs();
+          LIB.build();
+        };
+        const _dw = drawWorldDynamic;
+        drawWorldDynamic = function (b, dt, cam) {
+          _dw(b, dt, cam);
+          LIB.ceiling(b);
+        };
+      }
       /* =================== BOOT =================== */
       (async function boot() {
         // ?renderer=classic|three in the URL overrides the setting (handy for testing)
