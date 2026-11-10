@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.4 — Weapon range fixes (2026-11-10)
+
+- Fixed: rifles, machine guns and snipers often missed at long range while SMGs hit — every gun now fires instantly (hitscan) like CS:GO, Valorant and Call of Duty
+- Bullets no longer drop or lag behind moving targets — aim where the enemy is and the shot lands
+- Each weapon still has its own maximum range and damage falloff: shotguns ~25-40 m, SMGs ~110-120 m, pistols ~115-165 m, rifles & LMGs ~200-270 m, snipers 700-900 m
+- Rocket launchers, the grenade launcher and the mortar keep their projectile travel time and arc
+
 ## v5.3 — Bug fixes and visual improvements (2026-11-10)
 
 - Fixed: jumping onto a crate or box twice could make you sink inside it

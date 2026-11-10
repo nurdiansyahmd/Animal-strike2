@@ -4996,7 +4996,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.3"; // v5.0: Ghost Mode
+      const GAME_VERSION = "5.4"; // v5.0: Ghost Mode
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -9244,6 +9244,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           vel: p.velocity || 0, drop: p.drop || 0, splash: D.splash || 0,
         });
         if (st.mode === "bolt" || st.mode === "pump") st.rpm = Math.min(st.rpm, 60 / Math.max(0.05, st.bolt || 60 / st.rpm));
+        // v5.4: every firearm is hitscan like CS:GO / Valorant / CoD — bullets land instantly at any range
+        // (only launchers and the mortar keep travel time + drop). Range limits + damage falloff still apply.
+        if (st.type !== "launcher" && k !== "mortar") {
+          st.vel = 0;
+          st.drop = 0;
+        }
         w.dmg = st.dmg;
         w.headMul = st.head;
         w.pellets = st.pellets > 1 ? st.pellets : undefined;
@@ -23402,6 +23408,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.4",
+          date: "2026-11-10",
+          title: "Weapon range fixes",
+          items: [
+            "Fixed: rifles, machine guns and snipers often missed at long range while SMGs hit — every gun now fires instantly (hitscan) like CS:GO, Valorant and Call of Duty",
+            "Bullets no longer drop or lag behind moving targets — aim where the enemy is and the shot lands",
+            "Each weapon still has its own maximum range and damage falloff: shotguns ~25-40 m, SMGs ~110-120 m, pistols ~115-165 m, rifles & LMGs ~200-270 m, snipers 700-900 m",
+            "Rocket launchers, the grenade launcher and the mortar keep their projectile travel time and arc",
+          ],
+        },
         {
           v: "5.3",
           date: "2026-11-10",
