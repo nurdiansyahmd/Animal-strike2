@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.1 — Ghost Mode: slippery CrossFire movement (2026-11-10)
+
+- Ghost Mode: CrossFire-style slippery movement for ghosts — they glide on the ground and slide to a stop
+- Ghost hop (bunny hop): jump again right as you land (within 0.1 s) to keep all your speed and gain a little more
+- Air-strafing: hold A / D while turning the mouse in the air to gently curve your hops — pulling back in mid-air only brakes a little
+- Crouch-hops keep full running speed · top speed is capped at 118% of running speed
+- Ghost landings are silent · soldiers keep the normal movement
+
 ## v5.0 — New mode: Ghost Mode (2026-11-10)
 
 - New mode: Ghost Mode (CrossFire style) — Ghosts vs Soldiers, round based, sides swap at half-time

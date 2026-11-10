@@ -4994,7 +4994,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.0"; // v5.0: Ghost Mode
+      const GAME_VERSION = "5.1"; // v5.0: Ghost Mode
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -11955,7 +11955,39 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         const sp = actorSpeed(a);
         const acc = a.eqs && !a.zombie ? a.eqs.s.accel : 1;
-        if (a.onGround) {
+        // v5.1 CrossFire-style slippery movement — only ghosts in Ghost Mode
+        const slick = G.mode === "ghost" && a.team === "T" && !a.zombie;
+        if (slick) {
+          // run speed without crouch / walk penalties (a crouch-hop keeps full speed like in CrossFire)
+          const base = sp / (a.crouch ? 0.42 : 1) / (a.walk ? 0.52 : 1),
+            cap = base * GH_SLICK.cap;
+          if (a.onGround) {
+            const hop = G.time - (a.landT ?? -9) < GH_SLICK.window; // just landed: friction skipped
+            if (!hop) {
+              // on the ground the ghost glides: slower acceleration, long slide to a stop
+              const k = 1 - Math.exp(-(wl > 0.01 ? GH_SLICK.acc : GH_SLICK.fric) * acc * dt);
+              a.vx += (wx * sp - a.vx) * k;
+              a.vz += (wz * sp - a.vz) * k;
+              if (wl <= 0.01 && Math.hypot(a.vx, a.vz) < 0.1) a.vx = a.vz = 0;
+            }
+          } else if (wl > 0.01) {
+            // air: you can only ADD speed along the wish direction (Quake / CS air-strafe) — no braking in the air
+            const dot = a.vx * wx + a.vz * wz,
+              hs0 = Math.hypot(a.vx, a.vz) || 1,
+              back = dot < 0 ? 0.25 : 1, // pulling back in the air only brakes a little
+              add = Math.min(GH_SLICK.airAdd * dt * base * back, Math.max(0, base * GH_SLICK.airMax - dot));
+            void hs0;
+            if (add > 0) {
+              a.vx += wx * add;
+              a.vz += wz * add;
+            }
+          }
+          const hs = Math.hypot(a.vx, a.vz);
+          if (hs > cap) {
+            a.vx *= cap / hs;
+            a.vz *= cap / hs;
+          }
+        } else if (a.onGround) {
           const k = 1 - Math.exp(-(wl > 0.01 ? 12 : 16) * acc * dt);
           a.vx += (wx * sp - a.vx) * k;
           a.vz += (wz * sp - a.vz) * k;
@@ -11969,6 +12001,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const canJump = a.onGround || (G.time - (a.groundT ?? -9) < 0.1 && a.vy <= 0 && !a.jumped);
         if (canJump && a.wantJump && !frozen) {
           a.vy = JUMP_V * (a.eqs && !a.zombie ? a.eqs.s.jump : 1);
+          if (slick && G.time - (a.landT ?? -9) < GH_SLICK.window) {
+            // perfect hop chain: a small speed gain up to the cap
+            a.vx *= GH_SLICK.gain;
+            a.vz *= GH_SLICK.gain;
+            a.hopN = (a.hopN || 0) + 1;
+          } else a.hopN = 0;
           a.onGround = false;
           a.jumped = true;
           if (a.isPlayer) G.jumpPress = -9;
@@ -11994,7 +12032,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         // v2.8: walk smoothly down stairs instead of hopping
         if (wasGround && a.vy <= 0 && a.y > g && a.y - g < STEP_UP) a.y = g;
         if (a.y <= g) {
-          if (!a.onGround && prevVy < -4 && a.isPlayer) {
+          if (!a.onGround && prevVy < -4 && a.isPlayer && !(G.mode === "ghost" && a.team === "T")) {
             Snd.play("land", a.x, a.z);
             G.landDip = 0.12 * clamp(-prevVy / 9, 0.4, 1);
           }
@@ -12004,6 +12042,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         } else a.onGround = a.y - g < 0.02 && a.vy <= 0;
         if (a.onGround && a.y > g + 0.001) a.y = g;
         if (!a.onGround && a.y <= g + 0.001) a.onGround = true;
+        if (a.onGround && !wasGround) a.landT = G.time; // v5.1 hop window starts on touchdown
         if (a.onGround) {
           a.groundT = G.time;
           a.jumped = false;
@@ -15733,6 +15772,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             [top, info] = PH.hud(P, on); // v4.1
           } else if (G.mode === "ghost") {
             [top, info] = GH.hud(P, on); // v5.0
+            if (P.team === "T" && P.alive && (P.hopN || 0) >= 2 && !P.onGround) info += ` · <b style="color:#c9b6ff">🐇 hop ×${P.hopN}</b>`;
           } else {
             const z = G.actors.filter((a) => a.zombie && a.alive).length;
             top = `<span class="tm" style="color:#8cff5a">WAVE ${G.wave} / ${G.zRounds || 10}</span>`;
@@ -23305,6 +23345,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.1",
+          date: "2026-11-10",
+          title: "Ghost Mode: slippery CrossFire movement",
+          items: [
+          "Ghost Mode: CrossFire-style slippery movement for ghosts — they glide on the ground and slide to a stop",
+          "Ghost hop (bunny hop): jump again right as you land (within 0.1 s) to keep all your speed and gain a little more",
+          "Air-strafing: hold A / D while turning the mouse in the air to gently curve your hops — pulling back in mid-air only brakes a little",
+          "Crouch-hops keep full running speed · top speed is capped at 118% of running speed",
+          "Ghost landings are silent · soldiers keep the normal movement",
+          ],
+        },
+        {
           v: "5.0",
           date: "2026-11-10",
           title: "New mode: Ghost Mode",
@@ -23570,6 +23622,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <li><b>Invisible</b> when standing still or in the air · very faint when crouching or walking · faint when running.</li>
             <li>You flash into view for a moment when you attack, get hit or stand in a soldier's flashlight.</li>
             <li><b>Ghost hop:</b> keep jumping to travel while staying invisible (press <kbd>Space</kbd> just before you land).</li>
+            <li><b>Slippery movement:</b> ghosts glide on the ground and slide to a stop. Jump again within 0.1 s of landing to keep all your speed (+4% per perfect hop, max 118% of running speed).</li>
+            <li><b>Air-strafe:</b> hold <kbd>A</kbd>/<kbd>D</kbd> while turning the mouse in the air to curve a hop — pulling back in mid-air only brakes a little. Crouch-hops keep full speed.</li>
             <li>The HUD shows your visibility: HIDDEN · FAINT · VISIBLE.</li></ul>
             <h4>Soldiers</h4>
             <ul><li>Normal loadout · Heartbeat Sensor is disabled in this mode.</li>
@@ -24437,6 +24491,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          · round: ghosts win when every soldier is dead · soldiers win when every ghost is dead or after 2:30
          · sides swap at half-time · number of rounds = room "rounds" setting
          ===================================================================== */
+      // v5.1 slippery ghost movement (CrossFire b-hop feel)
+      const GH_SLICK = {
+        window: 0.1, // s after touchdown in which a jump keeps all momentum (no friction)
+        gain: 1.04, // speed gain per perfect hop
+        cap: 1.18, // max horizontal speed × run speed
+        acc: 5, // ground acceleration (normal 12) — slower to start
+        fric: 3.2, // ground braking without input (normal 16) — long glide
+        airAdd: 1.6, // air-strafe acceleration (gentle: steer, barely brake)
+        airMax: 0.32, // max speed you can add along the wish direction in the air (× run speed)
+      };
       const GH = {
         ROUND: 150,
         bbuf: null,
