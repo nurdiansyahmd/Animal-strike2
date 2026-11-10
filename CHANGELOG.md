@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.0 — New mode: Ghost Mode (2026-11-10)
+
+- New mode: Ghost Mode (CrossFire style) — Ghosts vs Soldiers, round based, sides swap at half-time
+- Ghosts use melee only and are invisible when standing still or in the air (ghost hop) — faint when walking, more visible when running, attacking or hit
+- Smooth fade between visible and invisible · ghosts cast no shadow · clean see-through silhouette with a faint shimmer up close
+- Ghosts breathe every ~2 s: louder when close, quieter and muffled behind walls (Assets/Audio/Breath.mp3, synth fallback)
+- Soldiers win if every ghost is dead or after 2:30 · soldier flashlights reveal ghosts · Heartbeat Sensor disabled in this mode
+
 ## v4.9 — New map: Midnight Library (2026-11-09)
 
 - New map: Midnight Library — a dark library at night (about 128 × 112 m), playable in every mode

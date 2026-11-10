@@ -3709,6 +3709,9 @@ float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.545
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-dist*uFogD),0.0,1.0);
+  if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
+    vec3 gc = c*(uAmb + uLightCol*max(dot(gn, uLight), 0.0)*0.8); gc = mix(gc, vec3(0.62,0.82,1.0), rim*0.55);
+    o = vec4(gc*uBright, clamp(ga*(0.8 + rim*0.9), 0.0, 1.0)); return; }
   if(m > 5.5){ o = vec4(c*uBright,0.16); return; }
   if(m > 3.5){ o = vec4(c*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(mix(c,uFog,f*0.6)*uBright,1.0); return; }
@@ -3859,7 +3862,13 @@ void main(){
           dynamic: new Layer(8192),
           viewmodel: new Layer(256),
           vmGlass: new Layer(64), // v4.7 see-through parts of the weapon in hand
+          ghost: new Layer(1024), // v5.0 see-through ghosts (drawn after the world, 2 passes)
         };
+        {
+          const dy = layers.dynamic, gh = layers.ghost, pm = dy.pushM.bind(dy), rs = dy.reset.bind(dy);
+          dy.pushM = (M, r, g, b, mode) => (mode > 7.5 ? gh.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
+          dy.reset = () => (rs(), gh.reset());
+        }
         {
           const vm = layers.viewmodel, vg = layers.vmGlass, pm = vm.pushM.bind(vm), rs = vm.reset.bind(vm);
           vm.pushM = (M, r, g, b, mode) => (mode > 5.5 ? vg.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
@@ -3959,6 +3968,22 @@ void main(){
             layers.static.draw();
             layers.dynamic.upload(true);
             layers.dynamic.draw();
+            const ghL = layers.ghost;
+            if (ghL.n) {
+              // v5.0: depth pre-pass, then blend only the nearest surface → clean see-through silhouette
+              ghL.upload(true);
+              gl.colorMask(false, false, false, false);
+              ghL.draw();
+              gl.colorMask(true, true, true, true);
+              gl.enable(gl.BLEND);
+              gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+              gl.depthMask(false);
+              gl.depthFunc(gl.LEQUAL);
+              ghL.draw();
+              gl.depthFunc(gl.LESS);
+              gl.depthMask(true);
+              gl.disable(gl.BLEND);
+            }
             if (f.viewmodel) {
               const vm = layers.viewmodel;
               vm.upload(true);
@@ -4026,6 +4051,7 @@ void main(){
           cw0 = 0,
           ch0 = 0;
         const world = new THREE.Scene(),
+          ghostScene = new THREE.Scene(), // v5.0 see-through ghosts (no sun shadow, no bloom)
           vmScene = new THREE.Scene(),
           skyScene = new THREE.Scene();
         const cam = new THREE.PerspectiveCamera(70, 1, 0.05, 300),
@@ -4089,6 +4115,9 @@ float shadowF(vec3 n, float ndl){
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
+  if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
+    vec3 gc = c*(uAmb + uLightCol*max(dot(gn, uLight), 0.0)*0.8); gc = mix(gc, vec3(0.62,0.82,1.0), rim*0.55);
+    o = vec4(tone(gc)*uBright, clamp(ga*(0.8 + rim*0.9), 0.0, 1.0)); return; }
   if(m > 5.5){ o = vec4(tone(c)*uBright, 0.16); return; }                // v4.7 glass
   if(m > 3.5 && m < 4.5){ o = vec4(tone(c)*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(tone(mix(c*1.12,uFog,f*0.55))*uBright,1.0); return; }
@@ -4376,12 +4405,43 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           cyl: new TLayer(1024, world, 1, new THREE.CylinderGeometry(0.5, 0.5, 1, 14)),
           cone: new TLayer(256, world, 1, new THREE.ConeGeometry(0.5, 1, 12)),
         };
-        layers.dynamic.shape = (kind, M, r, g, b, mode) => shapeLayers[kind].pushM(M, r, g, b, mode);
+        // v5.0 ghost layers (box + rounded shapes): depth pre-pass mesh + blended colour mesh
+        const ghostLayers = {
+          box: new TLayer(1024, ghostScene, 1),
+          sphere: new TLayer(512, ghostScene, 1, new THREE.SphereGeometry(0.5, 16, 12)),
+          cyl: new TLayer(512, ghostScene, 1, new THREE.CylinderGeometry(0.5, 0.5, 1, 14)),
+          cone: new TLayer(128, ghostScene, 1, new THREE.ConeGeometry(0.5, 1, 12)),
+        };
+        for (const k in ghostLayers) {
+          const L = ghostLayers[k],
+            bd = L.build.bind(L),
+            sy = L.sync.bind(L);
+          L.build = function () {
+            bd();
+            if (this.pre) this.scene.remove(this.pre);
+            this.pre = new THREE.Mesh(this.mesh.geometry, this.preMat);
+            this.pre.frustumCulled = false;
+            this.pre.matrixAutoUpdate = false;
+            this.pre.renderOrder = 0;
+            this.scene.add(this.pre);
+          };
+          L.sync = function () {
+            sy();
+            if (this.pre) this.pre.visible = this.n > 0;
+          };
+        }
+        layers.dynamic.shape = (kind, M, r, g, b, mode) => (mode > 7.5 ? ghostLayers[kind] : shapeLayers[kind]).pushM(M, r, g, b, mode);
+        {
+          const dy = layers.dynamic,
+            pm = dy.pushM.bind(dy);
+          dy.pushM = (M, r, g, b, mode) => (mode > 7.5 ? ghostLayers.box.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode));
+        }
         {
           const dr = layers.dynamic.reset.bind(layers.dynamic);
           layers.dynamic.reset = () => {
             dr();
             for (const k in shapeLayers) shapeLayers[k].reset();
+            for (const k in ghostLayers) ghostLayers[k].reset();
           };
         }
         function makeShadowRT(size) {
@@ -4593,6 +4653,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             matVMGlass.transparent = true;
             matVMGlass.depthWrite = false;
             layers.vmGlass.mat = matVMGlass;
+            // v5.0 ghosts: same shader/uniforms as the world, 2 render states
+            const matGhost = mk(),
+              matGhostPre = mk();
+            matGhost.uniforms = matGhostPre.uniforms = matDyn.uniforms;
+            matGhost.transparent = true;
+            matGhost.depthWrite = false;
+            matGhost.depthFunc = THREE.LessEqualDepth;
+            matGhostPre.colorWrite = false;
+            for (const k in ghostLayers) {
+              ghostLayers[k].mat = matGhost;
+              ghostLayers[k].preMat = matGhostPre;
+              ghostLayers[k].build();
+              ghostLayers[k].sync();
+            }
             for (const k in layers) layers[k].build();
             for (const k in shapeLayers) {
               shapeLayers[k].mat = matDyn;
@@ -4675,6 +4749,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
             layers.dynamic.sync();
             for (const k in shapeLayers) shapeLayers[k].sync();
+            let ghostN = 0;
+            for (const k in ghostLayers) {
+              ghostLayers[k].sync();
+              ghostN += ghostLayers[k].n;
+            }
             // ---- 1. sun shadow map ----
             const want = Math.min(SHADOW_SIZE[q.shadows] || 0, maxTex),
               shadowsOn = want > 0 && !!wb;
@@ -4751,6 +4830,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               renderer.clear(true, true, false);
             }
             renderer.render(world, cam);
+            if (ghostN) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
             // ---- 3b. bloom (emissive only) ----
             lastBloom =
               q.bloom === "low" || q.bloom === "high" ? q.bloom : "off";
@@ -4914,7 +4994,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "4.9"; // v4.9: Midnight Library map
+      const GAME_VERSION = "5.0"; // v5.0: Ghost Mode
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -12214,7 +12294,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         drawCodePlate(b, a);
       }
       function drawActorBody(b, a) {
-        if (!a.alive && a.deadT > (G.mode === "bomb" ? 999 : 4)) return;
+        if (!a.alive && a.deadT > (isRoundMode() ? 999 : 4)) return;
         const A = ANIMALS[a.animal];
         const t = (x) => tint(x, a);
         let tilt = 0,
@@ -14283,6 +14363,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             P.kills +
             ")";
           Snd.play("lose");
+        } else if (G.mode === "ghost") {
+          title = win === null ? "DRAW" : win === P.team ? "VICTORY!" : "DEFEAT";
+          sub = "Rounds  👻 Ghosts " + G.score.T + " : " + G.score.CT + " Soldiers 🔫 · your kills " + P.kills;
+          Snd.play(win === P.team ? "win" : "lose");
         } else if (G.mode === "prophunt") {
           // v4.2: HUNTERS vs PROPS — rounds won by each side
           title = win === "CT" ? "🔫 HUNTERS WIN THE MATCH" : win === "T" ? "🎭 PROPS WIN THE MATCH" : "DRAW";
@@ -14457,7 +14541,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           const P = G.player;
           if (!P) return;
-          if (!P.alive && G.mode === "bomb" && e.button === 0) {
+          if (!P.alive && isRoundMode() && e.button === 0) {
             G.specIdx++;
             return;
           }
@@ -14816,7 +14900,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               roll += k * 0.012 * (G.kickR || 0);
             }
           }
-        } else if (G.mode === "bomb") {
+        } else if (isRoundMode()) {
           const mates = G.actors.filter((a) => a.alive && a.team === P.team),
             list = mates.length ? mates : G.actors.filter((a) => a.alive);
           if (list.length) {
@@ -15009,7 +15093,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const P = G.player;
           for (const a of G.actors) {
             if (a === P && P.alive) {
-              b.box(
+              if (!(G.mode === "ghost" && P.team === "T")) b.box(
                 a.x,
                 a.y + 0.012,
                 a.z,
@@ -15647,6 +15731,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 : "");
           } else if (G.mode === "prophunt" && G.ph) {
             [top, info] = PH.hud(P, on); // v4.1
+          } else if (G.mode === "ghost") {
+            [top, info] = GH.hud(P, on); // v5.0
           } else {
             const z = G.actors.filter((a) => a.zombie && a.alive).length;
             top = `<span class="tm" style="color:#8cff5a">WAVE ${G.wave} / ${G.zRounds || 10}</span>`;
@@ -15687,7 +15773,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             hint =
               G.mode === "tdm" || G.mode === "type" || G.mode === "ffa"
                 ? `Respawning in ${Math.max(0, 3 - P.deadT).toFixed(1)}s`
-                : G.mode === "bomb"
+                : isRoundMode()
                   ? G.spectating
                     ? `Spectating <b>${esc(G.spectating.name)}</b> · click to switch`
                     : "Waiting for next round"
@@ -15782,6 +15868,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const teams =
           G.mode === "zombie"
             ? [["CT", "Survivors"]]
+            : G.mode === "ghost"
+              ? [
+                  ["T", "👻 GHOSTS — " + G.score.T],
+                  ["CT", "🔫 SOLDIERS — " + G.score.CT],
+                ]
             : G.mode === "prophunt"
               ? [
                   ["CT", "🔫 HUNTERS — " + G.score.CT + " rounds"],
@@ -16607,7 +16698,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         MAX: 120,
         FADE: 8000,
         canTeam() {
-          return G.mode === "tdm" || G.mode === "bomb" || G.mode === "type";
+          return G.mode === "tdm" || G.mode === "bomb" || G.mode === "type" || G.mode === "ghost";
         },
         show(team) {
           if (G.state !== "play" && G.state !== "over") return;
@@ -17326,6 +17417,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         type: "Counter Type",
         ffa: "Free For All",
         prophunt: "Prop Hunt", // v4.1
+        ghost: "Ghost Mode", // v5.0
       };
       const r2 = (v) => Math.round((+v || 0) * 100) / 100,
         r3 = (v) => Math.round((+v || 0) * 1000) / 1000;
@@ -18036,7 +18128,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             });
             setEq(a, this.peerEq[p.id] || DEF_EQ);
             G.actors.push(a);
-            if (G.mode === "bomb") {
+            if (isRoundMode()) {
               a.alive = false;
               a.hp = 0;
               a.deadT = 1000;
@@ -18887,7 +18979,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               UI.center(ev[1], ev[2], ev[3], ev[4] || undefined);
               break;
             case "nr":
-              UI.center(...Mode.bomb.roundIntro());
+              UI.center(...(Mode[G.mode] && Mode[G.mode].roundIntro ? Mode[G.mode] : Mode.bomb).roundIntro());
               break;
             case "rw":
               showRoundWin(ev[1], ev[2]);
@@ -20040,7 +20132,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lZRWrap").style.display = zm ? "" : "none";
           // v3.4: kill limit (TDM / FFA) and number of rounds (Bomb Mission)
           $("lKLWrap").style.display = r.mode === "tdm" || r.mode === "ffa" ? "" : "none";
-          $("lBRWrap").style.display = r.mode === "bomb" || r.mode === "prophunt" ? "" : "none";
+          $("lBRWrap").style.display = r.mode === "bomb" || r.mode === "prophunt" || r.mode === "ghost" ? "" : "none";
           this.stepper(
             "lKLS",
             KILL_OPTS.map((k) => [k, k + " kills"]),
@@ -21523,7 +21615,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             case "fire":
             case "fireL":
               if (!P) return;
-              if (!P.alive && G.mode === "bomb") {
+              if (!P.alive && isRoundMode()) {
                 G.specIdx++;
                 return;
               }
@@ -23213,6 +23305,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.0",
+          date: "2026-11-10",
+          title: "New mode: Ghost Mode",
+          items: [
+          "New mode: Ghost Mode (CrossFire style) — Ghosts vs Soldiers, round based, sides swap at half-time",
+          "Ghosts use melee only and are invisible when standing still or in the air (ghost hop) — faint when walking, more visible when running, attacking or hit",
+          "Smooth fade between visible and invisible · ghosts cast no shadow · clean see-through silhouette with a faint shimmer up close",
+          "Ghosts breathe every ~2 s: louder when close, quieter and muffled behind walls (Assets/Audio/Breath.mp3, synth fallback)",
+          "Soldiers win if every ghost is dead or after 2:30 · soldier flashlights reveal ghosts · Heartbeat Sensor disabled in this mode",
+          ],
+        },
+        {
           v: "4.9",
           date: "2026-11-09",
           title: "New map: Midnight Library",
@@ -23455,6 +23559,26 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           h: `<ul><li>Everyone against everyone — no teams.</li>
             <li>You spawn at a random place, as far as possible from other players.</li>
             <li>The first player to reach the <b>kill limit</b> wins.</li></ul>`,
+        },
+        {
+          id: "ghost",
+          ic: "👻",
+          t: "Mode: Ghost Mode",
+          h: `<p>CrossFire-style hide-and-strike: <b>👻 Ghosts</b> vs <b>🔫 Soldiers</b>, round based, no respawn during a round.</p>
+            <h4>Ghosts</h4>
+            <ul><li>Melee weapon only (your loadout melee) — no bomb, no shadow.</li>
+            <li><b>Invisible</b> when standing still or in the air · very faint when crouching or walking · faint when running.</li>
+            <li>You flash into view for a moment when you attack, get hit or stand in a soldier's flashlight.</li>
+            <li><b>Ghost hop:</b> keep jumping to travel while staying invisible (press <kbd>Space</kbd> just before you land).</li>
+            <li>The HUD shows your visibility: HIDDEN · FAINT · VISIBLE.</li></ul>
+            <h4>Soldiers</h4>
+            <ul><li>Normal loadout · Heartbeat Sensor is disabled in this mode.</li>
+            <li>Ghosts <b>breathe</b> every ~2 s — louder when close, quieter and muffled behind walls (heard up to 25 m, 35 m on large maps). Use a headset!</li>
+            <li>Listen for footsteps, watch for blood and use a 🔦 flashlight.</li></ul>
+            <h4>Winning</h4>
+            <ul><li>Ghosts win a round when every soldier is dead.</li>
+            <li>Soldiers win when every ghost is dead or when the 2:30 timer runs out.</li>
+            <li>Sides swap at half-time · number of rounds is set in the room (3 / 5 / 7 / 9).</li></ul>`,
         },
         {
           id: "prophunt",
@@ -24301,6 +24425,433 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         drawWorldDynamic = function (b, dt, cam) {
           _dw(b, dt, cam);
           LIB.ceiling(b);
+        };
+      }
+      /* =====================================================================
+         v5.0 GHOST MODE (CrossFire style)
+         · GHOSTS (T): melee only, no bomb, no shadow · invisible when still or in the air (ghost hop)
+           faint when crouching / walking, visible-ish when running, flash on attack / when hit / in a flashlight
+         · SOLDIERS (CT): normal loadout · Heartbeat Sensor disabled
+         · ghosts breathe every ~2 s — louder when close, muffled + quieter behind walls
+           (Assets/Audio/Breath.mp3, synth fallback) · range 25 m (35 m on large maps)
+         · round: ghosts win when every soldier is dead · soldiers win when every ghost is dead or after 2:30
+         · sides swap at half-time · number of rounds = room "rounds" setting
+         ===================================================================== */
+      const GH = {
+        ROUND: 150,
+        bbuf: null,
+        bload: false,
+        on() {
+          return G.mode === "ghost" && (G.state === "play" || G.state === "over");
+        },
+        isGhost(a) {
+          return G.mode === "ghost" && a && a.team === "T" && !a.zombie;
+        },
+        // visibility of a ghost before observer-specific effects (0 = invisible … 1 = solid)
+        baseVis(a) {
+          if (!a.alive) return 1;
+          const sp = Math.hypot(a.vx || 0, a.vz || 0),
+            air = a.y - groundAt(a) > 0.12 || (a.onGround === false && !a.remote && !a.proxy);
+          let v = 0;
+          if (air) v = 0; // ghost hop: invisible in the air (CrossFire)
+          else if (sp > 0.35) v = a.crouch || a.walk || sp < 3.2 ? 0.1 + clamp((sp - 0.35) / 3, 0, 1) * 0.08 : 0.2 + clamp((sp - 3.2) / 3, 0, 1) * 0.14;
+          if (a.swingT > 0 || a.flashT > 0) v = Math.max(v, 0.6); // attacking
+          if (a.hurtT > 0) v = Math.max(v, 0.55); // got hit
+          // soldier flashlights reveal ghosts inside the beam
+          if (typeof TAC !== "undefined")
+            for (const L of TAC.list) {
+              if (L.t !== "flashlight" || L.a.team === a.team) continue;
+              const ex = L.a.x,
+                ey = eyeY(L.a),
+                ez = L.a.z,
+                dx = L.hx - ex,
+                dy = L.hy - ey,
+                dz = L.hz - ez,
+                l2 = dx * dx + dy * dy + dz * dz || 1;
+              const px = a.x - ex,
+                py = a.y + 1 - ey,
+                pz = a.z - ez,
+                k = clamp((px * dx + py * dy + pz * dz) / l2, 0, 1),
+                qx = px - dx * k,
+                qy = py - dy * k,
+                qz = pz - dz * k;
+              const r = 0.6 + Math.sqrt(l2) * k * 0.12; // cone widens with distance
+              if (qx * qx + qy * qy + qz * qz < r * r) v = Math.max(v, 0.5);
+            }
+          return v;
+        },
+        // per-frame smoothed alpha as seen by the local player
+        alpha(a, dt) {
+          const P = G.player;
+          let t = this.baseVis(a);
+          if (P && P.team === a.team) t = Math.max(t, 0.45); // allies see their ghosts as pale shapes
+          else if (G.camPos && a.alive) {
+            const d = Math.hypot(a.x - G.camPos[0], a.z - G.camPos[2]);
+            if (d < 3) t = Math.max(t, 0.07 * (1 - d / 3) + 0.02); // faint shimmer up close
+          }
+          const cur = a.ghA ?? t,
+            k = t > cur ? 1 - Math.exp(-dt * 15) : 1 - Math.exp(-dt * 4.5); // appear ~0.2 s · fade ~0.7 s
+          a.ghA = cur + (t - cur) * k;
+          return a.ghA;
+        },
+        /* ---------------- breathing ---------------- */
+        loadBreath() {
+          if (this.bload || !Snd.ctx) return;
+          this.bload = true;
+          fetch("Assets/Audio/Breath.mp3")
+            .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+            .then((ab) => new Promise((ok, no) => Snd.ctx.decodeAudioData(ab, ok, no)))
+            .then((b) => (this.bbuf = b))
+            .catch(() => console.warn("[Ghost] Assets/Audio/Breath.mp3 not found — using a synth breath"));
+        },
+        hearing(a, lx, ly, lz) {
+          const big = W.w > 40,
+            R0 = big ? 35 : 25,
+            d = Math.hypot(a.x - lx, a.z - lz);
+          const wall = !los(lx, ly, lz, a.x, eyeY(a), a.z),
+            R = wall ? R0 * 0.6 : R0;
+          if (d >= R) return null;
+          let v = Math.pow(1 - d / R0, 1.6);
+          if (wall) v *= 0.5;
+          return { v, wall, d };
+        },
+        playBreath(a) {
+          const c = Snd.ctx;
+          if (!c || !G.audioOn || !G.camPos) return;
+          this.loadBreath();
+          const L = G.camPos,
+            P = G.player,
+            h = this.hearing(a, L[0], L[1], L[2]);
+          if (!h) return;
+          let v = h.v;
+          if (P && P.team === a.team) v *= a === P ? 0.25 : 0.35; // your own / your team's breath is quieter
+          const g = c.createGain();
+          g.gain.value = v * 0.85;
+          let dst = Snd.master;
+          if (h.wall || h.d > 12) {
+            const lp = c.createBiquadFilter();
+            lp.type = "lowpass";
+            lp.frequency.value = h.wall ? 700 : Math.max(1200, 9000 * Math.pow(0.93, h.d - 12));
+            lp.connect(dst);
+            dst = lp;
+          }
+          const dx = a.x - L[0],
+            dz = a.z - L[2],
+            dd = Math.hypot(dx, dz);
+          if (c.createStereoPanner && dd > 0.5) {
+            const p = c.createStereoPanner();
+            p.pan.value = clamp((dx * Math.cos(G.camYaw) - dz * Math.sin(G.camYaw)) / dd, -1, 1) * 0.85;
+            g.connect(p);
+            p.connect(dst);
+          } else g.connect(dst);
+          const t = c.currentTime;
+          if (this.bbuf) {
+            const s = c.createBufferSource();
+            s.buffer = this.bbuf;
+            s.playbackRate.value = rand(0.92, 1.06);
+            s.connect(g);
+            s.start(t);
+          } else {
+            // synth: inhale (rising noise) + exhale (falling, breathy)
+            Snd.nb(g, 0.55, "bandpass", 700, 1400, 0.9, 0.55, t);
+            Snd.nb(g, 0.8, "bandpass", 1100, 380, 0.7, 0.7, t + 0.6);
+          }
+        },
+        tickBreath(dt) {
+          for (const a of G.actors) {
+            if (!this.isGhost(a) || !a.alive) continue;
+            a.brT = (a.brT ?? rand(0, 2)) - dt;
+            if (a.brT > 0) continue;
+            a.brT = rand(1.8, 2.3);
+            this.playBreath(a);
+            // soldier bots hear it too
+            if (Net.client) continue;
+            for (const b of G.actors) {
+              if (!b.ai || !b.alive || b.team === a.team) continue;
+              const h = this.hearing(a, b.x, eyeY(b), b.z);
+              if (!h) continue;
+              b.ai.alert = { x: a.x + rand(-1.5, 1.5), z: a.z + rand(-1.5, 1.5), t: G.time, who: a };
+              if (h.d < 6 && !h.wall) b.ai.ghHeard = { a, t: G.time };
+            }
+          }
+        },
+        /* ---------------- HUD ---------------- */
+        hud(P, on) {
+          const tl = G.freeze ? fmtT(G.freezeT || 0) : fmtT(Math.max(0, G.roundTime || 0)),
+            aT = G.actors.filter((a) => a.alive && a.team === "T").length,
+            aC = G.actors.filter((a) => a.alive && a.team === "CT").length;
+          const top = `<span class="tT" title="Ghosts">👻 ${G.score.T}</span><span class="tm">${tl}</span><span class="tCT" title="Soldiers">${G.score.CT} 🔫</span>`;
+          let info =
+            on +
+            `👻 GHOST MODE · ROUND ${G.roundNum} / ${G.bombRounds || 7} · first to ${G.winTo} · <b style="color:#c9b6ff">👻 ${aT}</b> vs <b style="color:#5fa8ff">🔫 ${aC}</b> · you: ${P.team === "T" ? "GHOST" : "SOLDIER"}`;
+          if (P.team === "T" && P.alive) {
+            const v = this.baseVis(P),
+              lab = v < 0.03 ? '<b style="color:#7dff9a">HIDDEN</b>' : v < 0.25 ? '<b style="color:#ffd23f">FAINT</b>' : '<b style="color:#ff6a5a">VISIBLE</b>';
+            info += ` · visibility ${lab}`;
+          }
+          return [top, info];
+        },
+        showRoundWin(team, reason) {
+          const P = G.player;
+          Snd.play(P && P.team === team ? "win" : "lose");
+          UI.center(team === "T" ? "👻 GHOSTS WIN" : "🔫 SOLDIERS WIN", reason, 4.5, team === "T" ? "#c9b6ff" : "#5fa8ff");
+        },
+      };
+
+      /* ---------------- the mode (host / offline) ---------------- */
+      Mode.ghost = {
+        init() {
+          G.score = { T: 0, CT: 0 };
+          G.roundNum = 0;
+          G.bombRounds = bombRoundsOf(S.bombRounds);
+          G.winTo = Math.floor(G.bombRounds / 2) + 1;
+          G.bomb = { state: "none", x: 0, y: 0, z: 0, timer: 0, beepT: 0 };
+          G.ghSwapped = false;
+          this.newRound();
+        },
+        roundIntro() {
+          const P = G.player,
+            t = "👻 ROUND " + G.roundNum + " / " + (G.bombRounds || 7);
+          if (!P) return [t, "", 3];
+          return [t, P.team === "T" ? "You are a GHOST — melee only · stay still or hop to stay invisible" : "You are a SOLDIER — listen for breathing · eliminate every ghost", 3.5, P.team === "T" ? "#c9b6ff" : "#5fa8ff"];
+        },
+        newRound() {
+          G.roundNum++;
+          // half-time: swap sides (scores follow the players)
+          const half = Math.floor(G.bombRounds / 2) + 1;
+          if (G.roundNum === half && !G.ghSwapped && G.bombRounds > 1) {
+            G.ghSwapped = true;
+            for (const a of G.actors) if (a.team === "T" || a.team === "CT") a.team = a.team === "T" ? "CT" : "T";
+            G.score = { T: G.score.CT, CT: G.score.T };
+            announce("SWITCHING SIDES", "Ghosts become soldiers · soldiers become ghosts", 3, "#ffd23f");
+            netEv(["c", "SWITCHING SIDES", "Ghosts become soldiers · soldiers become ghosts", 3, "#ffd23f"]);
+          }
+          G.roundOver = false;
+          G.freeze = true;
+          G.freezeT = 4;
+          G.roundTime = GH.ROUND;
+          G.specIdx = 0;
+          FX.rockets.length = FX.nades.length = FX.areas.length = FX.decoys.length = FX.shots.length = FX.bullets.length = FX.beams.length = 0;
+          for (const it of W.items) {
+            it.active = true;
+            it.t = 0;
+          }
+          G.actors = G.actors.filter((a) => !a.clone);
+          for (const a of G.actors) {
+            respawn(a);
+            a.carrying = false;
+            a.planting = a.defusing = 0;
+            a.ghA = undefined;
+            if (a.ai) {
+              a.ai.goal = null;
+              a.ai.ghTarget = null;
+            }
+          }
+          UI.center(...this.roundIntro());
+          netEv(["nr"]);
+        },
+        roundWin(team, reason) {
+          if (G.roundOver) return;
+          G.roundOver = true;
+          G.roundEndT = 5;
+          G.score[team]++;
+          GH.showRoundWin(team, reason);
+          netEv(["rw", team, reason]);
+        },
+        update(dt) {
+          if (G.freeze) {
+            G.freezeT -= dt;
+            if (G.freezeT <= 0) {
+              G.freeze = false;
+              announce("GO!", "", 1);
+            }
+          }
+          if (G.roundOver) {
+            G.roundEndT -= dt;
+            if (G.roundEndT <= 0) {
+              if (G.score.T >= G.winTo || G.score.CT >= G.winTo || G.roundNum >= G.bombRounds) endMatch(G.score.T === G.score.CT ? null : G.score.T > G.score.CT ? "T" : "CT");
+              else this.newRound();
+            }
+            return;
+          }
+          updateItems(dt);
+          if (!G.freeze) {
+            G.roundTime -= dt;
+            if (G.roundTime <= 0) return this.roundWin("CT", "Time ran out — the soldiers survived");
+          }
+          const aT = G.actors.filter((a) => a.alive && !a.clone && a.team === "T").length,
+            aC = G.actors.filter((a) => a.alive && !a.clone && a.team === "CT").length,
+            hasT = G.actors.some((a) => a.team === "T" && !a.clone),
+            hasC = G.actors.some((a) => a.team === "CT" && !a.clone);
+          if (hasC && aC === 0) return this.roundWin("T", "Every soldier was eliminated");
+          if (hasT && aT === 0) return this.roundWin("CT", "Every ghost was eliminated");
+        },
+        onKill(v) {
+          if (v.isPlayer) G.specIdx = 0;
+        },
+        goal(b) {
+          const ai = b.ai;
+          if (b.team === "T") {
+            // ghosts hunt: prefer a soldier who is alone
+            if (!ai.ghTarget || !ai.ghTarget.alive || (ai.ghT = (ai.ghT || 0) - 1 / 60) < 0) {
+              ai.ghT = rand(3, 6);
+              let best = null,
+                bs = 1e9;
+              for (const s of G.actors) {
+                if (!s.alive || s.team !== "CT") continue;
+                const mates = G.actors.filter((o) => o !== s && o.alive && o.team === "CT" && Math.hypot(o.x - s.x, o.z - s.z) < 9).length;
+                const sc = Math.hypot(s.x - b.x, s.z - b.z) + mates * 18 + rand(0, 8);
+                if (sc < bs) {
+                  bs = sc;
+                  best = s;
+                }
+              }
+              ai.ghTarget = best;
+            }
+            const t = ai.ghTarget;
+            if (t) return [t.x, t.z];
+            return (ai.goal = ai.goal || randomReachable());
+          }
+          // soldiers: stay grouped, investigate breathing
+          if (ai.alert && G.time - ai.alert.t < 3) return [ai.alert.x, ai.alert.z];
+          if (!ai.goal || Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 1.5 || (ai.goalT = (ai.goalT || 0) - 1 / 60) < 0) {
+            ai.goalT = rand(6, 12);
+            const mates = G.actors.filter((o) => o.alive && o.team === "CT");
+            let cx = 0,
+              cz = 0;
+            for (const m of mates) {
+              cx += m.x / mates.length;
+              cz += m.z / mates.length;
+            }
+            ai.goal = randomReachable(cx, cz, 7);
+          }
+          return ai.goal;
+        },
+        walk(b) {
+          if (b.team !== "T") return false;
+          const t = b.ai.ghTarget;
+          return !!t && Math.hypot(t.x - b.x, t.z - b.z) < 14; // sneak in when close
+        },
+      };
+
+      /* ---------------- engine hooks ---------------- */
+      function isRoundMode() {
+        return G.mode === "bomb" || G.mode === "ghost";
+      }
+      {
+        // loadout: ghosts carry their melee weapon only
+        const _gl = giveLoadout;
+        giveLoadout = function (a, primary) {
+          _gl(a, primary);
+          if (G.mode !== "ghost" || a.zombie || a.team !== "T") return;
+          let m = (a.slots || []).find((k) => WEAPONS[k] && WEAPONS[k].type === "melee" && !WEAPONS[k].recharge) || "knife";
+          if (!a.inv[m]) a.inv[m] = { mag: 0, res: 0 };
+          a.slots = [m];
+          a.cur = a.prev = a.primary = m;
+          a.special = null;
+          a.carrying = false;
+          a.ads = false;
+        };
+        // draw ghosts see-through (no shadow, no x-ray)
+        const GB = {
+          b: null,
+          al: 1,
+          m: new Float32Array(16),
+          pushM(M, r, g, bb) {
+            this.b.pushM(M, r, g, bb, 8 + this.al);
+          },
+          box(x, y, z, sx, sy, sz, c, mode, yaw, pitch, roll) {
+            if (sy <= 0.011 && sx >= 0.7) return; // blob shadow under the feet → none for ghosts
+            mTRS(this.m, x, y, z, yaw || 0, pitch || 0, roll || 0, sx, sy, sz);
+            this.pushM(this.m, c[0], c[1], c[2]);
+          },
+        };
+        const _da = drawActor;
+        drawActor = function (b, a) {
+          if (G.mode === "ghost" && a.team === "T" && a.alive && !a.zombie) {
+            const al = GH.alpha(a, G.frameDt || 0.016);
+            if (al >= 0.97) return _da(b, a);
+            if (al < 0.004) return;
+            GB.b = b;
+            GB.al = clamp(al, 0, 0.96);
+            GB.shape = b.shape ? (kind, M, r, g, bb) => b.shape(kind, M, r, g, bb, 8 + GB.al) : undefined;
+            a.ghost = !!(G.player && G.player.team === a.team);
+            try {
+              _da(GB, a);
+            } finally {
+              a.ghost = false;
+            }
+            return;
+          }
+          return _da(b, a);
+        };
+        const _dwd = drawWorldDynamic;
+        drawWorldDynamic = function (b, dt, cam) {
+          _dwd(b, dt, cam);
+          if (GH.on() && G.state === "play") GH.tickBreath(dt);
+        };
+        // radar / big map: invisible ghosts are never "spotted"
+        const _se = spotEnemies;
+        spotEnemies = function (dt) {
+          _se(dt);
+          if (G.mode === "ghost") for (const a of G.actors) if (a.team === "T" && GH.baseVis(a) < 0.25 && !(a.hurtT > 0)) a.spotT = -99;
+        };
+        // soldier bots only notice a ghost when they can see / hear it
+        const _ft = findTarget;
+        findTarget = function (b) {
+          if (G.mode !== "ghost" || b.team !== "CT") return _ft(b);
+          const ai = b.ai,
+            ey = eyeY(b),
+            f = dirFrom(b.yaw, 0);
+          let best = null,
+            bd = 1e9;
+          for (const t of G.actors) {
+            if (!t.alive || t.team !== "T") continue;
+            const dx = t.x - b.x,
+              dz = t.z - b.z,
+              d = Math.hypot(dx, dz);
+            if (d > 40 || d > bd || !los(b.x, ey, b.z, t.x, eyeY(t), t.z)) continue;
+            const facing = (dx * f[0] + dz * f[2]) / (d || 1),
+              v = GH.baseVis(t);
+            let seen = false;
+            if (ai.target === t && G.time - (ai.ghSeen || -9) < 1.2) seen = true;
+            else if (t.hurtT > 0 && d < 25) seen = true;
+            else if (d < 1.8) seen = true;
+            else if (ai.ghHeard && ai.ghHeard.a === t && G.time - ai.ghHeard.t < 1.5 && d < 6) seen = Math.random() < 0.25;
+            else if (facing > 0.3 && v > 0.02) seen = Math.random() < v * 0.6;
+            if (seen) {
+              best = t;
+              bd = d;
+            }
+          }
+          if (best) ai.ghSeen = G.time;
+          return best;
+        };
+        // ghost bots hop to stay invisible while travelling
+        const _bu = botUpdate;
+        botUpdate = function (b, dt) {
+          _bu(b, dt);
+          if (G.mode !== "ghost" || b.team !== "T" || !b.alive || G.freeze) return;
+          const t = b.ai.ghTarget,
+            d = t ? Math.hypot(t.x - b.x, t.z - b.z) : 99;
+          if (Math.hypot(b.wishX, b.wishZ) > 0.1 && d > 7 && d < 30 && b.onGround && Math.random() < 0.35) b.wantJump = true;
+        };
+        // Heartbeat Sensor is disabled in Ghost Mode
+        const _beat = TAC.beat.bind(TAC);
+        TAC.beat = function (dt) {
+          if (G.mode === "ghost") return;
+          return _beat(dt);
+        };
+        // round-win banner for clients
+        const _srw = showRoundWin;
+        showRoundWin = function (team, reason) {
+          if (G.mode === "ghost") return GH.showRoundWin(team, reason);
+          return _srw(team, reason);
+        };
+        const _sm = startMatch;
+        startMatch = function () {
+          if (G.mode === "ghost") GH.loadBreath();
+          return _sm();
         };
       }
       /* =================== BOOT =================== */

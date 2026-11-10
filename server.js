@@ -13,7 +13,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, 'AnimalStrike.html');
-const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie', 'type', 'ffa', 'prophunt'], // v4.1: + Prop Hunt
+const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie', 'type', 'ffa', 'prophunt', 'ghost'], // v4.1: + Prop Hunt · v5.0: + Ghost Mode
       MAP_COUNT = 8; // v3.6: + Dust II (index 6) · v4.9: + Midnight Library (index 7)
 // v3.2 Counter Type is played on every map except the large ones (Grand Valley = 5)
 const TYPE_BANNED = new Set([5]);
