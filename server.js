@@ -18,7 +18,7 @@ const MAX_PLAYERS = 10, MAX_MSG = 256 * 1024, MODES = ['tdm', 'bomb', 'zombie', 
 // v3.2 Counter Type is played on every map except the large ones (Grand Valley = 5)
 const TYPE_BANNED = new Set([5]);
 const fixTypeMap = r => { if (r.mode === 'type' && TYPE_BANNED.has(r.map)) { const ok = []; for (let i = 0; i < MAP_COUNT; i++) if (!TYPE_BANNED.has(i)) ok.push(i); r.map = ok[(Math.random() * ok.length) | 0]; } };
-const ANIMALS = ['cow', 'chicken', 'pig', 'horse', 'sheep', 'monkey'];
+const ANIMALS = ['cow', 'chicken', 'pig', 'horse', 'sheep', 'monkey', 'cat', 'fox', 'panda']; // v5.7: + cat, fox, panda
 // v4.5: match settings live in the room, so they survive a host change
 const KL_OPTS = [40, 60, 80, 100, 200], BR_OPTS = [3, 5, 7, 9], ZR_OPTS = [10, 15, 20];
 const pickOpt = (v, list, def) => (list.includes(+v) ? +v : def);

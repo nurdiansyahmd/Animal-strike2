@@ -3,6 +3,16 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.7 — Locker & cosmetics (2026-11-23)
+- New 🎨 Locker button in the lobby and room: weapon skins, accessories and animals
+- 13 weapon skins unlocked by level: Desert (2), Jungle (4), Arctic (7), Urban (10), Crimson (14), Cobalt (18), Tiger (24), Candy (30), Toxic (38), Gold (50), Chrome (65), Neon (80), Dragon (95)
+- 12 head accessories: Party Hat (3), Sunglasses (6), Bandana (9), Headphones (13), Flower (17), Cowboy Hat (22), Top Hat (28), Beanie (33), Viking Horns (40), Pirate Hat (48), Crown (58), Halo (75)
+- 3 new animals: Cat (5), Fox (12), Panda (20) · locked animals show 🔒 in the lobby
+- Hats replace the look of the helmet — helmet protection is unchanged
+- Cosmetics are visible to everyone online · some bots wear random cosmetics
+- The results screen lists everything you unlocked when you level up
+- Cosmetics are visual only — no effect on damage, speed or hitbox
+
 ## v5.6 — Player Profile & Progression (2026-11-23)
 - New 👤 Profile button in the lobby and room: your level, rank, XP bar and career stats
 - Earn XP after every match: kills (+10), assists (+5), headshots (+5), MVPs (+25), result (win +100 / draw +60 / played +40) and time played (+5 per minute, max 15 min)

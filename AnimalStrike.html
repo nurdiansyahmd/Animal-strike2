@@ -1836,6 +1836,7 @@
       }
       .pb-anim {
         display: flex;
+        flex-wrap: wrap;
         gap: 4px;
         margin-top: 8px;
       }
@@ -3295,6 +3296,28 @@
       .pf-t td { padding: 3px 6px; border-bottom: 1px solid rgba(60, 80, 110, 0.3); }
       .pf-t .w { color: #7dff9a; } .pf-t .l { color: #ff7d7d; } .pf-t .d { color: #ffd23f; }
       .pf-empty { color: #8fa3bf; font-style: italic; }
+
+      /* ---------- v5.7 Locker ---------- */
+      .pb-anim button { position: relative; min-width: 28px; }
+      .pb-anim button.lock { opacity: 0.35; filter: grayscale(1); }
+      .pb-anim button i { position: absolute; right: 1px; bottom: 0; font-size: 9px; font-style: normal; }
+      .gd-win.lk { width: min(820px, 96vw); height: min(640px, 90vh); border-top-color: #ffd23f; }
+      .lk-tabs { display: flex; gap: 4px; padding: 10px 16px 0; }
+      .lk-tabs button { flex: 1; padding: 8px; border: 1px solid #2c3a52; border-bottom: 0; border-radius: 4px 4px 0 0; background: #141c2a; color: #8fa3bf; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+      .lk-tabs button.on { background: #1d2a40; color: #fff; border-color: #3fb3ff; }
+      .lk-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; border-top: 1px solid #3fb3ff; }
+      .lk-info { color: #8fa3bf; font-size: 12px; margin-bottom: 10px; }
+      .lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+      .lk-it { position: relative; padding: 10px 6px 8px; border: 1px solid #2c3a52; border-radius: 5px; background: #121a28; text-align: center; cursor: pointer; color: #d7e3f4; font-size: 12px; transition: border-color 0.15s, transform 0.1s; }
+      .lk-it:hover { border-color: #5d7aa3; transform: translateY(-1px); }
+      .lk-it.sel { border-color: #7dff9a; background: #15281f; box-shadow: 0 0 0 1px #7dff9a inset; }
+      .lk-it.lock { cursor: not-allowed; opacity: 0.45; filter: grayscale(0.8); }
+      .lk-it .ic { font-size: 30px; line-height: 38px; height: 38px; }
+      .lk-it .sw { display: flex; height: 38px; border-radius: 4px; overflow: hidden; margin: 0 8px; }
+      .lk-it .sw span { flex: 1; }
+      .lk-it b { display: block; margin-top: 5px; color: #fff; }
+      .lk-it small { color: #8fa3bf; }
+      .lk-it.sel small { color: #7dff9a; }
     </style>
   </head>
   <body>
@@ -3542,6 +3565,7 @@
     </div>
 
     <div id="guide" class="gd-ov"><div class="gd-win"><div class="gd-head"><span>📖 GAME GUIDE</span><button id="gdClose" class="pb-btn" style="height:28px">✕ Close</button></div><div class="gd-body"><nav id="gdList" class="gd-list"></nav><article id="gdPrev" class="gd-prev"></article></div></div></div>
+    <div id="locker" class="gd-ov"><div class="gd-win lk"><div class="gd-head"><span>🎨 LOCKER</span><span id="lkLv" style="margin-left:auto;margin-right:10px;font-size:12px;color:#ffd23f;letter-spacing:1px"></span><button id="lkClose" class="pb-btn" style="height:28px">✕ Close</button></div><div class="lk-tabs"><button data-lktab="skin">🔫 WEAPON SKINS</button><button data-lktab="acc">🎩 ACCESSORIES</button><button data-lktab="animal">🐾 ANIMALS</button></div><div id="lkBody" class="lk-body"></div></div></div>
     <div id="profile" class="gd-ov"><div class="gd-win pf"><div class="gd-head"><span>👤 PLAYER PROFILE</span><button id="pfReset" class="pb-btn" style="height:28px">↺ Reset</button><button id="pfClose" class="pb-btn" style="height:28px">✕ Close</button></div><div id="pfBody" class="pf-body"></div></div></div>
     <div id="news" class="gd-ov"><div class="gd-win nw"><div class="gd-head"><span>📰 NEWS &amp; UPDATES</span><button id="nwGuide" class="pb-btn" style="height:28px">📖 Guide</button></div><div id="nwBody" class="nw-body"></div><div class="gd-foot"><button id="nwClose" class="pb-btn go" style="background:linear-gradient(180deg,#2bb5ff,#0767c2);color:#fff">✔ OK</button></div></div></div>
     <div id="pbModal"><div class="pb-dlg" id="pbDlg"></div></div>
@@ -5029,7 +5053,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.6"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression
+      const GAME_VERSION = "5.7"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -5269,7 +5293,43 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       function magOf(a, w) {
         return w.type === "throw" || w.type === "melee" ? w.mag || 0 : Math.max(1, Math.round((w.mag || 0) * wmod(a, w).mag));
       }
-      const DEF_EQ = { helmet: "bucket", vest: "kevlar", shoes: "boots", barrel: "std", ammo: "std", optic: "std", trigger: "std", tactical: "none" };
+      /* ---------- v5.7 cosmetics: weapon skins + accessories (unlocked by Profile level) ---------- */
+      // WSKINS: [name, unlock level, primary colour, secondary colour]
+      const WSKINS = {
+        none: ["Factory", 1, null, null],
+        desert: ["Desert Camo", 2, [0.78, 0.67, 0.47], [0.52, 0.42, 0.28]],
+        jungle: ["Jungle Camo", 4, [0.34, 0.44, 0.22], [0.17, 0.23, 0.12]],
+        arctic: ["Arctic", 7, [0.93, 0.95, 0.97], [0.66, 0.71, 0.78]],
+        urban: ["Urban Grey", 10, [0.52, 0.54, 0.58], [0.27, 0.29, 0.32]],
+        crimson: ["Crimson", 14, [0.78, 0.1, 0.12], [0.26, 0.04, 0.05]],
+        cobalt: ["Cobalt", 18, [0.13, 0.36, 0.88], [0.06, 0.12, 0.36]],
+        tiger: ["Tiger", 24, [0.96, 0.56, 0.1], [0.1, 0.08, 0.06]],
+        candy: ["Candy", 30, [1, 0.56, 0.8], [0.58, 0.88, 1]],
+        toxic: ["Toxic", 38, [0.46, 1, 0.22], [0.08, 0.13, 0.06]],
+        gold: ["Gold", 50, [1, 0.8, 0.26], [0.74, 0.54, 0.12]],
+        chrome: ["Chrome", 65, [0.9, 0.92, 0.96], [0.55, 0.58, 0.66]],
+        neon: ["Neon", 80, [0.15, 1, 1], [1, 0.2, 0.9]],
+        dragon: ["Dragon", 95, [0.62, 0.05, 0.05], [1, 0.62, 0.1]],
+      };
+      // ACCS: [name, unlock level, emoji, hat (hides the helmet model; protection is unchanged)]
+      const ACCS = {
+        none: ["None", 1, "—", false],
+        party: ["Party Hat", 3, "🥳", true],
+        shades: ["Sunglasses", 6, "🕶️", false],
+        bandana: ["Bandana", 9, "🎽", true],
+        headset: ["Headphones", 13, "🎧", false],
+        flower: ["Flower", 17, "🌸", false],
+        cowboy: ["Cowboy Hat", 22, "🤠", true],
+        tophat: ["Top Hat", 28, "🎩", true],
+        beanie: ["Beanie", 33, "🧢", true],
+        viking: ["Viking Horns", 40, "🪖", true],
+        pirate: ["Pirate Hat", 48, "🏴‍☠️", true],
+        crown: ["Crown", 58, "👑", true],
+        halo: ["Halo", 75, "😇", false],
+      };
+      // v5.7: animals unlocked by level (the original six are free)
+      const ANIMAL_LV = { cat: 5, fox: 12, panda: 20 };
+      const DEF_EQ = { helmet: "bucket", vest: "kevlar", shoes: "boots", barrel: "std", ammo: "std", optic: "std", trigger: "std", tactical: "none", skin: "none", acc: "none" };
       let EQ = Object.assign({}, DEF_EQ);
       try {
         Object.assign(
@@ -5281,6 +5341,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const o = {};
         for (const k of EQ_SLOTS) o[k] = e && EQUIP[k][e[k]] ? e[k] : DEF_EQ[k];
         for (const k of WMOD_SLOTS) o[k] = e && WMODS[k][e[k]] ? e[k] : DEF_EQ[k];
+        o.skin = e && WSKINS[e.skin] ? e.skin : "none"; // v5.7
+        o.acc = e && ACCS[e.acc] ? e.acc : "none";
         return o;
       }
       EQ = cleanEq(EQ);
@@ -5303,16 +5365,23 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const o = {};
         for (const k of EQ_SLOTS) o[k] = pick(Object.keys(EQUIP[k]));
         for (const k of WMOD_SLOTS) o[k] = pick(Object.keys(WMODS[k]));
+        // v5.7: some bots show off cosmetics
+        o.skin = Math.random() < 0.4 ? pick(Object.keys(WSKINS)) : "none";
+        o.acc = Math.random() < 0.4 ? pick(Object.keys(ACCS)) : "none";
         return o;
       }
       function eqCode(e) {
         return e
           ? EQ_SLOTS.map((k) => Object.keys(EQUIP[k]).indexOf(e[k])).join("") +
-              WMOD_SLOTS.map((k) => Math.max(0, Object.keys(WMODS[k]).indexOf(e[k]))).join("")
+              WMOD_SLOTS.map((k) => Math.max(0, Object.keys(WMODS[k]).indexOf(e[k]))).join("") +
+              "~" + Math.max(0, Object.keys(WSKINS).indexOf(e.skin)).toString(36) + Math.max(0, Object.keys(ACCS).indexOf(e.acc)).toString(36) // v5.7 cosmetics
           : "";
       }
       function eqFromCode(c) {
-        if (typeof c !== "string" || (c.length !== 3 && c.length !== 7 && c.length !== 8)) return null;
+        if (typeof c !== "string") return null;
+        const cos = c.split("~");
+        c = cos[0];
+        if (c.length !== 3 && c.length !== 7 && c.length !== 8) return null;
         const o = {};
         EQ_SLOTS.forEach((k, i) => {
           o[k] = Object.keys(EQUIP[k])[+c[i]];
@@ -5321,6 +5390,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           WMOD_SLOTS.forEach((k, i) => {
             o[k] = Object.keys(WMODS[k])[+c[3 + i]];
           });
+        if (cos[1] && cos[1].length >= 2) {
+          o.skin = Object.keys(WSKINS)[parseInt(cos[1][0], 36)];
+          o.acc = Object.keys(ACCS)[parseInt(cos[1][1], 36)];
+        }
         return cleanEq(o);
       }
       // spawn: armor from the vest, helmet always worn
@@ -7704,6 +7777,31 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           dark: [0.27, 0.16, 0.08],
           snout: [0.93, 0.78, 0.6],
           hoof: [0.33, 0.21, 0.12],
+        },
+        // v5.7: unlockable animals (see ANIMAL_LV)
+        cat: {
+          name: "Cat",
+          emoji: "🐱",
+          skin: [0.95, 0.6, 0.25],
+          dark: [0.62, 0.32, 0.1],
+          snout: [0.98, 0.92, 0.84],
+          hoof: [0.96, 0.9, 0.84],
+        },
+        fox: {
+          name: "Fox",
+          emoji: "🦊",
+          skin: [0.9, 0.42, 0.12],
+          dark: [0.14, 0.1, 0.08],
+          snout: [0.97, 0.95, 0.92],
+          hoof: [0.14, 0.1, 0.08],
+        },
+        panda: {
+          name: "Panda",
+          emoji: "🐼",
+          skin: [0.96, 0.96, 0.95],
+          dark: [0.08, 0.08, 0.09],
+          snout: [0.96, 0.96, 0.95],
+          hoof: [0.08, 0.08, 0.09],
         },
       };
       const ANIMAL_KEYS = Object.keys(ANIMALS);
@@ -12236,10 +12334,109 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (a.hurtT > 0) c = [Math.min(1, c[0] + 0.5), c[1] * 0.6, c[2] * 0.6];
         return c;
       }
-      function drawWeaponParts(batch, base, wkey, extraMode) {
+      /* ---------- v5.7 accessories (box parts on the head, follow the aim pitch) ---------- */
+      function accHidesHelmet(a) {
+        const k = a.eq && a.eq.acc;
+        return !a.zombie && !!(k && ACCS[k] && ACCS[k][3]);
+      }
+      function drawAcc(b, a, HY, hp, hw, t) {
+        const k = a.eq && a.eq.acc;
+        if (!k || k === "none" || a.zombie || !ACCS[k]) return;
+        const h = (ox, oy, oz, sx, sy, sz, col, mode) => part(b, _B, 0, HY, 0, hp, ox, oy, oz, sx, sy, sz, t(col), mode);
+        const gold = [1, 0.8, 0.25], blk = [0.06, 0.06, 0.07];
+        switch (k) {
+          case "party":
+            h(0, 0.28, 0, 0.22, 0.1, 0.22, [0.95, 0.25, 0.5]);
+            h(0, 0.37, 0, 0.15, 0.09, 0.15, [0.25, 0.75, 1]);
+            h(0, 0.45, 0, 0.08, 0.08, 0.08, [0.95, 0.25, 0.5]);
+            h(0, 0.52, 0, 0.06, 0.06, 0.06, [1, 1, 1]);
+            break;
+          case "shades":
+            h(-0.11, 0.07, -0.24, 0.15, 0.08, 0.02, blk);
+            h(0.11, 0.07, -0.24, 0.15, 0.08, 0.02, blk);
+            h(0, 0.085, -0.24, 0.08, 0.02, 0.02, blk);
+            h(-0.215, 0.08, -0.12, 0.02, 0.02, 0.24, blk);
+            h(0.215, 0.08, -0.12, 0.02, 0.02, 0.24, blk);
+            break;
+          case "bandana":
+            h(0, 0.16, 0.0, hw + 0.03, 0.09, hw + 0.03, [0.85, 0.12, 0.12]);
+            h(0, 0.12, hw / 2 + 0.03, 0.09, 0.08, 0.05, [0.85, 0.12, 0.12]);
+            h(-0.04, 0.05, hw / 2 + 0.04, 0.05, 0.12, 0.02, [0.85, 0.12, 0.12]);
+            h(0.04, 0.05, hw / 2 + 0.04, 0.05, 0.12, 0.02, [0.85, 0.12, 0.12]);
+            break;
+          case "headset":
+            h(0, 0.25, 0, hw * 0.95, 0.04, 0.07, [0.15, 0.15, 0.17]);
+            h(-hw / 2 - 0.03, 0.04, 0, 0.07, 0.17, 0.17, [0.15, 0.15, 0.17]);
+            h(hw / 2 + 0.03, 0.04, 0, 0.07, 0.17, 0.17, [0.15, 0.15, 0.17]);
+            h(-hw / 2 - 0.07, 0.04, 0, 0.01, 0.12, 0.12, [0.2, 0.8, 1], 1.25);
+            h(hw / 2 + 0.07, 0.04, 0, 0.01, 0.12, 0.12, [0.2, 0.8, 1], 1.25);
+            h(-hw / 2 + 0.02, -0.1, -0.15, 0.02, 0.02, 0.2, [0.15, 0.15, 0.17]);
+            break;
+          case "flower":
+            h(0.16, 0.2, -0.06, 0.12, 0.12, 0.04, [1, 0.55, 0.75]);
+            h(0.16, 0.2, -0.085, 0.05, 0.05, 0.02, [1, 0.85, 0.2]);
+            break;
+          case "cowboy":
+            h(0, 0.2, 0, 0.78, 0.03, 0.7, [0.55, 0.35, 0.18]);
+            h(0, 0.31, 0.01, 0.4, 0.18, 0.38, [0.55, 0.35, 0.18]);
+            h(0, 0.24, 0.01, 0.41, 0.04, 0.39, [0.2, 0.12, 0.06]);
+            break;
+          case "tophat":
+            h(0, 0.2, 0, 0.6, 0.03, 0.6, blk);
+            h(0, 0.38, 0, 0.36, 0.34, 0.36, blk);
+            h(0, 0.25, 0, 0.37, 0.05, 0.37, [0.75, 0.1, 0.12]);
+            break;
+          case "beanie":
+            h(0, 0.21, 0.01, hw + 0.02, 0.14, hw + 0.02, [0.2, 0.45, 0.85]);
+            h(0, 0.14, 0.01, hw + 0.04, 0.05, hw + 0.04, [0.95, 0.95, 0.95]);
+            h(0, 0.31, 0.01, 0.1, 0.08, 0.1, [0.95, 0.95, 0.95]);
+            break;
+          case "viking":
+            h(0, 0.21, 0.01, hw, 0.12, hw, [0.55, 0.56, 0.6]);
+            h(0, 0.16, 0.01, hw + 0.02, 0.03, hw + 0.02, [0.45, 0.32, 0.15]);
+            for (const s of [-1, 1]) {
+              h(s * (hw / 2 + 0.06), 0.27, 0, 0.14, 0.06, 0.06, [0.95, 0.9, 0.75]);
+              h(s * (hw / 2 + 0.12), 0.36, 0, 0.05, 0.14, 0.05, [0.95, 0.9, 0.75]);
+            }
+            break;
+          case "pirate":
+            h(0, 0.25, 0, 0.64, 0.1, 0.34, blk);
+            h(0, 0.33, 0, 0.36, 0.08, 0.28, blk);
+            h(0, 0.27, -0.175, 0.08, 0.06, 0.01, [0.95, 0.95, 0.95]);
+            h(0.12, 0.07, -0.228, 0.11, 0.1, 0.01, blk);
+            h(0.04, 0.12, -0.226, 0.2, 0.015, 0.01, blk);
+            break;
+          case "crown":
+            h(0, 0.24, 0, 0.34, 0.08, 0.34, gold);
+            for (const x of [-1, 1]) for (const z of [-1, 1]) h(x * 0.13, 0.32, z * 0.13, 0.06, 0.1, 0.06, gold);
+            h(0, 0.24, -0.172, 0.06, 0.05, 0.01, [0.9, 0.1, 0.2], 1.25);
+            break;
+          case "halo": {
+            const y = 0.46 + Math.sin(G.time * 2 + a.id) * 0.02, c = [1, 0.92, 0.45];
+            h(0, y, -0.16, 0.36, 0.03, 0.04, c, 1.25);
+            h(0, y, 0.16, 0.36, 0.03, 0.04, c, 1.25);
+            h(-0.16, y, 0, 0.04, 0.03, 0.36, c, 1.25);
+            h(0.16, y, 0, 0.04, 0.03, 0.36, c, 1.25);
+            break;
+          }
+        }
+      }
+      // v5.7: weapon skin — re-colour the box parts in two tones (camo look), keep glowing parts as-is
+      function skinCol(sk, c, i) {
+        const S2 = WSKINS[sk];
+        if (!S2 || !S2[2]) return c;
+        const base = i % 3 === 1 ? S2[3] : S2[2],
+          l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11,
+          f = 0.55 + l * 0.9;
+        return [Math.min(1, base[0] * f), Math.min(1, base[1] * f), Math.min(1, base[2] * f)];
+      }
+      function drawWeaponParts(batch, base, wkey, extraMode, sk) {
         const w = WEAPONS[wkey];
         if (!w) return;
-        for (const p of w.parts)
+        const useSkin = sk && sk !== "none" && WSKINS[sk] && w.type !== "throw";
+        let i = 0;
+        for (const p of w.parts) {
+          i++;
           if (!(p[9] && G.vmAds)) part(
             batch,
             base,
@@ -12253,9 +12450,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             p[3],
             p[4],
             p[5],
-            p[6],
+            useSkin && !p[8] ? skinCol(sk, p[6], i) : p[6],
             extraMode !== undefined ? extraMode : p[8] || 0,
           );
+        }
       }
       /* =====================================================================
          v2.3 · Fase 4a — smooth (rounded) character models
@@ -12318,7 +12516,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const pitchW = melee ? (a.swingT > 0 ? -Math.sin(a.swingT * Math.PI) * 1.4 + 0.5 : a.throwT > 0 ? -Math.sin(a.throwT * Math.PI) * 1.6 + 0.5 : 0.5) : a.pitch;
           mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
           mMul(_G, _B, _L);
-          drawWeaponParts(b, _G, a.cur);
+          drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
           if (a.flashT > 0 && !melee) part(b, _G, 0, 0, 0, 0, 0, 0.03, -0.95, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
         }
         // head (follows the aim pitch)
@@ -12341,7 +12539,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         hd(SPH, 0.11, 0.14, 0.17, 0.18, 0.16, 0.12, dark); // head spot
         hd(SPH, 0, 0.21, -0.02, 0.16, 0.06, 0.12, skin);
         // helmets (rounded versions)
-        if (a.helmet && !a.zombie) {
+        drawAcc(b, a, HY, hp, 0.5, t); // v5.7
+        if (a.helmet && !a.zombie && !accHidesHelmet(a)) {
           const hk = es ? a.eq.helmet : "combat", hc = es ? t(es.h.col) : [0.24, 0.3, 0.18], hw = 0.5;
           if (hk === "cap") {
             hd(SPH, 0, 0.17, 0.02, hw, 0.28, hw, hc);
@@ -12691,7 +12890,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             : a.pitch;
           mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
           mMul(_G, _B, _L);
-          drawWeaponParts(b, _G, a.cur);
+          drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
           if (a.flashT > 0 && !meleeLike(WEAPONS[a.cur]))
             part(
               b,
@@ -12767,6 +12966,39 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             head(-0.12, 0.29, -0.08, 0.14, 0.12, 0.14, t([0.99, 0.98, 0.94]));
             head(0.12, 0.29, -0.08, 0.14, 0.12, 0.14, t([0.99, 0.98, 0.94]));
             break;
+          case "cat": // v5.7
+            head(-0.13, 0.25, -0.02, 0.12, 0.14, 0.06, skin);
+            head(0.13, 0.25, -0.02, 0.12, 0.14, 0.06, skin);
+            head(-0.13, 0.24, -0.052, 0.06, 0.08, 0.01, t([0.98, 0.65, 0.7]));
+            head(0.13, 0.24, -0.052, 0.06, 0.08, 0.01, t([0.98, 0.65, 0.7]));
+            head(0, -0.09, -0.23, 0.18, 0.11, 0.05, t(A.snout));
+            head(0, -0.05, -0.258, 0.05, 0.035, 0.02, [0.95, 0.45, 0.55]);
+            head(-0.17, -0.08, -0.235, 0.16, 0.01, 0.01, [0.25, 0.2, 0.18]);
+            head(0.17, -0.08, -0.235, 0.16, 0.01, 0.01, [0.25, 0.2, 0.18]);
+            head(0, 0.205, 0.0, 0.05, 0.01, 0.3, dark);
+            head(-0.1, 0.205, 0.02, 0.04, 0.01, 0.24, dark);
+            head(0.1, 0.205, 0.02, 0.04, 0.01, 0.24, dark);
+            break;
+          case "fox": // v5.7
+            head(-0.14, 0.27, -0.01, 0.12, 0.18, 0.06, skin);
+            head(0.14, 0.27, -0.01, 0.12, 0.18, 0.06, skin);
+            head(-0.14, 0.35, -0.01, 0.07, 0.06, 0.07, dark);
+            head(0.14, 0.35, -0.01, 0.07, 0.06, 0.07, dark);
+            head(0, -0.09, -0.29, 0.18, 0.12, 0.2, t(A.snout));
+            head(0, -0.06, -0.395, 0.06, 0.05, 0.03, dark);
+            head(-0.15, -0.1, -0.16, 0.12, 0.14, 0.16, t(A.snout));
+            head(0.15, -0.1, -0.16, 0.12, 0.14, 0.16, t(A.snout));
+            break;
+          case "panda": // v5.7
+            head(-0.12, 0.06, -0.211, 0.13, 0.14, 0.02, dark);
+            head(0.12, 0.06, -0.211, 0.13, 0.14, 0.02, dark);
+            head(-0.12, 0.08, -0.227, 0.035, 0.035, 0.01, [1, 1, 1]);
+            head(0.12, 0.08, -0.227, 0.035, 0.035, 0.01, [1, 1, 1]);
+            head(-0.17, 0.24, 0, 0.13, 0.12, 0.08, dark);
+            head(0.17, 0.24, 0, 0.13, 0.12, 0.08, dark);
+            head(0, -0.1, -0.235, 0.2, 0.12, 0.06, t(A.snout));
+            head(0, -0.06, -0.268, 0.07, 0.04, 0.02, dark);
+            break;
           case "horse":
             head(0, -0.1, -0.3, 0.28, 0.24, 0.32, t(A.snout));
             head(-0.06, -0.08, -0.465, 0.04, 0.05, 0.02, [0.1, 0.05, 0.03]);
@@ -12776,7 +13008,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             head(0.1, 0.28, 0.05, 0.07, 0.14, 0.06, skin);
             break;
         }
-        if (a.helmet && !a.zombie) {
+        drawAcc(b, a, HY, hp, chick ? 0.36 : 0.46, t); // v5.7
+        if (a.helmet && !a.zombie && !accHidesHelmet(a)) {
           const hk = es ? a.eq.helmet : "combat",
             hc = es ? t(es.h.col) : [0.24, 0.3, 0.18],
             hw = chick ? 0.36 : 0.46;
@@ -12998,7 +13231,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           (a.inv[a.cur] && a.inv[a.cur].mag > 0) ||
           a.throwT > 0.6
         )
-          drawWeaponParts(b, _B, a.cur);
+          drawWeaponParts(b, _B, a.cur, undefined, a.eq && a.eq.skin);
         if (WEAPONS[a.cur].shoulder && a.inv[a.cur] && a.inv[a.cur].mag > 0 && a.reloadT <= 0)
           part(
             b,
@@ -19633,6 +19866,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         },
         setAnimal(k) {
           if (!ANIMALS[k]) return;
+          if (!Locker.animalOk(k)) {
+            Snd.play("click");
+            return UI.toast("🔒 " + ANIMALS[k].name + " unlocks at level " + ANIMAL_LV[k], 2.5);
+          }
           Snd.play("click");
           G.animal = k;
           try {
@@ -19654,7 +19891,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             `<div class="pb-hero"><span>${A.emoji}</span></div>` +
             `<div class="pb-card"><div class="pb-pname">${esc(Net.name || this.playerName())}<button class="pb-btn" data-pbname style="height:22px;padding:0 8px;font-size:11px">Edit</button></div>` +
             `<div class="pb-kv"><span>Animal</span><b>${A.name}</b><span>Primary</span><b>${wn("primary")}</b><span>Secondary</span><b>${wn("secondary")}</b><span>Melee</span><b>${wn("melee")}</b><span>Ping</span><b>${Net.connected ? (Net.ping ? Net.ping + " ms" : "…") : "offline"}</b></div>` +
-            `<div class="pb-anim">${ANIMAL_KEYS.map((k) => `<button class="${k === G.animal ? "sel" : ""}" data-pbanim="${k}" title="${ANIMALS[k].name}">${ANIMALS[k].emoji}</button>`).join("")}</div></div>`;
+            `<div class="pb-anim">${ANIMAL_KEYS.map((k) => { const ok = Locker.animalOk(k); return `<button class="${k === G.animal ? "sel" : ""}${ok ? "" : " lock"}" data-pbanim="${k}" title="${ANIMALS[k].name}${ok ? "" : " · unlocks at level " + ANIMAL_LV[k]}">${ANIMALS[k].emoji}${ok ? "" : "<i>🔒</i>"}</button>`; }).join("")}</div></div>`;
           for (const id of ["oChar", "lChar"]) {
             const el = $(id);
             if (el && el.closest(".screen").classList.contains("show")) el.innerHTML = html;
@@ -20338,7 +20575,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           );
           this.stepper(
             "lAnimS",
-            ANIMAL_KEYS.map((k) => [k, ANIMALS[k].emoji + " " + ANIMALS[k].name]),
+            ANIMAL_KEYS.map((k) => [k, ANIMALS[k].emoji + " " + ANIMALS[k].name + (Locker.animalOk(k) ? "" : " 🔒")]),
             G.animal,
             true,
             (v) => this.setAnimal(v),
@@ -23450,6 +23687,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.7",
+          date: "2026-11-23",
+          title: "Locker & cosmetics",
+          items: [
+            "New 🎨 Locker button in the lobby and room: weapon skins, accessories and animals",
+            "13 weapon skins unlocked by level: Desert, Jungle, Arctic, Urban, Crimson, Cobalt, Tiger, Candy, Toxic, Gold (Lv 50), Chrome, Neon and Dragon (Lv 95)",
+            "12 head accessories: Party Hat, Sunglasses, Bandana, Headphones, Flower, Cowboy Hat, Top Hat, Beanie, Viking Horns, Pirate Hat, Crown and Halo (Lv 75)",
+            "3 new animals: Cat (Lv 5), Fox (Lv 12) and Panda (Lv 20)",
+            "Cosmetics are visible to everyone online · the results screen shows what you just unlocked",
+            "Cosmetics are visual only — no effect on damage, speed or hitbox",
+          ],
+        },
+        {
           v: "5.6",
           date: "2026-11-23",
           title: "Player Profile & Progression",
@@ -24010,6 +24260,129 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       },
     };
 
+
+    /* =====================================================================
+       v5.7 LOCKER — weapon skins, accessories and animals unlocked by level
+       ===================================================================== */
+    const Locker = {
+      tab: "skin",
+      lv() {
+        try {
+          return Profile.level(Profile.load().xp).lv;
+        } catch (e) {
+          return 1;
+        }
+      },
+      animalOk(k) {
+        return !ANIMAL_LV[k] || this.lv() >= ANIMAL_LV[k];
+      },
+      validate() {
+        const lv = this.lv();
+        let ch = false;
+        if (WSKINS[EQ.skin] && WSKINS[EQ.skin][1] > lv) (EQ.skin = "none"), (ch = true);
+        if (ACCS[EQ.acc] && ACCS[EQ.acc][1] > lv) (EQ.acc = "none"), (ch = true);
+        if (ch) saveEq();
+        if (!this.animalOk(G.animal)) G.animal = "cow";
+      },
+      // what unlocks between two levels (for the results screen)
+      unlocksBetween(a, b) {
+        const out = [];
+        for (const [k, v] of Object.entries(WSKINS)) if (v[1] > a && v[1] <= b) out.push("🔫 " + v[0]);
+        for (const [k, v] of Object.entries(ACCS)) if (v[1] > a && v[1] <= b) out.push(v[2] + " " + v[0]);
+        for (const [k, l] of Object.entries(ANIMAL_LV)) if (l > a && l <= b) out.push(ANIMALS[k].emoji + " " + ANIMALS[k].name);
+        return out;
+      },
+      apply() {
+        saveEq();
+        if (G.player) setEq(G.player, EQ);
+        if (Net.online && !Net.isHost) Net.relay("host", { k: "eq", eq: EQ });
+        else if (Net.online && Net.isHost && G.player) Net.sendMeta && Net.sendMeta();
+      },
+      item(cls, sel, lock, top, name, sub, data) {
+        return `<div class="lk-it${sel ? " sel" : ""}${lock ? " lock" : ""}" ${data}>${top}<b>${esc(name)}</b><small>${sub}</small></div>`;
+      },
+      render() {
+        const lv = this.lv(),
+          T = this.tab;
+        $("lkLv").textContent = "LEVEL " + lv + " · " + Profile.rank(lv).toUpperCase();
+        document.querySelectorAll("[data-lktab]").forEach((b) => b.classList.toggle("on", b.dataset.lktab === T));
+        const st = (l, sel) => (sel ? "✔ Equipped" : l > lv ? "🔒 Level " + l : "Unlocked");
+        let h = "";
+        if (T === "skin") {
+          h += `<div class="lk-info">One skin for all your guns and knives · visible to every player online.</div><div class="lk-grid">`;
+          for (const [k, v] of Object.entries(WSKINS)) {
+            const sw = v[2]
+              ? `<div class="sw"><span style="background:rgb(${v[2].map((x) => Math.round(x * 255))})"></span><span style="background:rgb(${v[3].map((x) => Math.round(x * 255))})"></span><span style="background:rgb(${v[2].map((x) => Math.round(x * 200))})"></span></div>`
+              : `<div class="sw"><span style="background:#3a3d42"></span><span style="background:#1f2124"></span><span style="background:#55575c"></span></div>`;
+            h += this.item("", EQ.skin === k, v[1] > lv, sw, v[0], st(v[1], EQ.skin === k), `data-lkskin="${k}"`);
+          }
+        } else if (T === "acc") {
+          h += `<div class="lk-info">Worn on your head · hats replace the look of your helmet (helmet protection stays the same).</div><div class="lk-grid">`;
+          for (const [k, v] of Object.entries(ACCS))
+            h += this.item("", EQ.acc === k, v[1] > lv, `<div class="ic">${v[2]}</div>`, v[0], st(v[1], EQ.acc === k), `data-lkacc="${k}"`);
+        } else {
+          h += `<div class="lk-info">Your animal is cosmetic only — every animal has the same size, speed and hitbox.</div><div class="lk-grid">`;
+          for (const k of ANIMAL_KEYS) {
+            const l = ANIMAL_LV[k] || 1;
+            h += this.item("", G.animal === k, l > lv, `<div class="ic">${ANIMALS[k].emoji}</div>`, ANIMALS[k].name, st(l, G.animal === k), `data-lkanimal="${k}"`);
+          }
+        }
+        $("lkBody").innerHTML = h + "</div>";
+      },
+      open(tab) {
+        if (tab) this.tab = tab;
+        this.validate();
+        this.render();
+        $("locker").classList.add("show");
+      },
+      close() {
+        $("locker").classList.remove("show");
+      },
+      click(e) {
+        const el = e.target.closest(".lk-it");
+        if (!el) return;
+        Snd.play("click");
+        if (el.classList.contains("lock")) return UI.toast("🔒 Locked — level up by playing matches", 2);
+        if (el.dataset.lkskin) (EQ.skin = el.dataset.lkskin), this.apply();
+        else if (el.dataset.lkacc) (EQ.acc = el.dataset.lkacc), this.apply();
+        else if (el.dataset.lkanimal) OnlineUI.setAnimal(el.dataset.lkanimal);
+        this.render();
+      },
+    };
+    {
+      for (const nav of document.querySelectorAll(".pb-nav")) {
+        const g = nav.querySelector('[data-gdnav="guide"]');
+        if (g) g.insertAdjacentHTML("beforebegin", `<button data-lknav="1"><b>🎨</b>Locker</button>`);
+      }
+      document.querySelectorAll("[data-lknav]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            Snd.init();
+            Snd.play("click");
+            Locker.open();
+          }),
+      );
+      document.querySelectorAll("[data-lktab]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            Snd.play("click");
+            Locker.tab = b.dataset.lktab;
+            Locker.render();
+          }),
+      );
+      $("lkBody").addEventListener("click", (e) => Locker.click(e));
+      $("lkClose").onclick = () => Locker.close();
+      $("locker").addEventListener("mousedown", (e) => {
+        if (e.target.id === "locker") Locker.close();
+      });
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (e.code === "Escape" && $("locker").classList.contains("show")) Locker.close(), e.stopImmediatePropagation();
+        },
+        true,
+      );
+    }
     /* =====================================================================
        v5.6 PLAYER PROFILE & PROGRESSION (saved in localStorage)
        ===================================================================== */
@@ -24121,7 +24494,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           ` <span class="gain">+${L.x.total} XP</span></div>` +
           `<div class="xpbar"><i style="width:${pct.toFixed(1)}%"></i><i class="old" style="width:${oldPct.toFixed(1)}%"></i></div>` +
           `<div class="br">${a.need ? a.cur + " / " + a.need + " XP" : "MAX LEVEL"}${br ? " · " + br : " · match too short for XP"}</div></div></div>`;
-        const up = a.lv > b.lv ? `<div class="lvup">▲ LEVEL UP! ${b.lv} → ${a.lv}${this.rank(a.lv) !== this.rank(b.lv) ? " · NEW RANK: " + this.rank(a.lv).toUpperCase() : ""}</div>` : "";
+        const un = a.lv > b.lv ? Locker.unlocksBetween(b.lv, a.lv) : [];
+        const up = a.lv > b.lv ? `<div class="lvup">▲ LEVEL UP! ${b.lv} → ${a.lv}${this.rank(a.lv) !== this.rank(b.lv) ? " · NEW RANK: " + this.rank(a.lv).toUpperCase() : ""}</div>` +
+          (un.length ? `<div class="br" style="margin-top:4px;color:#ffd23f">🎁 Unlocked: ${un.map(esc).join(" · ")} — open 🎨 Locker</div>` : "") : "";
         return sum + xp + up;
       },
       fmtTime(s) {
@@ -24172,6 +24547,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         this.d = this.blank();
         this.last = null;
         this.save();
+        Locker.validate(); // v5.7: re-lock cosmetics
         this.open();
       },
     };
@@ -25396,7 +25772,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         Music.init();
         try {
           const sa = localStorage.getItem("animalStrike.animal");
-          if (ANIMALS[sa]) G.animal = sa;
+          if (ANIMALS[sa] && Locker.animalOk(sa)) G.animal = sa;
+          Locker.validate(); // v5.7: drop cosmetics that are no longer unlocked (e.g. after a profile reset)
         } catch (e) {}
         Menu.build();
         OnlineUI.build();
