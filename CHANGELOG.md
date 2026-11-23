@@ -3,6 +3,21 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.6 — Player Profile & Progression (2026-11-23)
+- New 👤 Profile button in the lobby and room: your level, rank, XP bar and career stats
+- Earn XP after every match: kills (+10), assists (+5), headshots (+5), MVPs (+25), result (win +100 / draw +60 / played +40) and time played (+5 per minute, max 15 min)
+- 100 levels with ranks from Rookie to General — a level-up banner appears on the results screen
+- Career stats: matches, wins, win rate, K/D, headshot %, damage, MVPs, best match and play time
+- Stats per game mode and a list of your last 10 matches
+- Progress is saved in this browser (Reset button in the Profile) · matches shorter than 30 s give no XP
+
+## v5.5 — Polish & quality of life (2026-11-23)
+- Spectator: left click = next player, right click = previous player
+- Spectator HUD now shows the player's health and current weapon
+- Low FPS helper: if the game runs slowly for a while you get a tip to lower Graphics quality or Render scale (once per session)
+- Results screen shows your personal match summary: K / A / D, K/D, headshot %, damage and MVPs
+- Server package version is now in sync with the game version (5.6.0)
+
 ## v5.4 — Weapon range fixes (2026-11-10)
 
 - Fixed: rifles, machine guns and snipers often missed at long range while SMGs hit — every gun now fires instantly (hitscan) like CS:GO, Valorant and Call of Duty

@@ -3264,6 +3264,37 @@
         .gd-it { font-size: 12px; padding: 6px; }
         .gd-prev { padding: 10px 12px; font-size: 12.5px; }
       }
+
+      /* ---------- v5.5 results summary · v5.6 profile ---------- */
+      #rprof { margin: 8px auto 4px; max-width: 600px; }
+      .rp-sum { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 6px; }
+      .rp-sum div { min-width: 70px; padding: 4px 8px; border: 1px solid #2c3a52; border-radius: 4px; background: rgba(255, 255, 255, 0.03); font-size: 11px; color: #8fa3bf; letter-spacing: 0.5px; }
+      .rp-sum b { display: block; font-size: 17px; color: #fff; letter-spacing: 0; }
+      .rp-xp { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #3a4c68; border-radius: 4px; background: rgba(13, 19, 30, 0.8); font-size: 12px; color: #cfdcef; text-align: left; }
+      .rp-xp .lv { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px; color: #222; background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd23f 55%, #c98d00); box-shadow: 0 0 10px rgba(255, 210, 63, 0.45); }
+      .rp-xp .info { flex: 1; min-width: 0; }
+      .rp-xp .gain { color: #7dff9a; font-weight: 800; }
+      .rp-xp .br { color: #8fa3bf; font-size: 11px; }
+      .xpbar { position: relative; height: 8px; margin: 4px 0 2px; border-radius: 4px; background: #1c2638; overflow: hidden; }
+      .xpbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #2bb5ff, #7dff9a); border-radius: 4px; }
+      .xpbar i.old { background: #3fb3ff88; }
+      .lvup { margin-top: 6px; padding: 4px; border-radius: 4px; background: linear-gradient(90deg, transparent, rgba(255, 210, 63, 0.35), transparent); color: #ffd23f; font-weight: 900; letter-spacing: 2px; animation: lvpulse 1s ease-in-out 3; }
+      @keyframes lvpulse { 50% { transform: scale(1.06); } }
+      .gd-win.pf { width: min(760px, 96vw); height: min(640px, 90vh); border-top-color: #7dff9a; }
+      .pf-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; font-size: 13px; color: #d7e3f4; }
+      .pf-top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+      .pf-top .lv { width: 64px; height: 64px; font-size: 24px; }
+      .pf-top .nm { font-size: 20px; font-weight: 900; color: #fff; }
+      .pf-top .rk { color: #ffd23f; font-weight: 700; letter-spacing: 1px; }
+      .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin-bottom: 12px; }
+      .pf-grid div { padding: 6px 8px; border: 1px solid #22314a; border-radius: 4px; background: rgba(255, 255, 255, 0.02); font-size: 11px; color: #8fa3bf; }
+      .pf-grid b { display: block; font-size: 17px; color: #fff; }
+      .pf-body h4 { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: #8fd3ff; margin: 10px 0 4px; }
+      .pf-t { width: 100%; border-collapse: collapse; font-size: 12px; }
+      .pf-t th { text-align: left; color: #8fa3bf; font-weight: 700; padding: 3px 6px; border-bottom: 1px solid #2c3a52; }
+      .pf-t td { padding: 3px 6px; border-bottom: 1px solid rgba(60, 80, 110, 0.3); }
+      .pf-t .w { color: #7dff9a; } .pf-t .l { color: #ff7d7d; } .pf-t .d { color: #ffd23f; }
+      .pf-empty { color: #8fa3bf; font-style: italic; }
     </style>
   </head>
   <body>
@@ -3511,6 +3542,7 @@
     </div>
 
     <div id="guide" class="gd-ov"><div class="gd-win"><div class="gd-head"><span>📖 GAME GUIDE</span><button id="gdClose" class="pb-btn" style="height:28px">✕ Close</button></div><div class="gd-body"><nav id="gdList" class="gd-list"></nav><article id="gdPrev" class="gd-prev"></article></div></div></div>
+    <div id="profile" class="gd-ov"><div class="gd-win pf"><div class="gd-head"><span>👤 PLAYER PROFILE</span><button id="pfReset" class="pb-btn" style="height:28px">↺ Reset</button><button id="pfClose" class="pb-btn" style="height:28px">✕ Close</button></div><div id="pfBody" class="pf-body"></div></div></div>
     <div id="news" class="gd-ov"><div class="gd-win nw"><div class="gd-head"><span>📰 NEWS &amp; UPDATES</span><button id="nwGuide" class="pb-btn" style="height:28px">📖 Guide</button></div><div id="nwBody" class="nw-body"></div><div class="gd-foot"><button id="nwClose" class="pb-btn go" style="background:linear-gradient(180deg,#2bb5ff,#0767c2);color:#fff">✔ OK</button></div></div></div>
     <div id="pbModal"><div class="pb-dlg" id="pbDlg"></div></div>
 
@@ -3562,6 +3594,7 @@
       <div class="panel center" style="width: 640px">
         <h1 id="rtitle">VICTORY</h1>
         <div id="rsub" class="tag"></div>
+        <div id="rprof"></div>
         <div id="rtable"></div>
         <div id="rnext"></div>
         <div class="actions" style="justify-content: center">
@@ -4996,7 +5029,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.4"; // v5.0: Ghost Mode
+      const GAME_VERSION = "5.6"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -14393,6 +14426,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         G.actors = [];
         nextId = 1;
         G.time = 0;
+        G.profRec = false; // v5.6: profile is recorded once per match
         G.roundOver = false;
         G.freeze = false;
         G.spectating = null;
@@ -14489,6 +14523,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             win === null ? "DRAW" : win === P.team ? "VICTORY!" : "DEFEAT";
           sub = "Score  T " + G.score.T + " : " + G.score.CT + " CT";
           Snd.play(win === P.team ? "win" : "lose");
+        }
+        try {
+          Profile.record(win, zOver); // v5.6
+        } catch (e) {
+          console.warn("Profile.record", e);
         }
         UI.results(title, sub);
         // v4.4: after the results everyone goes back to the room (no automatic rematch)
@@ -14644,8 +14683,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           const P = G.player;
           if (!P) return;
-          if (!P.alive && isRoundMode() && e.button === 0) {
-            G.specIdx++;
+          if (!P.alive && isRoundMode() && (e.button === 0 || e.button === 2)) {
+            G.specIdx += e.button === 2 ? -1 : 1; // v5.5: RMB = previous player
             return;
           }
           if (e.button === 0) {
@@ -14927,6 +14966,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         fpsN++;
         if (fpsAcc > 0.5) {
           G.fps = Math.round(fpsN / fpsAcc);
+          PerfHint.tick(fpsAcc); // v5.5
           fpsAcc = 0;
           fpsN = 0;
         }
@@ -15007,7 +15047,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const mates = G.actors.filter((a) => a.alive && a.team === P.team),
             list = mates.length ? mates : G.actors.filter((a) => a.alive);
           if (list.length) {
-            const s = list[G.specIdx % list.length];
+            const s = list[((G.specIdx % list.length) + list.length) % list.length]; // v5.5: safe for negative index
             G.spectating = s;
             x = s.x;
             y = eyeY(s) + 0.05;
@@ -15714,6 +15754,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         results(title, sub) {
           $("rtitle").textContent = title;
           $("rsub").textContent = sub;
+          $("rprof").innerHTML = typeof Profile !== "undefined" ? Profile.resultsHTML() : ""; // v5.5 / v5.6
           $("rtable").innerHTML = scoreboardHTML();
           this.showScreen("results");
         },
@@ -15879,7 +15920,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 ? `Respawning in ${Math.max(0, 3 - P.deadT).toFixed(1)}s`
                 : isRoundMode()
                   ? G.spectating
-                    ? `Spectating <b>${esc(G.spectating.name)}</b> · click to switch`
+                    ? `Spectating <b>${esc(G.spectating.name)}</b> · ❤ ${Math.max(0, Math.ceil(G.spectating.hp))}${WEAPONS[G.spectating.cur] ? " · " + esc(WEAPONS[G.spectating.cur].name) : ""} · LMB next / RMB previous`
                     : "Waiting for next round"
                   : Net.online
                     ? "You were eaten… you revive when the wave is cleared"
@@ -23409,6 +23450,31 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.6",
+          date: "2026-11-23",
+          title: "Player Profile & Progression",
+          items: [
+            "New 👤 Profile button in the lobby and room: your level, rank, XP bar and career stats",
+            "Earn XP after every match: kills, assists, headshots, MVPs, match result and time played",
+            "100 levels with ranks from Rookie to General — a level-up banner appears on the results screen",
+            "Career stats: matches, wins, win rate, K/D, headshot %, damage, MVPs, best match and play time",
+            "Stats per game mode and a list of your last 10 matches",
+            "Progress is saved in this browser (Reset button in the Profile)",
+          ],
+        },
+        {
+          v: "5.5",
+          date: "2026-11-23",
+          title: "Polish & quality of life",
+          items: [
+            "Spectator: left click = next player, right click = previous player",
+            "Spectator HUD now shows the player's health and current weapon",
+            "Low FPS helper: if the game runs slowly for a while you get a tip to lower Graphics quality or Render scale (once per session)",
+            "Results screen shows your personal match summary: K / A / D, K/D, headshot %, damage and MVPs",
+            "Server package version is now in sync with the game version",
+          ],
+        },
+        {
           v: "5.4",
           date: "2026-11-10",
           title: "Weapon range fixes",
@@ -23921,6 +23987,221 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           true,
         );
       }
+
+    /* =====================================================================
+       v5.5 LOW FPS HELPER — one tip per session when the game runs slowly
+       ===================================================================== */
+    const PerfHint = {
+      low: 0,
+      done: false,
+      tick(dt) {
+        if (this.done || G.state !== "play" || G.paused) return;
+        const cap = +S.fpsCap || 0;
+        if (cap && cap <= 45) return; // player capped FPS on purpose
+        if (G.fps > 0 && G.fps < 40) this.low += dt;
+        else this.low = Math.max(0, this.low - dt * 0.5);
+        if (this.low < 12) return;
+        this.done = true;
+        const msg =
+          S.gfx === "low"
+            ? (S.resScale > 0.75 ? "🐢 Low FPS — try Settings → Render scale 70-75%" : "")
+            : "🐢 Low FPS (" + G.fps + ") — try Settings → Graphics quality: " + (S.gfx === "ultra" || S.gfx === "high" ? "Medium" : "Low");
+        if (msg) UI.toast(msg, 6);
+      },
+    };
+
+    /* =====================================================================
+       v5.6 PLAYER PROFILE & PROGRESSION (saved in localStorage)
+       ===================================================================== */
+    const Profile = {
+      KEY: "animalStrike.profile",
+      MAX_LV: 100,
+      RANKS: [
+        [1, "Rookie"], [5, "Private"], [10, "Corporal"], [15, "Sergeant"], [25, "Lieutenant"],
+        [35, "Captain"], [50, "Major"], [70, "Colonel"], [90, "General"],
+      ],
+      d: null,
+      last: null,
+      blank() {
+        return { v: 1, xp: 0, matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, assists: 0, hs: 0, dmg: 0, mvps: 0, time: 0, best: 0, modes: {}, recent: [] };
+      },
+      load() {
+        if (this.d) return this.d;
+        let d = null;
+        try {
+          d = JSON.parse(localStorage.getItem(this.KEY) || "null");
+        } catch (e) {}
+        this.d = Object.assign(this.blank(), d && typeof d === "object" ? d : {});
+        if (!this.d.modes || typeof this.d.modes !== "object") this.d.modes = {};
+        if (!Array.isArray(this.d.recent)) this.d.recent = [];
+        return this.d;
+      },
+      save() {
+        try {
+          localStorage.setItem(this.KEY, JSON.stringify(this.d));
+        } catch (e) {}
+      },
+      need(lv) {
+        return Math.min(3000, 400 + 100 * (lv - 1)); // XP needed to go from lv -> lv+1
+      },
+      level(xp) {
+        let lv = 1, rest = Math.max(0, xp | 0);
+        while (lv < this.MAX_LV && rest >= this.need(lv)) rest -= this.need(lv++);
+        return { lv, cur: rest, need: lv >= this.MAX_LV ? 0 : this.need(lv) };
+      },
+      rank(lv) {
+        let r = this.RANKS[0][1];
+        for (const [l, n] of this.RANKS) if (lv >= l) r = n;
+        return r;
+      },
+      calcXP(P, res, secs) {
+        const parts = [
+          ["Kills", (P.kills || 0) * 10],
+          ["Assists", (P.assists || 0) * 5],
+          ["Headshots", (P.hs || 0) * 5],
+          ["MVP", (P.mvps || 0) * 25],
+          [res === "win" ? "Win" : res === "draw" ? "Draw" : "Played", res === "win" ? 100 : res === "draw" ? 60 : 40],
+          ["Time", Math.round(Math.min(secs / 60, 15) * 5)],
+        ];
+        return { total: parts.reduce((t, p) => t + p[1], 0), parts: parts.filter((p) => p[1] > 0) };
+      },
+      record(win, zOver) {
+        const P = G.player;
+        if (!P || G.profRec) return;
+        G.profRec = true;
+        const secs = G.time || 0;
+        let res;
+        if (G.mode === "zombie") res = win === "S" ? "win" : "loss";
+        else if (win === null || win === undefined) res = "draw";
+        else res = win === P.team ? "win" : "loss";
+        const d = this.load(),
+          before = this.level(d.xp);
+        // matches shorter than 30 s (instant quit / empty room) give stats but no XP
+        const x = secs >= 30 ? this.calcXP(P, res, secs) : { total: 0, parts: [] };
+        d.xp += x.total;
+        d.matches++;
+        d[res === "win" ? "wins" : res === "draw" ? "draws" : "losses"]++;
+        d.kills += P.kills || 0;
+        d.deaths += P.deaths || 0;
+        d.assists += P.assists || 0;
+        d.hs += P.hs || 0;
+        d.dmg += Math.round(P.dmgDone || 0);
+        d.mvps += P.mvps || 0;
+        d.time += Math.round(secs);
+        d.best = Math.max(d.best, P.kills || 0);
+        const m = (d.modes[G.mode] = d.modes[G.mode] || { m: 0, w: 0, k: 0, d: 0 });
+        m.m++;
+        if (res === "win") m.w++;
+        m.k += P.kills || 0;
+        m.d += P.deaths || 0;
+        d.recent.unshift({
+          t: Date.now(), mode: G.mode, map: MAPS[G.mapIdx] ? MAPS[G.mapIdx].name : "", res,
+          k: P.kills || 0, a: P.assists || 0, dd: P.deaths || 0, xp: x.total, on: Net.online ? 1 : 0,
+        });
+        d.recent.length = Math.min(d.recent.length, 10);
+        this.save();
+        this.last = { P: { k: P.kills || 0, a: P.assists || 0, d: P.deaths || 0, hs: P.hs || 0, dmg: Math.round(P.dmgDone || 0), mvp: P.mvps || 0 }, x, before, after: this.level(d.xp) };
+      },
+      kd(k, d) {
+        return (k / Math.max(1, d)).toFixed(2);
+      },
+      resultsHTML() {
+        const L = this.last;
+        if (!L) return "";
+        const p = L.P, b = L.before, a = L.after;
+        const hsPct = p.k ? Math.round((p.hs / p.k) * 100) : 0;
+        const sum =
+          `<div class="rp-sum"><div>KILLS<b>${p.k}</b></div><div>ASSISTS<b>${p.a}</b></div><div>DEATHS<b>${p.d}</b></div>` +
+          `<div>K/D<b>${this.kd(p.k, p.d)}</b></div><div>HS %<b>${hsPct}%</b></div><div>DAMAGE<b>${p.dmg}</b></div>${p.mvp ? `<div>MVP<b>⭐${p.mvp}</b></div>` : ""}</div>`;
+        const pct = a.need ? (a.cur / a.need) * 100 : 100,
+          oldPct = a.lv === b.lv && a.need ? (b.cur / a.need) * 100 : 0;
+        const br = L.x.parts.map((q) => q[0] + " +" + q[1]).join(" · ");
+        const xp =
+          `<div class="rp-xp"><div class="lv">${a.lv}</div><div class="info"><div><b>${this.rank(a.lv)}</b> · Level ${a.lv}` +
+          ` <span class="gain">+${L.x.total} XP</span></div>` +
+          `<div class="xpbar"><i style="width:${pct.toFixed(1)}%"></i><i class="old" style="width:${oldPct.toFixed(1)}%"></i></div>` +
+          `<div class="br">${a.need ? a.cur + " / " + a.need + " XP" : "MAX LEVEL"}${br ? " · " + br : " · match too short for XP"}</div></div></div>`;
+        const up = a.lv > b.lv ? `<div class="lvup">▲ LEVEL UP! ${b.lv} → ${a.lv}${this.rank(a.lv) !== this.rank(b.lv) ? " · NEW RANK: " + this.rank(a.lv).toUpperCase() : ""}</div>` : "";
+        return sum + xp + up;
+      },
+      fmtTime(s) {
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+        return h ? h + "h " + m + "m" : m + "m";
+      },
+      open() {
+        const d = this.load(), L = this.level(d.xp);
+        const name = localStorage.getItem("animalStrike.name") || "Player";
+        const ak = localStorage.getItem("animalStrike.animal");
+        const emo = ak && ANIMALS[ak] ? ANIMALS[ak].emoji + " " : "";
+        const pct = L.need ? (L.cur / L.need) * 100 : 100;
+        const wr = d.matches ? Math.round((d.wins / d.matches) * 100) : 0,
+          hsP = d.kills ? Math.round((d.hs / d.kills) * 100) : 0;
+        let h =
+          `<div class="pf-top"><div class="rp-xp" style="border:0;background:none;padding:0"><div class="lv">${L.lv}</div></div>` +
+          `<div style="flex:1"><div class="nm">${emo}${esc(name)}</div><div class="rk">${this.rank(L.lv)} · Level ${L.lv}</div>` +
+          `<div class="xpbar"><i style="width:${pct.toFixed(1)}%"></i></div><div style="color:#8fa3bf;font-size:11px">${L.need ? L.cur + " / " + L.need + " XP to level " + (L.lv + 1) : "MAX LEVEL"} · total ${d.xp} XP</div></div></div>`;
+        const g = [
+          ["Matches", d.matches], ["Wins", d.wins], ["Win rate", wr + "%"], ["Kills", d.kills], ["Deaths", d.deaths],
+          ["K/D", this.kd(d.kills, d.deaths)], ["Assists", d.assists], ["Headshot %", hsP + "%"], ["Damage", d.dmg],
+          ["MVPs", d.mvps], ["Best match", d.best + " kills"], ["Play time", this.fmtTime(d.time)],
+        ];
+        h += `<div class="pf-grid">${g.map((x) => `<div>${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`;
+        const modes = Object.entries(d.modes);
+        h += "<h4>By game mode</h4>";
+        h += modes.length
+          ? `<table class="pf-t"><tr><th>Mode</th><th>Matches</th><th>Wins</th><th>Kills</th><th>K/D</th></tr>` +
+            modes.sort((a, b) => b[1].m - a[1].m).map(([k, m]) => `<tr><td>${esc(MODE_NAMES[k] || k)}</td><td>${m.m}</td><td>${m.w}</td><td>${m.k}</td><td>${this.kd(m.k, m.d)}</td></tr>`).join("") + "</table>"
+          : `<div class="pf-empty">Play a match to see your stats.</div>`;
+        h += "<h4>Last matches</h4>";
+        h += d.recent.length
+          ? `<table class="pf-t"><tr><th>When</th><th>Mode</th><th>Map</th><th>Result</th><th>K / A / D</th><th>XP</th></tr>` +
+            d.recent.map((r) => {
+              const dt = new Date(r.t), cls = r.res === "win" ? "w" : r.res === "draw" ? "d" : "l";
+              return `<tr><td>${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td>${esc(MODE_NAMES[r.mode] || r.mode)}${r.on ? " 🌐" : ""}</td><td>${esc(r.map)}</td><td class="${cls}">${r.res.toUpperCase()}</td><td>${r.k} / ${r.a} / ${r.dd}</td><td>+${r.xp}</td></tr>`;
+            }).join("") + "</table>"
+          : `<div class="pf-empty">No matches yet.</div>`;
+        $("pfBody").innerHTML = h;
+        $("pfBody").scrollTop = 0;
+        $("profile").classList.add("show");
+      },
+      close() {
+        $("profile").classList.remove("show");
+      },
+      reset() {
+        if (!confirm("Reset your level, XP and all stats? This cannot be undone.")) return;
+        this.d = this.blank();
+        this.last = null;
+        this.save();
+        this.open();
+      },
+    };
+    {
+      // v5.6: 👤 Profile button next to Guide / News (lobby + room)
+      for (const nav of document.querySelectorAll(".pb-nav")) {
+        const g = nav.querySelector('[data-gdnav="guide"]');
+        if (g) g.insertAdjacentHTML("beforebegin", `<button data-pfnav="1"><b>👤</b>Profile</button>`);
+      }
+      document.querySelectorAll("[data-pfnav]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            Snd.init();
+            Snd.play("click");
+            Profile.open();
+          }),
+      );
+      $("pfClose").onclick = () => Profile.close();
+      $("pfReset").onclick = () => Profile.reset();
+      $("profile").addEventListener("mousedown", (e) => {
+        if (e.target.id === "profile") Profile.close();
+      });
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (e.code === "Escape" && $("profile").classList.contains("show")) Profile.close(), e.stopImmediatePropagation();
+        },
+        true,
+      );
+    }
     /* =====================================================================
        v4.7 BIG MAP (M) + glass scope helpers
        ===================================================================== */
