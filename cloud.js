@@ -6,6 +6,10 @@
    - Offline / BOT matches give capped XP (per match + per day)
    - Without DATABASE_URL or without the "pg" package the game runs exactly as before
      (progress stays local in the browser)
+   - v5.9 Accounts: Supabase Auth (Email/Password). The browser logs in with Supabase,
+     the server verifies the access token (SUPABASE_URL + SUPABASE_ANON_KEY) and links it
+     to a player row (players.auth_uid). Guest progress moves to the account the first
+     time that account is used.
    ===================================================================== */
 'use strict';
 const crypto = require('crypto');
@@ -26,7 +30,40 @@ const pool = Pool && DB_URL
 if (pool) pool.on('error', e => console.warn('[cloud] pool error:', e.message));
 
 const enabled = !!pool;
+
+/* ---------------- v5.9 Supabase Auth ---------------- */
+const SB_URL = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SB_KEY = String(process.env.SUPABASE_ANON_KEY || '').trim();
+const authEnabled = !!(enabled && SB_URL && SB_KEY);
+const authConfig = () => (authEnabled ? { on: true, url: SB_URL, key: SB_KEY } : { on: false });
+
+// adds the v5.9 columns automatically (safe to run on every start)
+let migrated = null;
+function migrate() {
+  if (!enabled) return Promise.resolve();
+  if (!migrated)
+    migrated = pool.query(
+      `ALTER TABLE players ADD COLUMN IF NOT EXISTS auth_uid UUID;
+       ALTER TABLE players ADD COLUMN IF NOT EXISTS email TEXT;
+       CREATE UNIQUE INDEX IF NOT EXISTS players_auth_uid_idx ON players (auth_uid);`)
+      .catch(e => { migrated = null; console.warn('[cloud] migration failed:', e.message); throw e; });
+  return migrated;
+}
+
+// asks Supabase who owns this access token -> { uid, email }
+async function verifyJwt(jwt) {
+  const r = await fetch(SB_URL + '/auth/v1/user', {
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + jwt },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (r.status === 401 || r.status === 403) { const e = new Error('jwt'); e.code = 'jwt'; throw e; }
+  if (!r.ok) throw new Error('supabase auth ' + r.status);
+  const u = await r.json();
+  if (!u || !UUID_RE.test(u.id || '')) { const e = new Error('jwt'); e.code = 'jwt'; throw e; }
+  return { uid: u.id, email: String(u.email || '').slice(0, 120) };
+}
 const status = () => (enabled ? 'ON (DATABASE_URL set)' : Pool ? 'OFF (no DATABASE_URL)' : 'OFF ("pg" package not installed)');
+const authStatus = () => (!enabled ? 'OFF (needs Cloud Save)' : SB_URL && SB_KEY ? 'ON (Email/Password)' : 'OFF (set SUPABASE_URL + SUPABASE_ANON_KEY)');
 
 /* ---------------- game rules (same numbers as the client, v5.6) ---------------- */
 const MODES = ['tdm', 'bomb', 'zombie', 'type', 'ffa', 'prophunt', 'ghost'];
@@ -74,6 +111,7 @@ async function tx(fn) {
 // returns { id, token? (only for new accounts), profile } or throws { code:'auth' } on a wrong token
 async function auth(m) {
   const name = cleanName(m.name);
+  if (m.jwt) return authAccount(m, name);
   if (m.id && m.token && UUID_RE.test(m.id)) {
     const r = await pool.query('SELECT token_hash FROM players WHERE id = $1', [m.id]);
     if (r.rows[0] && sameHash(r.rows[0].token_hash, sha(m.token))) {
@@ -96,6 +134,37 @@ async function auth(m) {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [id, sha(token), name, imp.xp, imp.matches, imp.wins, imp.losses, imp.draws, imp.kills, imp.deaths, imp.assists, imp.hs, imp.dmg, imp.mvps, imp.time, imp.best]);
   return { id, token, profile: await profile(id) };
+}
+
+// v5.9: logged-in player (Email/Password). Returns { id, profile, acct, linked }
+async function authAccount(m, name) {
+  if (!authEnabled) { const e = new Error('authoff'); e.code = 'authoff'; throw e; }
+  if (typeof m.jwt !== 'string' || m.jwt.length > 4096) { const e = new Error('jwt'); e.code = 'jwt'; throw e; }
+  await migrate();
+  const u = await verifyJwt(m.jwt);
+  const acct = { email: u.email };
+  // 1) this account already has a player
+  const r = await pool.query('SELECT id FROM players WHERE auth_uid = $1', [u.uid]);
+  if (r.rows[0]) {
+    const id = r.rows[0].id;
+    await pool.query('UPDATE players SET name = $2, email = $3, last_seen = now() WHERE id = $1', [id, name, u.email]);
+    return { id, profile: await profile(id), acct, linked: 'existing' };
+  }
+  // 2) first login: move the guest progress of this browser into the account
+  if (m.id && m.token && UUID_RE.test(m.id)) {
+    const g = await pool.query('SELECT token_hash, auth_uid FROM players WHERE id = $1', [m.id]);
+    if (g.rows[0] && !g.rows[0].auth_uid && sameHash(g.rows[0].token_hash, sha(m.token))) {
+      const up = await pool.query(
+        'UPDATE players SET auth_uid = $2, email = $3, name = $4, last_seen = now() WHERE id = $1 AND auth_uid IS NULL', [m.id, u.uid, u.email, name]);
+      if (up.rowCount) return { id: m.id, profile: await profile(m.id), acct, linked: 'guest' };
+    }
+  }
+  // 3) brand-new account
+  const id = crypto.randomUUID();
+  await pool.query(
+    'INSERT INTO players (id, token_hash, name, auth_uid, email) VALUES ($1, $2, $3, $4, $5)',
+    [id, sha(crypto.randomBytes(24).toString('hex')), name, u.uid, u.email]);
+  return { id, profile: await profile(id), acct, linked: 'new' };
 }
 
 // same shape as the client's Profile.d
@@ -190,4 +259,5 @@ async function health() {
   return { db: 'ok', ms: Date.now() - t };
 }
 
-module.exports = { enabled, status, auth, profile, reset, saveMatchRetry, health, clampStats, MODES, RESULTS, int };
+if (enabled) migrate().catch(() => {});
+module.exports = { enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, saveMatchRetry, health, clampStats, MODES, RESULTS, int };

@@ -7,7 +7,7 @@
    - Quick-match matchmaking, public room browser, private rooms (5-letter code)
    - Relays game traffic between the room host (authoritative) and players
    - v5.8 Cloud Save: XP + stats in PostgreSQL (Supabase) when DATABASE_URL is set (see cloud.js)
-   - v5.9 Accounts: Supabase Auth login (Google + Email/Password) when SUPABASE_URL + SUPABASE_ANON_KEY are set
+   - v5.9 Accounts: Supabase Auth login (Email/Password) when SUPABASE_URL + SUPABASE_ANON_KEY are set
    Run:  node server.js            (PORT env var to change port, default 8080)
    ===================================================================== */
 'use strict';
