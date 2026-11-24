@@ -3,6 +3,15 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.9 — Accounts & Login (2026-11-24)
+- New login screen on the first visit (cannot be closed): Continue with Google, Email + Password, or Play as Guest
+- Login uses Supabase Auth · server.js verifies every login with Supabase before loading progress
+- Logged-in players keep level, stats and Locker on every device · access tokens refresh automatically
+- First login moves the guest progress of that browser into the account
+- Email: register with confirmation link, Forgot password? reset link, new-password screen
+- Profile: account e-mail + Logout (the login screen appears again) · guests get a 🔗 Login / Register button
+- New env vars: SUPABASE_URL + SUPABASE_ANON_KEY · new endpoint /auth-config · players table gets auth_uid + email (added automatically)
+
 ## v5.8 — Cloud Save (2026-11-23)
 - Level, XP and stats are saved in PostgreSQL (Supabase) through `server.js` — set `DATABASE_URL` to enable
 - XP is calculated on the server; online matches are reported by the room host and checked against the server-measured match time

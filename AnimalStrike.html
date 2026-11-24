@@ -3324,6 +3324,35 @@
       .cl-bar b.on { color: #7dff9a; } .cl-bar b.off { color: #ffb347; }
       .cl-bar .sp { flex: 1; }
       .cl-bar button { height: 24px; padding: 0 9px; font-size: 11px; }
+
+      /* ---------- v5.9 Login popup ---------- */
+      #authOv { position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(ellipse at center, rgba(14, 26, 44, 0.92), rgba(3, 6, 12, 0.97)); }
+      #authOv.show { display: flex; }
+      .au-win { width: min(400px, 94vw); max-height: 94vh; overflow-y: auto; background: #0d131e; border: 1px solid #3a4c68; border-top: 3px solid #ffd23f; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8); padding: 22px 24px 18px; color: #d7e3f4; font-size: 13px; }
+      .au-logo { text-align: center; font-size: 30px; line-height: 1; }
+      .au-title { text-align: center; font-size: 22px; font-weight: 900; letter-spacing: 3px; color: #fff; margin: 6px 0 2px; }
+      .au-sub { text-align: center; color: #8fa3bf; font-size: 12px; margin-bottom: 14px; }
+      .au-google { width: 100%; height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid #dadce0; border-radius: 4px; background: #fff; color: #1f1f1f; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+      .au-google:hover:not(:disabled) { background: #f1f3f4; }
+      .au-google:disabled, .au-main:disabled, .au-guest:disabled { opacity: 0.45; cursor: default; }
+      .au-sep { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: #5d7aa3; font-size: 11px; letter-spacing: 1px; }
+      .au-sep::before, .au-sep::after { content: ""; flex: 1; height: 1px; background: #2c3a52; }
+      .au-tabs { display: flex; margin-bottom: 10px; border-bottom: 1px solid #2c3a52; }
+      .au-tabs button { flex: 1; padding: 7px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: #8fa3bf; font: inherit; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+      .au-tabs button.on { color: #fff; border-bottom-color: #3fb3ff; }
+      .au-f { margin-bottom: 9px; }
+      .au-f label { display: block; font-size: 11px; color: #8fa3bf; margin-bottom: 3px; }
+      .au-f input { width: 100%; height: 34px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 13.5px; color: #e8eef8; background: #0a0f17; border: 1px solid #2c3a52; border-radius: 3px; user-select: text; }
+      .au-f input:focus { outline: none; border-color: #3fb3ff; }
+      .au-main { width: 100%; height: 38px; margin-top: 4px; border: 0; border-radius: 3px; background: linear-gradient(180deg, #2bb5ff, #0767c2); color: #fff; font: inherit; font-size: 14px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+      .au-link { display: block; margin: 8px auto 0; border: 0; background: none; color: #5cc6ff; font: inherit; font-size: 12px; cursor: pointer; }
+      .au-guest { width: 100%; height: 36px; border: 1px solid #3a4c68; border-radius: 3px; background: #141c2a; color: #d7e6fa; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+      .au-guest:hover:not(:disabled) { border-color: #5cc6ff; }
+      .au-note { margin-top: 6px; text-align: center; font-size: 11px; color: #6f86a6; }
+      .au-msg { min-height: 16px; margin: 8px 0 0; text-align: center; font-size: 12px; }
+      .au-msg.err { color: #ff7d7d; } .au-msg.ok { color: #7dff9a; } .au-msg.info { color: #ffd23f; }
+      .au-cancel { position: absolute; top: 8px; right: 10px; }
+      .au-google, .au-google + .au-sep { display: none !important; }
     </style>
   </head>
   <body>
@@ -3571,6 +3600,7 @@
     </div>
 
     <div id="guide" class="gd-ov"><div class="gd-win"><div class="gd-head"><span>📖 GAME GUIDE</span><button id="gdClose" class="pb-btn" style="height:28px">✕ Close</button></div><div class="gd-body"><nav id="gdList" class="gd-list"></nav><article id="gdPrev" class="gd-prev"></article></div></div></div>
+    <div id="authOv"><div class="au-win" style="position:relative" id="auWin"></div></div>
     <div id="locker" class="gd-ov"><div class="gd-win lk"><div class="gd-head"><span>🎨 LOCKER</span><span id="lkLv" style="margin-left:auto;margin-right:10px;font-size:12px;color:#ffd23f;letter-spacing:1px"></span><button id="lkClose" class="pb-btn" style="height:28px">✕ Close</button></div><div class="lk-tabs"><button data-lktab="skin">🔫 WEAPON SKINS</button><button data-lktab="acc">🎩 ACCESSORIES</button><button data-lktab="animal">🐾 ANIMALS</button></div><div id="lkBody" class="lk-body"></div></div></div>
     <div id="profile" class="gd-ov"><div class="gd-win pf"><div class="gd-head"><span>👤 PLAYER PROFILE</span><button id="pfReset" class="pb-btn" style="height:28px">↺ Reset</button><button id="pfClose" class="pb-btn" style="height:28px">✕ Close</button></div><div id="pfBody" class="pf-body"></div></div></div>
     <div id="news" class="gd-ov"><div class="gd-win nw"><div class="gd-head"><span>📰 NEWS &amp; UPDATES</span><button id="nwGuide" class="pb-btn" style="height:28px">📖 Guide</button></div><div id="nwBody" class="nw-body"></div><div class="gd-foot"><button id="nwClose" class="pb-btn go" style="background:linear-gradient(180deg,#2bb5ff,#0767c2);color:#fff">✔ OK</button></div></div></div>
@@ -5059,7 +5089,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.8"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save
+      const GAME_VERSION = "5.9"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -23695,6 +23725,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.9",
+          date: "2026-11-24",
+          title: "Accounts & Login",
+          items: [
+            "New login screen on your first visit: Continue with Google, Email + Password, or Play as Guest",
+            "Logged-in players keep their level, stats and Locker on every device — just log in again",
+            "Your guest progress moves into your account the first time you log in",
+            "Register with email (confirmation link) · Forgot password? sends a reset link",
+            "Profile shows your account with a Logout button · guests can link an account any time",
+          ],
+        },
+        {
           v: "5.8",
           date: "2026-11-23",
           title: "Cloud Save",
@@ -24217,7 +24259,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           } catch (e) {}
           if (seen === GAME_VERSION) return;
           const tryOpen = () => {
-            if ($("pbModal").classList.contains("show")) return setTimeout(tryOpen, 600); // wait for the nickname dialog
+            if ($("pbModal").classList.contains("show") || $("authOv").classList.contains("show")) return setTimeout(tryOpen, 600); // wait for the login / nickname dialog
             if (UI.screen === "online" || UI.screen === "lobby") this.open();
           };
           setTimeout(tryOpen, 700);
@@ -24614,6 +24656,290 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       );
     }
 
+
+    /* =====================================================================
+       v5.9 ACCOUNTS — Supabase Auth (Google + Email/Password) or Play as Guest
+       · first visit: a login popup that cannot be closed
+       · the browser talks to Supabase Auth (REST, no library), server.js verifies the token
+       · Profile shows the account · Logout brings the popup back
+       ===================================================================== */
+    const Auth = {
+      MKEY: "animalStrike.authMode", // "guest" | "account"
+      SKEY: "animalStrike.session",
+      mode: null,
+      session: null,
+      cfg: null,
+      cfgP: null,
+      tab: "login",
+      busy: false,
+      locked: false,
+      msg: null,
+      recovery: false,
+      init() {
+        try {
+          this.mode = localStorage.getItem(this.MKEY);
+          this.session = JSON.parse(localStorage.getItem(this.SKEY) || "null");
+        } catch (e) {}
+        if (this.mode !== "guest" && this.mode !== "account") this.mode = null;
+        if (this.mode === "account" && !(this.session && this.session.refresh_token)) this.mode = null;
+        this.parseHash();
+      },
+      // Google / email-confirmation / password-reset links come back with the session in the URL #hash
+      parseHash() {
+        const h = location.hash || "";
+        if (!/access_token=|error_description=/.test(h)) return;
+        const p = new URLSearchParams(h.slice(1));
+        try {
+          history.replaceState(null, "", location.pathname + location.search);
+        } catch (e) {}
+        if (p.get("error_description")) {
+          this.msg = ["err", p.get("error_description").replace(/\+/g, " ")];
+          return;
+        }
+        const at = p.get("access_token"), rt = p.get("refresh_token");
+        if (!at || !rt) return;
+        this.setSession({ access_token: at, refresh_token: rt, expires_at: Date.now() / 1000 + (+p.get("expires_in") || 3600) });
+        this.setMode("account");
+        if (p.get("type") === "recovery") this.recovery = true;
+      },
+      setMode(m) {
+        this.mode = m;
+        try {
+          m ? localStorage.setItem(this.MKEY, m) : localStorage.removeItem(this.MKEY);
+        } catch (e) {}
+      },
+      setSession(s) {
+        this.session = s;
+        try {
+          s ? localStorage.setItem(this.SKEY, JSON.stringify(s)) : localStorage.removeItem(this.SKEY);
+        } catch (e) {}
+      },
+      httpBase() {
+        if (location.protocol === "http:" || location.protocol === "https:") {
+          const sv = localStorage.getItem("animalStrike.server");
+          if (!sv) return location.origin;
+        }
+        return OnlineUI.serverUrl().replace(/^ws/, "http").replace(/\/ws\/?$/, "");
+      },
+      config() {
+        if (this.cfg) return Promise.resolve(this.cfg);
+        if (!this.cfgP)
+          this.cfgP = fetch(this.httpBase() + "/auth-config", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : { on: false }))
+            .catch(() => ({ on: false }))
+            .then((c) => ((this.cfgP = null), (this.cfg = c && c.on && c.url && c.key ? c : { on: false }), this.cfg));
+        return this.cfgP;
+      },
+      async api(path, body, method, token) {
+        const c = await this.config();
+        if (!c.on) throw new Error("Login is not available on this server");
+        const r = await fetch(c.url + "/auth/v1/" + path, {
+          method: method || "POST",
+          headers: Object.assign({ apikey: c.key, "Content-Type": "application/json" }, token ? { Authorization: "Bearer " + token } : {}),
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        let j = null;
+        try {
+          j = await r.json();
+        } catch (e) {}
+        if (!r.ok) throw new Error((j && (j.error_description || j.msg || j.message || j.error)) || "Request failed (" + r.status + ")");
+        return j || {};
+      },
+      keep(j) {
+        if (!j || !j.access_token) return false;
+        this.setSession({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Date.now() / 1000 + (j.expires_in || 3600), email: j.user && j.user.email });
+        return true;
+      },
+      // valid access token (refreshed when it is about to expire) or null
+      async token() {
+        const s = this.session;
+        if (!s || !s.refresh_token) return null;
+        if (s.access_token && s.expires_at - Date.now() / 1000 > 90) return s.access_token;
+        try {
+          const j = await this.api("token?grant_type=refresh_token", { refresh_token: s.refresh_token });
+          return this.keep(j) ? this.session.access_token : null;
+        } catch (e) {
+          return null;
+        }
+      },
+      redirectUrl() {
+        return location.origin + location.pathname;
+      },
+      /* ---------------- popup ---------------- */
+      show(opts) {
+        opts = opts || {};
+        this.locked = !opts.cancel; // first visit / after logout: cannot be closed
+        if (opts.msg) this.msg = opts.msg;
+        this.render();
+        $("authOv").classList.add("show");
+        this.config().then(() => this.render());
+      },
+      hide() {
+        $("authOv").classList.remove("show");
+        this.msg = null;
+        this.busy = false;
+      },
+      say(cls, t) {
+        this.msg = [cls, t];
+        const e = $("auMsg");
+        if (e) (e.className = "au-msg " + cls), (e.textContent = t);
+      },
+      setBusy(b) {
+        this.busy = b;
+        document.querySelectorAll("#auWin button, #auWin input").forEach((x) => (x.disabled = b || (x.dataset.need === "cfg" && !(this.cfg && this.cfg.on))));
+      },
+      render() {
+        const c = this.cfg, on = !!(c && c.on), web = location.protocol === "http:" || location.protocol === "https:";
+        const T = this.tab, need = 'data-need="cfg"', dis = on ? "" : " disabled";
+        let h = (this.locked ? "" : `<button class="pb-btn au-cancel" data-au="cancel" style="height:26px">✕</button>`) +
+          `<div class="au-logo">🐮🔫🐔</div><div class="au-title">ANIMAL STRIKE</div>`;
+        if (this.recovery) {
+          h += `<div class="au-sub">Choose a new password for your account</div>` +
+            `<div class="au-f"><label>New password (min. 6 characters)</label><input id="auPw" type="password" autocomplete="new-password" /></div>` +
+            `<button class="au-main" data-au="newpw">SAVE NEW PASSWORD</button>`;
+        } else {
+          h += `<div class="au-sub">Log in to save your level, stats and Locker on every device</div>` +
+            `<button class="au-google" data-au="google" ${need}${on && web ? "" : " disabled"}><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>Continue with Google</button>` +
+            `<div class="au-sep">OR WITH EMAIL</div>` +
+            `<div class="au-tabs"><button data-au="tab-login" class="${T === "login" ? "on" : ""}">LOGIN</button><button data-au="tab-register" class="${T === "register" ? "on" : ""}">REGISTER</button></div>` +
+            `<div class="au-f"><label>Email</label><input id="auEmail" type="email" autocomplete="email" spellcheck="false" ${need}${dis} /></div>` +
+            `<div class="au-f"><label>Password${T === "register" ? " (min. 6 characters)" : ""}</label><input id="auPw" type="password" autocomplete="${T === "register" ? "new-password" : "current-password"}" ${need}${dis} /></div>` +
+            (T === "register" ? `<div class="au-f"><label>Repeat password</label><input id="auPw2" type="password" autocomplete="new-password" ${need}${dis} /></div>` : "") +
+            `<button class="au-main" data-au="${T}" ${need}${dis}>${T === "register" ? "CREATE ACCOUNT" : "LOGIN"}</button>` +
+            (T === "login" ? `<button class="au-link" data-au="forgot" ${need}${dis}>Forgot password?</button>` : "") +
+            `<div class="au-sep">OR</div>` +
+            `<button class="au-guest" data-au="guest">👤 Play as Guest</button>` +
+            `<div class="au-note">Guest progress is saved for this browser only — you can link an account later in 👤 Profile</div>`;
+        }
+        const m = this.msg || (c && !on ? ["info", web ? "Login is not set up on this server yet — you can play as Guest" : "Open the game from the server URL to log in"] : null);
+        h += `<div id="auMsg" class="au-msg ${m ? m[0] : ""}">${m ? esc(m[1]) : ""}</div>`;
+        const em = $("auEmail") && $("auEmail").value;
+        $("auWin").innerHTML = h;
+        if (em && $("auEmail")) $("auEmail").value = em;
+        if (this.busy) this.setBusy(true);
+      },
+      vals() {
+        return { email: (($("auEmail") || {}).value || "").trim(), pw: ($("auPw") || {}).value || "", pw2: ($("auPw2") || {}).value || "" };
+      },
+      async click(e) {
+        const b = e.target.closest("[data-au]");
+        if (!b || this.busy || b.disabled) return;
+        const a = b.dataset.au;
+        Snd.init();
+        Snd.play("click");
+        if (a === "cancel") return this.hide();
+        if (a === "tab-login" || a === "tab-register") return (this.tab = a.slice(4)), (this.msg = null), this.render();
+        if (a === "guest") return this.done("guest");
+        if (a === "google") {
+          const c = await this.config();
+          if (!c.on) return;
+          this.setBusy(true);
+          this.say("info", "Opening Google…");
+          location.href = c.url + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(this.redirectUrl());
+          return;
+        }
+        const v = this.vals();
+        const okMail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email);
+        try {
+          if (a === "login") {
+            if (!okMail || !v.pw) return this.say("err", "Enter your email and password");
+            this.setBusy(true);
+            this.say("info", "Logging in…");
+            const j = await this.api("token?grant_type=password", { email: v.email, password: v.pw });
+            if (!this.keep(j)) throw new Error("Login failed");
+            return this.done("account");
+          }
+          if (a === "register") {
+            if (!okMail) return this.say("err", "Enter a valid email");
+            if (v.pw.length < 6) return this.say("err", "Password must be at least 6 characters");
+            if (v.pw !== v.pw2) return this.say("err", "Passwords do not match");
+            this.setBusy(true);
+            this.say("info", "Creating account…");
+            const j = await this.api("signup?redirect_to=" + encodeURIComponent(this.redirectUrl()), { email: v.email, password: v.pw });
+            if (this.keep(j)) return this.done("account"); // email confirmation turned off
+            this.setBusy(false);
+            this.tab = "login";
+            this.render();
+            return this.say("ok", "✔ Account created — check your email and click the confirmation link, then log in");
+          }
+          if (a === "forgot") {
+            if (!okMail) return this.say("err", "Type your email above first");
+            this.setBusy(true);
+            await this.api("recover?redirect_to=" + encodeURIComponent(this.redirectUrl()), { email: v.email });
+            this.setBusy(false);
+            return this.say("ok", "✔ If that email has an account, a reset link was sent");
+          }
+          if (a === "newpw") {
+            if (v.pw.length < 6) return this.say("err", "Password must be at least 6 characters");
+            this.setBusy(true);
+            const t = await this.token();
+            await this.api("user", { password: v.pw }, "PUT", t);
+            this.recovery = false;
+            this.setBusy(false);
+            UI.toast("✔ Password changed", 2.5);
+            return this.done("account");
+          }
+        } catch (err) {
+          this.setBusy(false);
+          this.say("err", "❌ " + (err && err.message ? err.message : "Something went wrong"));
+        }
+      },
+      done(mode) {
+        const wasGuestLink = this.mode === "guest" && mode === "account";
+        this.setMode(mode);
+        this.hide();
+        if (mode === "account") UI.toast(wasGuestLink ? "🔗 Linking your guest progress…" : "✔ Logged in", 2.5);
+        Cloud.auth();
+        this.afterFirst();
+      },
+      // after the popup: nickname dialog (first visit) and the news popup
+      afterFirst() {
+        if (this.firstDone) return;
+        this.firstDone = true;
+        if (!localStorage.getItem("animalStrike.nameSet")) OnlineUI.nickDlg(); // v3.8 first visit
+        News.maybe(); // v4.3
+      },
+      async logout() {
+        if (!confirm("Log out of this account? Your progress stays saved in the account.")) return;
+        const t = this.session && this.session.access_token;
+        if (t) this.api("logout", null, "POST", t).catch(() => {});
+        this.setSession(null);
+        this.setMode(null);
+        Cloud.forget(); // this browser no longer has access to the account's player
+        Profile.d = Profile.blank();
+        Profile.last = null;
+        Profile.save();
+        Locker.validate();
+        if ($("profile").classList.contains("show")) Profile.close();
+        this.firstDone = true;
+        this.show({ msg: ["ok", "You are logged out"] });
+      },
+      expired(msg) {
+        this.setSession(null);
+        this.setMode(null);
+        this.show({ msg: ["err", msg || "Your login expired — please log in again"] });
+      },
+    };
+    Auth.init();
+    $("auWin").addEventListener("click", (e) => Auth.click(e));
+    $("auWin").addEventListener("keydown", (e) => {
+      e.stopPropagation(); // typing in the popup never reaches the game / lobby keys
+      if (e.code === "Enter" || e.code === "NumpadEnter") {
+        const b = $("auWin").querySelector(".au-main");
+        if (b && !b.disabled) b.click();
+      }
+    });
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (!$("authOv").classList.contains("show")) return;
+        if (e.code === "Escape") {
+          e.stopImmediatePropagation();
+          if (!Auth.locked) Auth.hide();
+        }
+      },
+      true,
+    );
     /* =====================================================================
        v5.8 CLOUD SAVE — XP & stats stored on the server (Supabase / PostgreSQL)
        · guest account: id + secret token in localStorage ("backup code" to move devices)
@@ -24648,16 +24974,37 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           localStorage.setItem(this.PKEY, JSON.stringify(this.pending));
         } catch (e) {}
       },
-      auth() {
+      acct: null, // v5.9: { email } when logged in
+      async auth() {
         if (!Net.ws || Net.ws.readyState !== 1) return;
+        if (!Auth.mode) return; // v5.9: wait for the login popup
         this.state = "connecting";
         const m = { t: "auth", name: Net.name || OnlineUI.playerName() };
-        if (this.cred) (m.id = this.cred.id), (m.token = this.cred.token);
-        else m.local = Profile.load(); // first time: import local progress (capped on the server)
-        Net.ws.send(JSON.stringify(m)); // straight to the server (also from a BOT room)
+        if (Auth.mode === "account") {
+          const jwt = await Auth.token();
+          if (!jwt) return Auth.expired();
+          m.jwt = jwt;
+        }
+        if (this.cred) (m.id = this.cred.id), (m.token = this.cred.token); // account: guest progress to link
+        else if (Auth.mode === "guest") m.local = Profile.load(); // first time: import local progress (capped on the server)
+        if (Net.ws && Net.ws.readyState === 1) Net.ws.send(JSON.stringify(m)); // straight to the server (also from a BOT room)
+      },
+      // v5.9 logout: forget the account session state (a separate guest key, if any, is kept)
+      forget() {
+        this.on = false;
+        this.acct = null;
+        this.state = "local";
+        this.pending = [];
+        this.savePending();
       },
       onMsg(m) {
         if (m.t === "cloudErr") {
+          if (m.code === "jwt") return Auth.expired(); // v5.9
+          if (m.code === "authoff") {
+            Auth.setMode("guest");
+            UI.toast("Login is not available on this server — playing as Guest", 3);
+            return this.auth();
+          }
           if (m.code === "off") (this.on = false), (this.state = "off");
           else if (m.code === "auth") {
             if (this.restoreOld !== undefined) {
@@ -24675,6 +25022,15 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         // m.t === "cloud"
         if (m.id && m.token) (this.cred = { id: m.id, token: m.token }), this.saveCred();
+        if (m.acct) {
+          // v5.9 logged in
+          const first = !this.acct;
+          this.acct = m.acct;
+          if (first && m.linked === "guest") UI.toast("🔗 Guest progress moved to " + m.acct.email, 3);
+          else if (first && m.linked === "existing" && this.cred) UI.toast("✔ Logged in as " + m.acct.email + " · account progress loaded", 3);
+          else if (first) UI.toast("✔ Logged in as " + m.acct.email, 2.5);
+          if (m.linked === "guest") (this.cred = null), this.saveCred(); // the guest player is now the account
+        }
         if (this.restoreOld !== undefined) {
           this.restoreOld = undefined;
           UI.toast("✔ Account restored", 2.5);
@@ -24740,8 +25096,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           error: '<b class="off">⚠ Cloud error</b> · progress kept locally, retry later',
           local: '<b class="off">💾 Local only</b> · not connected to the server',
         }[this.state];
-        const id = this.cred ? " · ID " + this.cred.id.slice(0, 8) : "";
+        if (Auth.mode === "account")
+          return `<div class="cl-bar">${st}${this.acct ? " · 👤 <b>" + esc(this.acct.email) + "</b>" : ""}<span class="sp"></span>` +
+            `<button class="pb-btn" data-cllo>⎋ Logout</button></div>`;
+        const id = this.cred ? " · Guest ID " + this.cred.id.slice(0, 8) : "";
         return `<div class="cl-bar">${st}${this.on ? id : ""}<span class="sp"></span>` +
+          `<button class="pb-btn go" data-clli style="background:linear-gradient(180deg,#2bb5ff,#0767c2);color:#fff">🔗 Login / Register</button>` +
           (this.cred ? `<button class="pb-btn" data-clbk>🔑 Backup code</button>` : "") +
           `<button class="pb-btn" data-clrs>📥 Restore</button></div>`;
       },
@@ -24769,6 +25129,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
     $("pfBody").addEventListener("click", (e) => {
       if (e.target.closest("[data-clbk]")) Cloud.backup();
       else if (e.target.closest("[data-clrs]")) Cloud.restore();
+      else if (e.target.closest("[data-clli]")) Profile.close(), (Auth.tab = "login"), Auth.show({ cancel: true }); // v5.9
+      else if (e.target.closest("[data-cllo]")) Auth.logout();
     });
     /* =====================================================================
        v4.7 BIG MAP (M) + glass scope helpers
@@ -25978,8 +26340,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         loadMap(G.mapIdx);
         UI.showScreen("online"); // v3.0: the lobby is the first page
         OnlineUI.ensure(true);
-        if (!localStorage.getItem("animalStrike.nameSet")) OnlineUI.nickDlg(); // v3.8 first visit
-        News.maybe(); // v4.3 news popup after an update
+        // v5.9: login popup on the first visit (cannot be closed) · then nickname + news
+        if (!Auth.mode || Auth.recovery) Auth.show();
+        else Auth.afterFirst();
         requestAnimationFrame(frame);
       })();
     </script>

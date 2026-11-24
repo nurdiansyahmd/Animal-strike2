@@ -7,6 +7,7 @@
    - Quick-match matchmaking, public room browser, private rooms (5-letter code)
    - Relays game traffic between the room host (authoritative) and players
    - v5.8 Cloud Save: XP + stats in PostgreSQL (Supabase) when DATABASE_URL is set (see cloud.js)
+   - v5.9 Accounts: Supabase Auth login (Google + Email/Password) when SUPABASE_URL + SUPABASE_ANON_KEY are set
    Run:  node server.js            (PORT env var to change port, default 8080)
    ===================================================================== */
 'use strict';
@@ -66,6 +67,10 @@ const server = http.createServer((req, res) => {
       .then(h => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(Object.assign({ ok: true, players: clients.size }, h))); })
       .catch(e => { res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: false, db: 'error' })); });
     return;
+  }
+  if (u === '/auth-config') { // v5.9: public Supabase settings for the login popup (the anon key is public by design)
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(cloud.authConfig()));
   }
   if (u === '/status') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -268,9 +273,13 @@ function handle(c, m) {
       if (!cloud.enabled) return send(c, { t: 'cloudErr', code: 'off' });
       if (c.authBusy) return;
       c.authBusy = true;
-      cloud.auth({ id: m.id, token: m.token, name: m.name || c.name, local: m.local })
-        .then(a => { c.pid = a.id; send(c, { t: 'cloud', id: a.id, token: a.token, profile: a.profile }); })
-        .catch(e => send(c, { t: 'cloudErr', code: e.code === 'auth' ? 'auth' : 'db' }))
+      cloud.auth({ id: m.id, token: m.token, jwt: m.jwt, name: m.name || c.name, local: m.local })
+        .then(a => { c.pid = a.id; send(c, { t: 'cloud', id: a.id, token: a.token, profile: a.profile, acct: a.acct, linked: a.linked }); })
+        .catch(e => {
+          const code = ['auth', 'jwt', 'authoff'].includes(e.code) ? e.code : 'db';
+          if (code === 'db') console.warn('[cloud] auth error:', e.message);
+          send(c, { t: 'cloudErr', code });
+        })
         .finally(() => { c.authBusy = false; });
       return;
     case 'result': { // the room host reports the scoreboard of an online match
@@ -346,6 +355,7 @@ server.listen(PORT, () => {
   for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
   console.log('\n  🐮 ANIMAL STRIKE server running\n');
   console.log('  Cloud Save:     ' + cloud.status());
+  console.log('  Login:          ' + cloud.authStatus());
   console.log('  This PC:        http://localhost:' + PORT);
   for (const ip of ips) console.log('  Same network:   http://' + ip + ':' + PORT);
   console.log('\n  Everyone opens one of the links above in Chrome/Edge, then clicks "PLAY ONLINE".');
