@@ -3318,6 +3318,12 @@
       .lk-it b { display: block; margin-top: 5px; color: #fff; }
       .lk-it small { color: #8fa3bf; }
       .lk-it.sel small { color: #7dff9a; }
+
+      /* ---------- v5.8 Cloud Save ---------- */
+      .cl-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; padding: 7px 10px; border: 1px solid #2c3a52; border-radius: 4px; background: rgba(255, 255, 255, 0.03); font-size: 12px; color: #8fa3bf; }
+      .cl-bar b.on { color: #7dff9a; } .cl-bar b.off { color: #ffb347; }
+      .cl-bar .sp { flex: 1; }
+      .cl-bar button { height: 24px; padding: 0 9px; font-size: 11px; }
     </style>
   </head>
   <body>
@@ -5053,7 +5059,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.7"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics
+      const GAME_VERSION = "5.8"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -18024,6 +18030,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               clearTimeout(to);
               this.connected = true;
               this.send({ t: "hello", name: this.name, animal: G.animal });
+              Cloud.auth(); // v5.8
               clearInterval(this.pingTimer);
               this.pingTimer = setInterval(
                 () => this.send({ t: "ping", c: performance.now() }),
@@ -18122,6 +18129,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
 
         /* ---------- server messages ---------- */
         onMsg(m) {
+          if (m.t === "cloud" || m.t === "cloudErr") return Cloud.onMsg(m); // v5.8
           switch (m.t) {
             case "chat":
               if (G.state === "play" || G.state === "over") Chat.recv(m);
@@ -23687,6 +23695,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.8",
+          date: "2026-11-23",
+          title: "Cloud Save",
+          items: [
+            "Your level, XP and stats are now saved on the server — they survive clearing the browser",
+            "XP is calculated by the server · online matches are checked against the real match time",
+            "BOT / offline matches still give XP (limited per match and per day)",
+            "Profile → 🔑 Backup code / 📥 Restore: move your account to another browser or phone",
+            "Your existing local progress is imported once (up to level 10)",
+            "If the server has no database the game keeps saving locally like before",
+          ],
+        },
+        {
           v: "5.7",
           date: "2026-11-23",
           title: "Locker & cosmetics",
@@ -24284,7 +24305,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (ch) saveEq();
         if (!this.animalOk(G.animal)) G.animal = "cow";
       },
-      // what unlocks between two levels (for the results screen)
       unlocksBetween(a, b) {
         const out = [];
         for (const [k, v] of Object.entries(WSKINS)) if (v[1] > a && v[1] <= b) out.push("🔫 " + v[0]);
@@ -24474,6 +24494,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         d.recent.length = Math.min(d.recent.length, 10);
         this.save();
         this.last = { P: { k: P.kills || 0, a: P.assists || 0, d: P.deaths || 0, hs: P.hs || 0, dmg: Math.round(P.dmgDone || 0), mvp: P.mvps || 0 }, x, before, after: this.level(d.xp) };
+        try {
+          Cloud.report(win, res, secs); // v5.8
+        } catch (e) {
+          console.warn("Cloud.report", e);
+        }
+      },
+      // v5.8: server profile replaces the local one (local copy = offline cache)
+      fromCloud(p) {
+        if (!p || typeof p !== "object") return;
+        this.d = Object.assign(this.blank(), p);
+        if (!this.d.modes || typeof this.d.modes !== "object") this.d.modes = {};
+        if (!Array.isArray(this.d.recent)) this.d.recent = [];
+        this.save();
       },
       kd(k, d) {
         return (k / Math.max(1, d)).toFixed(2);
@@ -24520,6 +24553,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           ["K/D", this.kd(d.kills, d.deaths)], ["Assists", d.assists], ["Headshot %", hsP + "%"], ["Damage", d.dmg],
           ["MVPs", d.mvps], ["Best match", d.best + " kills"], ["Play time", this.fmtTime(d.time)],
         ];
+        h += Cloud.barHTML(); // v5.8
         h += `<div class="pf-grid">${g.map((x) => `<div>${x[0]}<b>${x[1]}</b></div>`).join("")}</div>`;
         const modes = Object.entries(d.modes);
         h += "<h4>By game mode</h4>";
@@ -24547,6 +24581,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         this.d = this.blank();
         this.last = null;
         this.save();
+        if (Cloud.on) Net.send({ t: "preset" }); // v5.8: reset the cloud profile too
         Locker.validate(); // v5.7: re-lock cosmetics
         this.open();
       },
@@ -24578,6 +24613,163 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         true,
       );
     }
+
+    /* =====================================================================
+       v5.8 CLOUD SAVE — XP & stats stored on the server (Supabase / PostgreSQL)
+       · guest account: id + secret token in localStorage ("backup code" to move devices)
+       · online matches: the host reports the scoreboard, the server validates + calculates XP
+       · BOT / offline matches: reported by the player (capped XP on the server)
+       · without a database on the server everything stays local like v5.6 / v5.7
+       ===================================================================== */
+    const Cloud = {
+      KEY: "animalStrike.cloud",
+      PKEY: "animalStrike.cloudPending",
+      cred: null,
+      on: false,
+      state: "local", // local | connecting | on | off | error
+      pending: [],
+      restoreOld: undefined,
+      init() {
+        try {
+          const c = JSON.parse(localStorage.getItem(this.KEY) || "null");
+          if (c && c.id && c.token) this.cred = c;
+          const p = JSON.parse(localStorage.getItem(this.PKEY) || "[]");
+          if (Array.isArray(p)) this.pending = p.slice(0, 5);
+        } catch (e) {}
+      },
+      saveCred() {
+        try {
+          if (this.cred) localStorage.setItem(this.KEY, JSON.stringify(this.cred));
+          else localStorage.removeItem(this.KEY);
+        } catch (e) {}
+      },
+      savePending() {
+        try {
+          localStorage.setItem(this.PKEY, JSON.stringify(this.pending));
+        } catch (e) {}
+      },
+      auth() {
+        if (!Net.ws || Net.ws.readyState !== 1) return;
+        this.state = "connecting";
+        const m = { t: "auth", name: Net.name || OnlineUI.playerName() };
+        if (this.cred) (m.id = this.cred.id), (m.token = this.cred.token);
+        else m.local = Profile.load(); // first time: import local progress (capped on the server)
+        Net.ws.send(JSON.stringify(m)); // straight to the server (also from a BOT room)
+      },
+      onMsg(m) {
+        if (m.t === "cloudErr") {
+          if (m.code === "off") (this.on = false), (this.state = "off");
+          else if (m.code === "auth") {
+            if (this.restoreOld !== undefined) {
+              this.cred = this.restoreOld;
+              this.restoreOld = undefined;
+              this.saveCred();
+              UI.toast("❌ Invalid backup code", 2.5);
+            } else this.cred = null; // stored token no longer valid -> new guest account
+            this.saveCred();
+            this.auth();
+            return;
+          } else (this.on = false), (this.state = "error");
+          this.refreshUI();
+          return;
+        }
+        // m.t === "cloud"
+        if (m.id && m.token) (this.cred = { id: m.id, token: m.token }), this.saveCred();
+        if (this.restoreOld !== undefined) {
+          this.restoreOld = undefined;
+          UI.toast("✔ Account restored", 2.5);
+        }
+        this.on = true;
+        this.state = "on";
+        if (m.profile) Profile.fromCloud(m.profile);
+        if (m.gained !== undefined && Profile.last && Profile.last.x && m.gained !== Profile.last.x.total && $("rprof"))
+          UI.toast("☁ Saved · server XP: +" + m.gained, 2.5);
+        this.flush();
+        this.refreshUI();
+      },
+      refreshUI() {
+        try {
+          Locker.validate();
+          if ($("profile").classList.contains("show")) Profile.open();
+          if ($("locker").classList.contains("show")) Locker.render();
+          OnlineUI.renderChar();
+        } catch (e) {}
+      },
+      // called by Profile.record() at the end of every match
+      report(win, res, secs) {
+        const P = G.player;
+        if (!P) return;
+        const realOnline = Net.online && !OnlineUI.local;
+        if (realOnline) {
+          if (!Net.isHost) return; // the host reports for everyone
+          const rows = G.actors
+            .filter((a) => isHuman(a) && a.netId)
+            .map((a) => {
+              let r;
+              if (G.mode === "zombie") r = win === "S" ? "win" : "loss";
+              else if (win === null || win === undefined) r = "draw";
+              else r = win === a.team ? "win" : "loss";
+              return [a.netId, r, a.kills || 0, a.assists || 0, a.deaths || 0, a.hs || 0, Math.round(a.dmgDone || 0), a.mvps || 0];
+            });
+          Net.ws && Net.ws.readyState === 1 && Net.ws.send(JSON.stringify({ t: "result", mode: G.mode, map: MAPS[G.mapIdx] ? MAPS[G.mapIdx].name : "", rows }));
+          return;
+        }
+        const o = {
+          t: "offres", mode: G.mode, map: MAPS[G.mapIdx] ? MAPS[G.mapIdx].name : "", res, secs: Math.round(secs),
+          k: P.kills || 0, a: P.assists || 0, d: P.deaths || 0, hs: P.hs || 0, dmg: Math.round(P.dmgDone || 0), mvp: P.mvps || 0,
+        };
+        if (this.on && Net.ws && Net.ws.readyState === 1) Net.ws.send(JSON.stringify(o));
+        else if (this.cred) {
+          this.pending.push(o); // sent the next time the server is reachable
+          this.pending = this.pending.slice(-5);
+          this.savePending();
+        }
+      },
+      flush() {
+        if (!this.pending.length || !Net.ws || Net.ws.readyState !== 1) return;
+        const o = this.pending.shift();
+        this.savePending();
+        Net.ws.send(JSON.stringify(o));
+        if (this.pending.length) setTimeout(() => this.flush(), 16000); // server accepts one offline result per 15 s
+      },
+      barHTML() {
+        const st = {
+          on: '<b class="on">☁ Cloud Save ON</b>',
+          connecting: "<b>☁ Connecting…</b>",
+          off: '<b class="off">💾 Local only</b> · server has no database',
+          error: '<b class="off">⚠ Cloud error</b> · progress kept locally, retry later',
+          local: '<b class="off">💾 Local only</b> · not connected to the server',
+        }[this.state];
+        const id = this.cred ? " · ID " + this.cred.id.slice(0, 8) : "";
+        return `<div class="cl-bar">${st}${this.on ? id : ""}<span class="sp"></span>` +
+          (this.cred ? `<button class="pb-btn" data-clbk>🔑 Backup code</button>` : "") +
+          `<button class="pb-btn" data-clrs>📥 Restore</button></div>`;
+      },
+      backup() {
+        if (!this.cred) return;
+        const code = this.cred.id + ":" + this.cred.token;
+        try {
+          navigator.clipboard && navigator.clipboard.writeText(code);
+        } catch (e) {}
+        prompt("Your backup code (copied). Keep it secret — anyone with this code can use your account.\nUse 📥 Restore on another device or browser:", code);
+      },
+      restore() {
+        const v = (prompt("Paste your backup code:") || "").trim();
+        if (!v) return;
+        const [id, token] = v.split(":");
+        if (!id || !token) return UI.toast("❌ Invalid backup code", 2.5);
+        if (!Net.ws || Net.ws.readyState !== 1) return UI.toast("Connect to the server first", 2.5);
+        this.restoreOld = this.cred;
+        this.cred = { id, token };
+        this.saveCred();
+        this.auth();
+      },
+    };
+    Cloud.init();
+    $("pfBody").addEventListener("click", (e) => {
+      if (e.target.closest("[data-clbk]")) Cloud.backup();
+      else if (e.target.closest("[data-clrs]")) Cloud.restore();
+    });
     /* =====================================================================
        v4.7 BIG MAP (M) + glass scope helpers
        ===================================================================== */

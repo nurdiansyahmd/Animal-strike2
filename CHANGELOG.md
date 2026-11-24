@@ -3,6 +3,16 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.8 — Cloud Save (2026-11-23)
+- Level, XP and stats are saved in PostgreSQL (Supabase) through `server.js` — set `DATABASE_URL` to enable
+- XP is calculated on the server; online matches are reported by the room host and checked against the server-measured match time
+- BOT / offline matches give capped XP (max 200 per match, 3000 per day)
+- Guest accounts with a secret token · Profile → 🔑 Backup code / 📥 Restore to move devices
+- Local v5.6/v5.7 progress is imported once (capped at level 10)
+- New `/health` endpoint for keep-alive pings (UptimeRobot / GitHub Actions)
+- New files: `cloud.js`, `supabase-setup.sql` · `package.json` now depends on `pg`
+- Without a database the game works exactly like before (local progress only)
+
 ## v5.7 — Locker & cosmetics (2026-11-23)
 - New 🎨 Locker button in the lobby and room: weapon skins, accessories and animals
 - 13 weapon skins unlocked by level: Desert (2), Jungle (4), Arctic (7), Urban (10), Crimson (14), Cobalt (18), Tiger (24), Candy (30), Toxic (38), Gold (50), Chrome (65), Neon (80), Dragon (95)

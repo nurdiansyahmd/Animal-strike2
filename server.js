@@ -6,10 +6,12 @@
    - WebSocket endpoint at        ws://HOST:PORT/ws
    - Quick-match matchmaking, public room browser, private rooms (5-letter code)
    - Relays game traffic between the room host (authoritative) and players
+   - v5.8 Cloud Save: XP + stats in PostgreSQL (Supabase) when DATABASE_URL is set (see cloud.js)
    Run:  node server.js            (PORT env var to change port, default 8080)
    ===================================================================== */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
+const cloud = require('./cloud'); // v5.8 Cloud Save
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, 'AnimalStrike.html');
@@ -37,7 +39,7 @@ const MIME = {
   '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav'
 };
 // never serve server code / config / hidden files
-const BLOCKED = new Set(['server.js', 'package.json', 'package-lock.json', 'start-server.bat']);
+const BLOCKED = new Set(['server.js', 'cloud.js', 'package.json', 'package-lock.json', 'start-server.bat']);
 const zlib = require('zlib');
 const GZIP = new Set(['.html', '.js', '.mjs', '.json', '.css', '.svg', '.gltf']);
 function sendFile(req, res, file, cache) {
@@ -59,6 +61,12 @@ const server = http.createServer((req, res) => {
   let u; try { u = decodeURIComponent(req.url.split('?')[0]); } catch (e) { res.writeHead(400); return res.end('Bad request'); }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
   if (u === '/' || u === '/index.html' || u === '/AnimalStrike.html') return sendFile(req, res, HTML, 'no-cache');
+  if (u === '/health') { // v5.8: keep-alive for UptimeRobot / GitHub Actions (also keeps Supabase from pausing)
+    cloud.health()
+      .then(h => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(Object.assign({ ok: true, players: clients.size }, h))); })
+      .catch(e => { res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: false, db: 'error' })); });
+    return;
+  }
   if (u === '/status') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     return res.end(JSON.stringify({ ok: true, players: clients.size, rooms: rooms.size }));
@@ -168,7 +176,7 @@ function createRoom(c, mode, map, pub, name, pw, bots, m) {
 }
 function joinRoom(c, r) {
   if (c.room === r.code) return broadcastRoom(r, {});
-  leaveRoom(c); r.players.add(c.id); c.room = r.code; c.team = null; c.ready = false;
+  leaveRoom(c); r.players.add(c.id); c.room = r.code; c.team = null; c.ready = false; c.joinedAt = Date.now();
   broadcastRoom(r, { joined: c.id });
 }
 function leaveRoom(c) {
@@ -255,11 +263,63 @@ function handle(c, m) {
       if (typeof m.name === 'string') r.name = cleanRoom(m.name) || r.name;
       if (typeof m.pw === 'string') r.pw = cleanPw(m.pw);
       return broadcastRoom(r, {});
+    /* ---------- v5.8 Cloud Save ---------- */
+    case 'auth':
+      if (!cloud.enabled) return send(c, { t: 'cloudErr', code: 'off' });
+      if (c.authBusy) return;
+      c.authBusy = true;
+      cloud.auth({ id: m.id, token: m.token, name: m.name || c.name, local: m.local })
+        .then(a => { c.pid = a.id; send(c, { t: 'cloud', id: a.id, token: a.token, profile: a.profile }); })
+        .catch(e => send(c, { t: 'cloudErr', code: e.code === 'auth' ? 'auth' : 'db' }))
+        .finally(() => { c.authBusy = false; });
+      return;
+    case 'result': { // the room host reports the scoreboard of an online match
+      if (!cloud.enabled || !r || r.hostId !== c.id || !r.startedAt || r.reported) return;
+      if (!Array.isArray(m.rows)) return;
+      r.reported = true;
+      const now = Date.now(), mode = cloud.MODES.includes(m.mode) ? m.mode : r.mode, rows = [];
+      const matchSecs = (now - r.startedAt) / 1000;
+      for (const x of m.rows.slice(0, MAX_PLAYERS)) {
+        if (!Array.isArray(x)) continue;
+        const p = clients.get(+x[0]);
+        if (!p || !p.pid || p.room !== r.code || rows.some(y => y.pid === p.pid)) continue;
+        const secs = (now - Math.max(r.startedAt, p.joinedAt || 0)) / 1000;
+        const st = cloud.clampStats({ k: x[2], a: x[3], d: x[4], hs: x[5], dmg: x[6], mvp: x[7] }, secs, mode);
+        rows.push(Object.assign(st, { pid: p.pid, cid: p.id, res: cloud.RESULTS.includes(x[1]) ? x[1] : 'loss', secs }));
+      }
+      cloud.saveMatchRetry({ mode, map: m.map, online: true, secs: matchSecs }, rows, gained => {
+        for (const row of rows) {
+          const p = clients.get(row.cid);
+          if (p && p.pid === row.pid) cloud.profile(row.pid).then(pr => send(p, { t: 'cloud', profile: pr, gained: gained.get(row.pid) || 0 })).catch(() => {});
+        }
+      });
+      return;
+    }
+    case 'offres': { // BOT / offline match (capped XP, see cloud.js)
+      if (!cloud.enabled || !c.pid) return;
+      const now = Date.now();
+      if (now - (c.lastOff || 0) < 15000) return;
+      c.lastOff = now;
+      const mode = cloud.MODES.includes(m.mode) ? m.mode : 'tdm', secs = cloud.int(m.secs, 0, 1800);
+      const st = cloud.clampStats(m, secs, mode);
+      const row = Object.assign(st, { pid: c.pid, res: cloud.RESULTS.includes(m.res) ? m.res : 'loss', secs });
+      cloud.saveMatchRetry({ mode, map: m.map, online: false, secs }, [row], gained => {
+        if (c.pid === row.pid) cloud.profile(row.pid).then(pr => send(c, { t: 'cloud', profile: pr, gained: gained.get(row.pid) || 0 })).catch(() => {});
+      });
+      return;
+    }
+    case 'preset':
+      if (!cloud.enabled || !c.pid) return;
+      cloud.reset(c.pid).then(pr => send(c, { t: 'cloud', profile: pr })).catch(() => send(c, { t: 'cloudErr', code: 'db' }));
+      return;
     case 'state':
       if (!r || r.hostId !== c.id || !['lobby', 'playing'].includes(m.state)) return;
       if (r.state !== m.state) {
         r.state = m.state;
-        if (m.state === 'playing') for (const id of r.players) clients.get(id).ready = false; // back to "not ready" for the next match
+        if (m.state === 'playing') {
+          for (const id of r.players) clients.get(id).ready = false; // back to "not ready" for the next match
+          r.startedAt = Date.now(); r.reported = false; // v5.8: server-side match clock for Cloud Save
+        }
         broadcastRoom(r, {});
       } return;
   }
@@ -285,6 +345,7 @@ server.listen(PORT, () => {
   const ips = [];
   for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
   console.log('\n  🐮 ANIMAL STRIKE server running\n');
+  console.log('  Cloud Save:     ' + cloud.status());
   console.log('  This PC:        http://localhost:' + PORT);
   for (const ip of ips) console.log('  Same network:   http://' + ip + ':' + PORT);
   console.log('\n  Everyone opens one of the links above in Chrome/Edge, then clicks "PLAY ONLINE".');
