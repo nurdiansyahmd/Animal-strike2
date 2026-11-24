@@ -3344,6 +3344,7 @@
       .au-f label { display: block; font-size: 11px; color: #8fa3bf; margin-bottom: 3px; }
       .au-f input { width: 100%; height: 34px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 13.5px; color: #e8eef8; background: #0a0f17; border: 1px solid #2c3a52; border-radius: 3px; user-select: text; }
       .au-f input:focus { outline: none; border-color: #3fb3ff; }
+      #authOv, #authOv input { user-select: text; -webkit-user-select: text; pointer-events: auto; }
       .au-main { width: 100%; height: 38px; margin-top: 4px; border: 0; border-radius: 3px; background: linear-gradient(180deg, #2bb5ff, #0767c2); color: #fff; font: inherit; font-size: 14px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
       .au-link { display: block; margin: 8px auto 0; border: 0; background: none; color: #5cc6ff; font: inherit; font-size: 12px; cursor: pointer; }
       .au-guest { width: 100%; height: 36px; border: 1px solid #3a4c68; border-radius: 3px; background: #141c2a; color: #d7e6fa; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -24723,12 +24724,18 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return OnlineUI.serverUrl().replace(/^ws/, "http").replace(/\/ws\/?$/, "");
       },
       config() {
-        if (this.cfg) return Promise.resolve(this.cfg);
+        if (this.cfg && this.cfg.on) return Promise.resolve(this.cfg); // v5.9.1: only a working config is cached
         if (!this.cfgP)
           this.cfgP = fetch(this.httpBase() + "/auth-config", { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : { on: false }))
             .catch(() => ({ on: false }))
-            .then((c) => ((this.cfgP = null), (this.cfg = c && c.on && c.url && c.key ? c : { on: false }), this.cfg));
+            .then((c) => {
+              this.cfgP = null;
+              this.cfg = c && c.on && c.url && c.key ? c : { on: false };
+              if (!this.cfg.on && !this.cfgRetry && $("authOv").classList.contains("show"))
+                this.cfgRetry = setTimeout(() => ((this.cfgRetry = null), this.config().then(() => this.cfg.on && this.render())), 4000); // server may be waking up
+              return this.cfg;
+            });
         return this.cfgP;
       },
       async api(path, body, method, token) {
@@ -24787,11 +24794,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       },
       setBusy(b) {
         this.busy = b;
-        document.querySelectorAll("#auWin button, #auWin input").forEach((x) => (x.disabled = b || (x.dataset.need === "cfg" && !(this.cfg && this.cfg.on))));
+        document.querySelectorAll("#auWin button, #auWin input").forEach((x) => (x.disabled = b)); // v5.9.1: typing always allowed
       },
       render() {
         const c = this.cfg, on = !!(c && c.on), web = location.protocol === "http:" || location.protocol === "https:";
-        const T = this.tab, need = 'data-need="cfg"', dis = on ? "" : " disabled";
+        const T = this.tab, need = 'data-need="cfg"', dis = ""; // v5.9.1: never block typing
         let h = (this.locked ? "" : `<button class="pb-btn au-cancel" data-au="cancel" style="height:26px">✕</button>`) +
           `<div class="au-logo">🐮🔫🐔</div><div class="au-title">ANIMAL STRIKE</div>`;
         if (this.recovery) {
@@ -24814,9 +24821,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         const m = this.msg || (c && !on ? ["info", web ? "Login is not set up on this server yet — you can play as Guest" : "Open the game from the server URL to log in"] : null);
         h += `<div id="auMsg" class="au-msg ${m ? m[0] : ""}">${m ? esc(m[1]) : ""}</div>`;
-        const em = $("auEmail") && $("auEmail").value;
+        const keep = {};
+        for (const id of ["auEmail", "auPw", "auPw2"]) if ($(id)) keep[id] = $(id).value;
+        const foc = document.activeElement && document.activeElement.id;
         $("auWin").innerHTML = h;
-        if (em && $("auEmail")) $("auEmail").value = em;
+        for (const id in keep) if ($(id) && keep[id]) $(id).value = keep[id];
+        if (foc && $(foc) && /^au/.test(foc)) $(foc).focus(); // v5.9.1: keep typed text + cursor
         if (this.busy) this.setBusy(true);
       },
       vals() {
@@ -24838,6 +24848,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           this.say("info", "Opening Google…");
           location.href = c.url + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(this.redirectUrl());
           return;
+        }
+        if (a === "login" || a === "register" || a === "forgot") {
+          this.say("info", "Connecting to the login server…");
+          const c0 = await this.config();
+          if (!c0.on)
+            return this.say("err", location.protocol.startsWith("http") ? "Login is not available on this server right now — try again in a moment or Play as Guest" : "Open the game from the server URL to log in");
         }
         const v = this.vals();
         const okMail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email);
@@ -24923,17 +24939,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
     };
     Auth.init();
     $("auWin").addEventListener("click", (e) => Auth.click(e));
-    $("auWin").addEventListener("keydown", (e) => {
-      e.stopPropagation(); // typing in the popup never reaches the game / lobby keys
-      if (e.code === "Enter" || e.code === "NumpadEnter") {
-        const b = $("auWin").querySelector(".au-main");
-        if (b && !b.disabled) b.click();
-      }
-    });
+    $("auWin").addEventListener("keydown", (e) => e.stopPropagation());
+    for (const t of ["keyup", "keypress"])
+      window.addEventListener(t, (e) => { if ($("authOv").classList.contains("show") && e.target && e.target.closest && e.target.closest("#auWin")) e.stopImmediatePropagation(); }, true);
     window.addEventListener(
       "keydown",
       (e) => {
         if (!$("authOv").classList.contains("show")) return;
+        if (e.code !== "Escape" && e.target && e.target.closest && e.target.closest("#auWin")) {
+          e.stopImmediatePropagation(); // v5.9.1: game / lobby shortcuts never eat the keys typed here
+          if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat) {
+            const btn = $("auWin").querySelector(".au-main");
+            if (btn && !btn.disabled) (e.preventDefault(), btn.click());
+          }
+          return;
+        }
         if (e.code === "Escape") {
           e.stopImmediatePropagation();
           if (!Auth.locked) Auth.hide();
