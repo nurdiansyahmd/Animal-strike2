@@ -3,6 +3,16 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.10 — Game Feel (2026-11-26)
+- Responsive movement (default): steady acceleration instead of a slow ease — full speed in ~0.08 s, stop in ~0.06 s, quick counter-strafe, gradual slow-down when crouching / walking while moving · Settings → Game feel → Movement feel → "Classic" restores the old movement (bots always use Classic)
+- Enemy hit reaction: the body leans away from the bullet for ~0.14 s and the head snaps back on a headshot (visual only — hitboxes do not move) · online the shooter sees it instantly
+- Bullet impacts per surface (particles + sound): wood chips, stone dust with tiny sparks, metal sparks, dirt, sand, snow, water splash, leaves, hay, cloth, glass · bullet holes only on hard surfaces · other players' shots show impacts too
+- Footstep and landing sounds per surface: wood, stone, metal, dirt, sand, snow, water
+- CS-style kill sound: a short soft thump instead of the two-note jingle · headshot kills add the headshot "dink" and a small red skull next to the crosshair
+- Hit marker shifts slightly (max 22 px) toward where the bullet landed
+- Low ammo: quiet click on every shot below 25 % of the magazine · ammo counter turns yellow at 25 % and red at 10 %
+- New Settings group "Game feel": Movement feel (Responsive / Classic), Hit & kill sounds, Hit effect on players (Red / Green / Off), Weapon sway
+
 ## v5.9.2 — Shooting fixes (2026-11-25)
 - Fixed: shots at enemies behind low cover were stopped by an invisible box — rocks, cars, fences, hay bales, bushes, tree trunks and library furniture used the whole 2 × 2 m grid cell as bullet collision. Bullets and line of sight now use the visible shape (walking collision unchanged)
 - Fixed: crouched hitbox was ~20 cm lower than the crouched model (head 1.15 m → 1.36 m, body top 0.95 m → 1.16 m) · bots aim at the new heights
