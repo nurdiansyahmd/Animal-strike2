@@ -4169,6 +4169,40 @@ void main(){
           pr = 0,
           cw0 = 0,
           ch0 = 0;
+        const externalWorld = new THREE.Scene();
+        const extAmbient = new THREE.HemisphereLight(0xe4efff, 0x7d7770, 1.45);
+        const extSun = new THREE.DirectionalLight(0xfff6df, 1.65);
+        extSun.position.set(22, 38, 17);
+        externalWorld.add(extAmbient, extSun);
+        externalWorld.fog = new THREE.FogExp2(0xbcc9d6, 0.008);
+        let externalWanted = null, externalModel = null, externalLoading = null;
+        let externalFailed = false;
+        function selectExternalMap(url, w, h) {
+          if (externalWanted === url) return;
+          externalWanted = url;
+          externalFailed = false;
+          if (!url || externalModel || externalLoading) return;
+          externalLoading = import("./vendor/feedworks/GLTFLoader.js")
+            .then(({GLTFLoader}) => new GLTFLoader().loadAsync(url))
+            .then(gltf => {
+              if (!gltf.scene) throw new Error("Feedworks GLB has no default scene");
+              const excluded = [];
+              gltf.scene.traverse(o => { if (o.isLight || o.isCamera) excluded.push(o); });
+              excluded.forEach(o => o.removeFromParent());
+              const b = new THREE.Box3().setFromObject(gltf.scene);
+              const pairs = [[b.min.x,0],[b.min.z,0],[b.max.x,w],[b.max.z,h],[b.max.y,5]];
+              if (b.isEmpty() || pairs.some(([a,e]) => !Number.isFinite(a) || Math.abs(a-e) > .3) || b.min.y < -.65 || b.min.y > .05) {
+                throw new Error("Feedworks GLB bounds do not match the grid (56 x 44 m, +Y Up)");
+              }
+              externalModel = gltf.scene;
+              externalWorld.add(externalModel);
+            })
+            .catch(error => {
+              externalFailed = true;
+              console.warn("[Feedworks] Using grid visuals; GLB unavailable or invalid:", error);
+            })
+            .finally(() => { externalLoading = null; });
+        }
         const world = new THREE.Scene(),
           ghostScene = new THREE.Scene(), // v5.0 see-through ghosts (no sun shadow, no bloom)
           vmScene = new THREE.Scene(),
@@ -4830,6 +4864,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             this.ready = true;
             return true;
           },
+          selectExternalMap,
           commitStatic() {
             layers.static.sync();
           },
@@ -4949,7 +4984,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               );
               renderer.clear(true, true, false);
             }
-            renderer.render(world, cam);
+            const useExternal = !!(externalWanted && externalModel && !externalFailed);
+            const staticMesh = layers.static.mesh;
+            const staticVisible = staticMesh?.visible;
+            if (useExternal) {
+              externalWorld.fog.color.setRGB(...f.fog.color);
+              externalWorld.fog.density = f.fog.density;
+              renderer.render(externalWorld, cam);
+              if (staticMesh) staticMesh.visible = false;
+            }
+            try {
+              renderer.render(world, cam);
+            } finally {
+              if (useExternal && staticMesh) staticMesh.visible = staticVisible;
+            }
             if (ghostN) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
             // ---- 3b. bloom (emissive only) ----
             lastBloom =
@@ -5118,7 +5166,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.11"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.12"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -6675,8 +6723,61 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             "#.......TTTTTTTTT........P.......XX..#",
             "######################################"
           ],
-        }
+        },
+        {
+          name: "Feedworks: Shift Clash",
+          theme: "feedworks",
+          onlyMode: "tdm",
+          visualGLB: "/Assets/Maps/feedworks_tdm.glb",
+          desc: "TDM-only feed factory with conveyors and two flanks",
+          grid: [
+            "############################",
+            "#..........................#",
+            "#..........................#",
+            "#..........CCCCCC..........#",
+            "#.....%....CCCCCC.......%..#",
+            "#.......##........##..%....#",
+            "#...%......###.##....%.....#",
+            "#................##........#",
+            "#...##..##.....%....###....#",
+            "#...###%...%....##.....%...#",
+            "#...%....@@@...@@@@.##.....#",
+            "#.....##.@@@@...@@@....%...#",
+            "#...%.....##....%...%###...#",
+            "#....###....%.....##..##...#",
+            "#........##................#",
+            "#.....%....##.###......%...#",
+            "#....%..##........##.......#",
+            "#..%.......TTTTTT....%.....#",
+            "#..........TTTTTT..........#",
+            "#..........................#",
+            "#..........................#",
+            "############################"
+          ],
+        },
       ];
+      THEMES.feedworks = {
+        ...THEMES.mart,
+        floor: [0.33, 0.36, 0.38], wall: [0.50, 0.54, 0.57],
+        top: null, win: null, ground: [0.31, 0.33, 0.35],
+        crate: [0.63, 0.48, 0.31],
+      };
+      const mapModeOk = (i, mode) => Number.isInteger(i) && !!MAPS[i] &&
+        (!MAPS[i].onlyMode || MAPS[i].onlyMode === mode) &&
+        (mode !== "type" || !MAPS[i].large);
+      function randomModeMap(mode, avoid = -1) {
+        const ok = MAPS.map((_, i) => i).filter(i => i !== avoid && mapModeOk(i, mode));
+        return ok.length ? ok[(Math.random() * ok.length) | 0] : mapModeOk(avoid, mode) ? avoid : 0;
+      }
+      function refreshModeMapOptions(select, mode) {
+        for (const op of select.options) {
+          const map = MAPS[+op.value];
+          if (!map) continue;
+          op.disabled = !mapModeOk(+op.value, mode);
+          op.textContent = map.name + (op.disabled ? (map.onlyMode ? " (TDM only)" : " (not for Counter Type)") : "");
+        }
+        if (select.selectedOptions[0]?.disabled) select.value = select.options[0].value === "-1" ? "-1" : String(randomModeMap(mode));
+      }
 
       // world state
       const W = {
@@ -6722,6 +6823,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         W.theme = th;
         W.themeKey = def.theme; // v5.10: surface materials
         W.mapName = def.name;
+        Renderer.selectExternalMap?.(def.visualGLB || null, def.grid[0].length * CS, def.grid.length * CS);
         let rows = def.grid.slice();
         const h = rows.length,
           w = Math.max(...rows.map((r) => r.length));
@@ -6731,7 +6833,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (x === 0 || z === 0 || x === w - 1 || z === h - 1)
               rows[z][x] = "#";
         // v2.8: H/O/U tall walls, 1-6 stairs, p/b/k/f/y decor are solid; F/R/D/M are open at ground level
-        const isWalk = (c) => !"#xXKwPvHOUE123456pbkfySLcGQZIVjnYJqNtWrlziousmd".includes(c); // v5.11: + Farm Mart props
+        const isWalk = (c) => !"#xXKwPvHOUE123456pbkfySLcGQZIVjnYJqNtWrlziousmd@%".includes(c); // v5.11: + Farm Mart props
         const flood = () => {
           const start = [];
           for (let z = 0; z < h; z++)
@@ -6945,6 +7047,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 W.hm[i] = W.hr[i] = 1.5;
                 if ("sm".includes(rows[z - 1][x]) || "sm".includes(rows[z + 1][x])) (W.hex[i] = 0.5), (W.hez[i] = 0.8);
                 else (W.hez[i] = 0.5), (W.hex[i] = 0.8);
+                break;
+              case "@": // Feedworks conveyor
+                W.hm[i] = W.hr[i] = 1.05;
+                W.hez[i] = 0.615;
+                break;
+              case "%": // Feedworks pallet (both variants share this footprint)
+                W.hm[i] = W.hr[i] = 1.15;
+                W.hex[i] = 0.86; W.hez[i] = 0.75;
                 break;
               case "d": // shopping trolleys (bullets pass between the wires)
                 W.hm[i] = W.hr[i] = 1.0;
@@ -7325,7 +7435,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
       }
       // tiles whose bullet shape = their visible boxes (0 = every box, n = only the first n boxes, e.g. tree trunks)
-      const SHOT_TILES = { k: 0, v: 0, f: 0, y: 0, b: 0, R: 0, p: 1, P: 1, S: 0, L: 0, c: 0, G: 0, Q: 0, I: 0, V: 0, j: 0, n: 0, Y: 0, q: 0, W: 0, u: 0, o: 0, s: 0, m: 0, d: 0 }; // v5.11: + Farm Mart props with gaps
+      const SHOT_TILES = { k: 0, v: 0, f: 0, y: 0, b: 0, R: 0, p: 1, P: 1, S: 0, L: 0, c: 0, G: 0, Q: 0, I: 0, V: 0, j: 0, n: 0, Y: 0, q: 0, W: 0, u: 0, o: 0, s: 0, m: 0, d: 0, "@": 0, "%": 0 }; // v5.11: + Farm Mart props with gaps
       const _shotM = new Float32Array(16);
       function shotRecord(x, y, z, sx, sy, sz, yaw, pitch, roll) {
         const i = W.shotCur;
@@ -8335,6 +8445,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   oz = (((x * 5 + z * 11 + k * 19) % 13) / 13 - 0.5) * 1.6;
                 b.box(mx + ox, 0.22, mz + oz, 0.08, 0.44, 0.08, gr.map((q) => q * (0.9 + k * 0.04)), 0, k);
               }
+            } else if (c === "@" || c === "%") {
+              if (c === "@") {
+                b.box(mx, .46, mz, 1.98, .92, 1.14, [.06,.28,.29], 0);
+                b.box(mx, .985, mz, CS, .13, 1.23, [.11,.13,.14], 0);
+              } else {
+                b.box(mx, .115, mz, 1.72, .23, 1.48, [.39,.22,.11], 3);
+                b.box(mx, .69, mz, 1.66, .92, 1.5, x < w/2 ? [.68,.56,.39] : [.06,.28,.29], 0);
+              }
             } else if (MART_T.has(c)) {
               martDraw(b, c, x, z, mx, mz, i, v, th); // v5.11 Farm Mart props
             } else if (c === "A" || c === "B")
@@ -8470,7 +8588,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     ? "rgba(170,130,80,0.75)"
                     : "LcGjn".includes(ch)
                     ? "rgba(120,95,65,0.55)"
-                    : "JNtrz".includes(ch)
+                    : "JNtrz@%".includes(ch)
                     ? "rgba(150,165,190,0.8)" // v5.11 Farm Mart: racks, truck, shelves, fridges
                     : "qWlioumsd".includes(ch)
                     ? "rgba(170,130,80,0.7)"
@@ -10804,7 +10922,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       const GF_MAT_TILE = {
         x: "wood", X: "wood", f: "wood", p: "wood", P: "wood", F: "wood", R: "wood",
         S: "wood", L: "wood", c: "wood", j: "wood", Q: "wood", G: "wood",
-        K: "metal", v: "metal",
+        K: "metal", v: "metal", "@": "metal", "%": "wood",
         k: "stone", I: "stone", Y: "stone", Z: "stone",
         b: "leaf", y: "hay", n: "cloth", V: "glass", w: "water",
         // v5.11 Farm Mart
@@ -10813,7 +10931,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       };
       const GF_MAT_THEME = {
         dust: ["sand", "stone"], snow: ["snow", "wood"], docks: ["stone", "stone"], jungle: ["dirt", "stone"],
-        neon: ["stone", "stone"], library: ["wood", "wood"], valley: ["dirt", "stone"], mart: ["stone", "stone"],
+        neon: ["stone", "stone"], library: ["wood", "wood"], valley: ["dirt", "stone"], mart: ["stone", "stone"], feedworks: ["stone", "stone"],
       };
       function gfThemeMat(i) {
         const t = GF_MAT_THEME[W.themeKey];
@@ -15599,15 +15717,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         G.actors.push(b);
         return b;
       }
-      // v3.2: Counter Type is not played on large maps (Grand Valley)
-      const typeMapOk = (i) => !!MAPS[i] && !MAPS[i].large;
-      function typeSafeMap(i) {
-        if (typeMapOk(i)) return i;
-        const ok = MAPS.map((m, k) => k).filter(typeMapOk);
-        return ok[(Math.random() * ok.length) | 0];
-      }
       function startMatch() {
-        if (G.mode === "type" && !typeMapOk(G.mapIdx)) G.mapIdx = typeSafeMap(G.mapIdx);
+        if (!mapModeOk(G.mapIdx, G.mode)) G.mapIdx = randomModeMap(G.mode);
         try {
           Cloud.offStart(); // v5.9.3
         } catch (e) {}
@@ -19924,6 +20035,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
           Snd.init();
           G.mode = d.mode;
+          if (!mapModeOk(d.map, d.mode)) {
+            this.leave(); UI.showScreen("online");
+            this.status("Map is not available in this mode", "err"); return;
+          }
           G.mapIdx = d.map;
           loadMap(d.map);
           FX.lights.length =
@@ -20678,9 +20793,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lMapRnd").onclick = () => {
             if (!Net.isHost || !Net.room) return;
             Snd.play("click");
-            let m = (Math.random() * MAPS.length) | 0;
-            if (m === Net.room.map) m = (m + 1) % MAPS.length;
-            if (Net.room.mode === "type" && !typeMapOk(m)) m = typeSafeMap(m === Net.room.map ? -1 : m);
+            const m = randomModeMap(Net.room.mode, Net.room.map);
             Net.send({ t: "cfg", map: m });
           };
           const applyName = () => {
@@ -21147,6 +21260,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             this.stepper("dType", [["online", "🌐 Online room"], ["bot", "🤖 BOT room (offline)"]], st.type, true, (v) => ((st.type = v), draw()));
             const pw = $("dPw").closest(".pb-f"), pub = $("dPub").closest(".pb-f");
             pw.style.display = pub.style.display = st.type === "bot" ? "none" : "";
+            refreshModeMapOptions($("dMap"), st.mode);
             this.stepper("dMode", Object.entries(MODE_NAMES), st.mode, true, (v) => ((st.mode = v), draw()));
             this.stepper("dPub", [[true, "Public (listed)"], [false, "Hidden (code only)"]], st.pub, true, (v) => ((st.pub = v), draw()));
             this.stepper("dBots", [[true, "On — fill empty slots"], [false, "Off — humans only"]], st.bots, true, (v) => ((st.bots = v), draw()));
@@ -21298,8 +21412,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (Net.room && !this.local) Net.leave();
           if (Net.myId == null) Net.myId = -1;
           const mode = MODE_NAMES[o.mode] ? o.mode : G.mode || "tdm";
-          let map = o.map >= 0 && MAPS[o.map] ? o.map : (Math.random() * MAPS.length) | 0;
-          if (mode === "type") map = typeSafeMap(map);
+          const map = mapModeOk(o.map, mode) ? o.map : randomModeMap(mode);
           this.local = true;
           Net.online = false;
           Net.isHost = true;
@@ -21347,8 +21460,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           switch (o.t) {
             case "cfg":
               if (MODE_NAMES[o.mode]) r.mode = o.mode;
-              if (o.map >= 0 && MAPS[o.map] && !(r.mode === "type" && !typeMapOk(o.map))) r.map = o.map | 0;
-              if (r.mode === "type") r.map = typeSafeMap(r.map);
+              if (mapModeOk(o.map, r.mode)) r.map = o.map;
+              if (!mapModeOk(r.map, r.mode)) r.map = randomModeMap(r.mode);
               if (typeof o.name === "string" && o.name.trim()) r.name = o.name.trim().slice(0, 24);
               if (typeof o.bots === "boolean") r.bots = o.bots;
               if (KILL_OPTS.includes(o.kl)) r.kl = o.kl;
@@ -21412,7 +21525,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               const ch = g[z][i] || ".";
               let col = null;
               if ("#HDOUE".includes(ch)) col = c(th.wall, 0.55);
-              else if ("xXKvPkyf".includes(ch)) col = c(th.crate, 0.9);
+              else if ("xXKvPkyf@%".includes(ch)) col = c(th.crate, 0.9);
               else if ("pb".includes(ch)) col = "rgb(46,104,40)";
               else if (ch === "w") col = c(th.water || [0.12, 0.32, 0.46]);
               else if ("123456".includes(ch)) col = c(th.floor, 1.1);
@@ -21523,12 +21636,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           $("lMapName").textContent = MAPS[r.map] ? MAPS[r.map].name.toUpperCase() : "";
           $("lModeBadge").className = "pb-mb " + r.mode;
           $("lModeBadge").innerHTML = MODE_BADGE[r.mode] || "";
-          // v3.2: Grand Valley is not available for Counter Type
-          [...$("lMap").options].forEach((op) => {
-            const ban = r.mode === "type" && !typeMapOk(+op.value);
-            op.disabled = ban;
-            op.textContent = MAPS[+op.value].name + (ban ? " (not for Counter Type)" : "");
-          });
+          refreshModeMapOptions($("lMap"), r.mode);
           $("lMap").value = r.map;
           $("lMap").disabled = !edit;
           $("lMapRnd").disabled = !edit;
@@ -24728,6 +24836,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.12", date: "2026-11-26", title: "Feedworks: Shift Clash",
+          items: ["New TDM-only factory arena with visual GLB support and grid fallback."],
+        },
         {
           v: "5.11",
           date: "2026-11-26",

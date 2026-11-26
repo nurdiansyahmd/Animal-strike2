@@ -26,15 +26,14 @@ const HTML = path.join(__dirname, "AnimalStrike.html");
 const MAX_PLAYERS = 10,
   MAX_MSG = 256 * 1024,
   MODES = ["tdm", "bomb", "zombie", "type", "ffa", "prophunt", "ghost"], // v4.1: + Prop Hunt · v5.0: + Ghost Mode
-  MAP_COUNT = 9; // v3.6: + Dust II (index 6) · v4.9: + Midnight Library (index 7)
-// v3.2 Counter Type is played on every map except the large ones (Grand Valley = 5)
+  MAP_COUNT = 10;
+const FEEDWORKS_MAP = 9;
 const TYPE_BANNED = new Set([5]);
-const fixTypeMap = (r) => {
-  if (r.mode === "type" && TYPE_BANNED.has(r.map)) {
-    const ok = [];
-    for (let i = 0; i < MAP_COUNT; i++) if (!TYPE_BANNED.has(i)) ok.push(i);
-    r.map = ok[(Math.random() * ok.length) | 0];
-  }
+const mapModeOk = (map, mode) => Number.isInteger(map) && map >= 0 && map < MAP_COUNT &&
+  (map !== FEEDWORKS_MAP || mode === "tdm") && (mode !== "type" || !TYPE_BANNED.has(map));
+const randomModeMap = (mode) => {
+  const ok = Array.from({length: MAP_COUNT}, (_, i) => i).filter(i => mapModeOk(i, mode));
+  return ok[(Math.random() * ok.length) | 0];
 };
 const ANIMALS = [
   "cow",
@@ -477,14 +476,13 @@ function createRoom(c, mode, map, pub, name, pw, bots, m) {
     zr: pickOpt(m.zr, ZR_OPTS, 10),
     mode: MODES.includes(mode) ? mode : "tdm",
     map:
-      map >= 0 && map < MAP_COUNT ? map | 0 : (Math.random() * MAP_COUNT) | 0,
+      mapModeOk(map, MODES.includes(mode) ? mode : "tdm") ? map : randomModeMap(MODES.includes(mode) ? mode : "tdm"),
     public: !!pub,
     hostId: c.id,
     state: "lobby",
     players: new Set(),
     created: Date.now(),
   };
-  fixTypeMap(r);
   rooms.set(r.code, r);
   return r;
 }
@@ -733,13 +731,8 @@ function handle(c, m) {
     case "cfg":
       if (!r || r.hostId !== c.id) return;
       if (MODES.includes(m.mode)) r.mode = m.mode;
-      if (
-        m.map >= 0 &&
-        m.map < MAP_COUNT &&
-        !(r.mode === "type" && TYPE_BANNED.has(m.map | 0))
-      )
-        r.map = m.map | 0;
-      fixTypeMap(r);
+      if (mapModeOk(m.map, r.mode)) r.map = m.map;
+      if (!mapModeOk(r.map, r.mode)) r.map = randomModeMap(r.mode);
       if (typeof m.pub === "boolean") r.public = m.pub;
       if (typeof m.bots === "boolean") r.bots = m.bots;
       if (KL_OPTS.includes(m.kl)) r.kl = m.kl;
