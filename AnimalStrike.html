@@ -3345,6 +3345,13 @@
       .au-f input { width: 100%; height: 34px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 13.5px; color: #e8eef8; background: #0a0f17; border: 1px solid #2c3a52; border-radius: 3px; user-select: text; }
       .au-f input:focus { outline: none; border-color: #3fb3ff; }
       #authOv, #authOv input { user-select: text; -webkit-user-select: text; pointer-events: auto; }
+      /* v5.9.1 save password + nickname dice */
+      .au-chk { display: flex; align-items: center; gap: 7px; margin: 2px 0 8px; font-size: 12.5px; color: #c4d3e8; cursor: pointer; user-select: none; }
+      .au-chk input { width: 15px; height: 15px; margin: 0; accent-color: #3fb3ff; cursor: pointer; }
+      .au-chk small { color: #6f86a6; font-size: 11px; }
+      .pb-inrow .pb-btn.pb-dice { width: 34px; font-size: 16px; line-height: 1; }
+      .pb-dice.roll { animation: pbDice 0.45s ease-out; }
+      @keyframes pbDice { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(200deg) scale(1.25); } 100% { transform: rotate(360deg) scale(1); } }
       .au-main { width: 100%; height: 38px; margin-top: 4px; border: 0; border-radius: 3px; background: linear-gradient(180deg, #2bb5ff, #0767c2); color: #fff; font: inherit; font-size: 14px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
       .au-link { display: block; margin: 8px auto 0; border: 0; background: none; color: #5cc6ff; font: inherit; font-size: 12px; cursor: pointer; }
       .au-guest { width: 100%; height: 36px; border: 1px solid #3a4c68; border-radius: 3px; background: #141c2a; color: #d7e6fa; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -3354,7 +3361,6 @@
       .au-msg.err { color: #ff7d7d; } .au-msg.ok { color: #7dff9a; } .au-msg.info { color: #ffd23f; }
       .au-cancel { position: absolute; top: 8px; right: 10px; }
       .au-google, .au-google + .au-sep { display: none !important; } /* v5.9: Email/Password only (no Google login) */
-      .au-google, .au-google + .au-sep { display: none !important; }
     </style>
   </head>
   <body>
@@ -5091,7 +5097,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.9"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts
+      const GAME_VERSION = "5.9.2"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -6012,7 +6018,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         FLOOR_Y = 3.0, // v2.8: upper floor height
         STEP_UP = 0.56, // v2.8: max auto step height (stairs)
         EYE = 1.62,
-        EYE_CROUCH = 1.12,
+        EYE_CROUCH = 1.32, // v5.9.2: matches the crouched model (was 1.12 = below the visible head)
+        CROUCH_K = 0.82, // v5.9.2: crouched model is scaled to 82 % height — hitboxes use the same scale
         RADIUS = 0.36,
         GRAV = 17,
         JUMP_V = 6.8,
@@ -6805,9 +6812,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 W.walk[i] = 1;
                 if (seen[i]) W.reachList.push([x, z]);
                 break;
-              case "R": // upper floor slab with a railing / parapet
+              case "R": // upper floor slab with a railing — v5.9.2: walkable floor + thin rail on the open sides (see buildRails)
                 W.lo[i] = FLOOR_Y - 0.3;
-                W.hm[i] = W.hr[i] = FLOOR_Y + 1.0;
+                W.hm[i] = W.hr[i] = FLOOR_Y;
+                W.step[i] = 1;
                 W.walk[i] = 1;
                 if (seen[i]) W.reachList.push([x, z]);
                 break;
@@ -6866,7 +6874,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         // v2.8: upper-floor islands (F / E cells connected at floor height) → every ramp knows which floor it serves
         W.upReg = new Int16Array(n).fill(-1);
         let nreg = 0;
-        const upW = (c) => c === "F" || c === "E";
+        const upW = (c) => c === "F" || c === "E" || c === "R"; // v5.9.2: railing tiles are walkable upper floor now
         for (let z = 1; z < h - 1; z++)
           for (let x = 1; x < w - 1; x++) {
             const i0 = z * w + x;
@@ -6885,6 +6893,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             nreg++;
           }
         for (const r of W.ramps) r.reg = W.upReg[cellIdx(cellOf(r.tx), cellOf(r.tz))];
+        buildRails(); // v5.9.2
         W.reachList = W.reachList.filter(([x, z]) => W.lo[cellIdx(x, z)] === 0 || W.ch[cellIdx(x, z)] === "F"); // no spawns inside doorways / walls
         // extra items — seeded so every online player gets the same layout
         const extra = shuffle(
@@ -6925,6 +6934,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             for (let cx = x0; cx <= x1; cx++) {
               const ib = inB(cx, cz),
                 i = ib ? cellIdx(cx, cz) : -1;
+              if (ib && W.rails && W.rails[i]) {
+                // v5.9.2: thin balcony / tower rails (you can hop over them on purpose)
+                const rtop = feet + (a.crouch ? 1.4 : 1.85);
+                for (const rb of W.rails[i]) if (rb[5] > feet + 0.05 && rb[4] < rtop) pushOutRect(a, rb[0], rb[1], rb[2], rb[3], r);
+              }
               const hgt = ib ? W.hm[i] : 99;
               if (ib) {
                 // v2.8: boxes may float (slabs, door lintels, window frames) and stairs auto step-up
@@ -7026,6 +7040,107 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         return c;
       }
 
+
+      /* =====================================================================
+         v5.9.2 SHOOTING FIXES
+         · Railings ("R") are a thin 14 cm rail on the open side of the balcony / tower floor
+           (was a 2 m deep solid block) → stand at the edge and shoot down over it
+         · Bullets + line of sight use the real shape of decor (rocks, cars, fences, hay bales,
+           bushes, tree trunks, library furniture, railings) instead of the whole 2 x 2 m cell
+           → what you see is what blocks your bullets. Walking collision is unchanged.
+         ===================================================================== */
+      const RAIL_T = 0.14, RAIL_H = 1.0;
+      function buildRails() {
+        W.rails = new Array(W.w * W.h);
+        for (let z = 0; z < W.h; z++)
+          for (let x = 0; x < W.w; x++) {
+            const i = cellIdx(x, z);
+            if (W.ch[i] !== "R") continue;
+            const x0 = x * CS, z0 = z * CS, list = [];
+            for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+              // a rail where the neighbour is a drop (lower than the floor); walls, floors, doorways and stairs to this level stay open
+              const open = !inB(x + dx, z + dz) || W.hm[cellIdx(x + dx, z + dz)] < FLOOR_Y - 0.05;
+              if (!open) continue;
+              const ax0 = dx < 0 ? x0 : dx > 0 ? x0 + CS - RAIL_T : x0,
+                ax1 = dx < 0 ? x0 + RAIL_T : dx > 0 ? x0 + CS : x0 + CS,
+                az0 = dz < 0 ? z0 : dz > 0 ? z0 + CS - RAIL_T : z0,
+                az1 = dz < 0 ? z0 + RAIL_T : dz > 0 ? z0 + CS : z0 + CS;
+              list.push([ax0, ax1, az0, az1, FLOOR_Y, FLOOR_Y + RAIL_H]);
+            }
+            if (list.length) W.rails[i] = list;
+          }
+      }
+      // push an actor (circle, radius r) out of an axis-aligned rectangle
+      function pushOutRect(a, x0, x1, z0, z1, r) {
+        const px = clamp(a.x, x0, x1),
+          pz = clamp(a.z, z0, z1);
+        let dx = a.x - px,
+          dz = a.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= r * r) return;
+        if (d2 > 1e-9) {
+          const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+          a.x += nx * (r - d);
+          a.z += nz * (r - d);
+          const vn = a.vx * nx + a.vz * nz;
+          if (vn < 0) (a.vx -= vn * nx), (a.vz -= vn * nz);
+        } else {
+          const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2,
+            ox = (x1 - x0) / 2 - Math.abs(a.x - mx) + r,
+            oz = (z1 - z0) / 2 - Math.abs(a.z - mz) + r;
+          if (ox < oz) (a.x += Math.sign(a.x - mx || 1) * ox), (a.vx = 0);
+          else (a.z += Math.sign(a.z - mz || 1) * oz), (a.vz = 0);
+        }
+      }
+      // tiles whose bullet shape = their visible boxes (0 = every box, n = only the first n boxes, e.g. tree trunks)
+      const SHOT_TILES = { k: 0, v: 0, f: 0, y: 0, b: 0, R: 0, p: 1, P: 1, S: 0, L: 0, c: 0, G: 0, Q: 0, I: 0, V: 0, j: 0, n: 0, Y: 0 };
+      const _shotM = new Float32Array(16);
+      function shotRecord(x, y, z, sx, sy, sz, yaw, pitch, roll) {
+        const i = W.shotCur;
+        if (i < 0 || i === undefined) return;
+        const rule = SHOT_TILES[W.ch[i]];
+        if (rule === undefined) return;
+        const list = W.shot[i] || (W.shot[i] = []);
+        if (rule > 0 && list.length >= rule) return;
+        if (sx < 0.02 || sy < 0.02 || sz < 0.02) return;
+        mTRS(_shotM, x, y, z, yaw || 0, pitch || 0, roll || 0, 1, 1, 1);
+        list.push([x, y, z, _shotM[0], _shotM[1], _shotM[2], _shotM[4], _shotM[5], _shotM[6], _shotM[8], _shotM[9], _shotM[10], sx / 2, sy / 2, sz / 2]);
+      }
+      // ray vs oriented box s = [cx,cy,cz, X(3), Y(3), Z(3), hx,hy,hz] → distance (or -1); sets RH normal
+      function rayOBB(ox, oy, oz, dx, dy, dz, s) {
+        const px = ox - s[0], py = oy - s[1], pz = oz - s[2];
+        let tmin = -1e9, tmax = 1e9, ax = -1, sg = 0;
+        for (let k = 0; k < 3; k++) {
+          const a0 = s[3 + k * 3], a1 = s[4 + k * 3], a2 = s[5 + k * 3], h = s[12 + k];
+          const e = a0 * px + a1 * py + a2 * pz, f = a0 * dx + a1 * dy + a2 * dz;
+          if (Math.abs(f) < 1e-9) {
+            if (e < -h || e > h) return -1;
+            continue;
+          }
+          let t1 = (-h - e) / f, t2 = (h - e) / f, g = -1;
+          if (t1 > t2) {
+            const q = t1;
+            t1 = t2;
+            t2 = q;
+            g = 1;
+          }
+          if (t1 > tmin) (tmin = t1), (ax = k), (sg = g);
+          if (t2 < tmax) tmax = t2;
+          if (tmin > tmax) return -1;
+        }
+        if (tmin < 0 || ax < 0) return -1;
+        RH.nx = sg * s[3 + ax * 3];
+        RH.ny = sg * s[4 + ax * 3];
+        RH.nz = sg * s[5 + ax * 3];
+        return tmin;
+      }
+      function inOBB(x, y, z, s) {
+        const px = x - s[0], py = y - s[1], pz = z - s[2];
+        for (let k = 0; k < 3; k++)
+          if (Math.abs(s[3 + k * 3] * px + s[4 + k * 3] * py + s[5 + k * 3] * pz) > s[12 + k]) return false;
+        return true;
+      }
+
       /* ---- raycast vs world (grid DDA + per-cell AABB) ---- */
       const RH = { t: 0, nx: 0, ny: 0, nz: 0 };
       function rayAABB(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1) {
@@ -7097,7 +7212,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!inB(cx, cz)) break;
           const i = cellIdx(cx, cz),
             hgt = W.hr[i];
-          if (hgt > 0) {
+          const sbx = W.shot && W.shot[i]; // v5.9.2: decor / railings → their visible shape
+          if (sbx) {
+            let hitCell = false;
+            for (const sb of sbx) {
+              const ts = rayOBB(ox, oy, oz, dx, dy, dz, sb);
+              if (ts >= 0 && ts < best) {
+                best = ts;
+                bn = [RH.nx, RH.ny, RH.nz];
+                hitCell = true;
+              }
+            }
+            if (hitCell) break;
+          } else if (hgt > 0) {
             const mx = cx * CS + CS / 2,
               mz = cz * CS + CS / 2;
             let hitCell = false;
@@ -7308,7 +7435,26 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         A: ["01110", "10001", "11111", "10001", "10001"],
         B: ["11110", "10001", "11110", "10001", "11110"],
       };
+      // v5.9.2: while the static world is drawn, the boxes of decor tiles are also kept as bullet shapes (W.shot)
       function buildStatic() {
+        const b = Renderer.layers.static,
+          own = Object.prototype.hasOwnProperty.call(b, "box"),
+          raw = b.box;
+        W.shot = new Array(W.w * W.h);
+        W.shotCur = -1;
+        b.box = function (x, y, z, sx, sy, sz, c, mode, yaw, pitch, roll) {
+          shotRecord(x, y, z, sx, sy, sz, yaw, pitch, roll);
+          return raw.apply(this, arguments);
+        };
+        try {
+          buildStaticWorld();
+        } finally {
+          if (own) b.box = raw;
+          else delete b.box;
+          W.shotCur = -1;
+        }
+      }
+      function buildStaticWorld() {
         const b = Renderer.layers.static;
         b.reset();
         const th = W.theme;
@@ -7351,6 +7497,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             const i = cellIdx(x, z),
               c = W.ch[i],
               [mx, mz] = cellCenter(x, z);
+            W.shotCur = i; // v5.9.2
             const v = 0.92 + ((x * 7 + z * 13) % 5) * 0.03;
             if (c === "#") {
               const col = th.wall.map((q) => q * v);
@@ -7581,8 +7728,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               b.box(mx, FLOOR_Y - 0.15, mz, CS, 0.3, CS, wood, 3);
               if (c === "R") {
                 b.box(mx, (FLOOR_Y - 0.3) / 2, mz, 0.2, FLOOR_Y - 0.3, 0.2, [0.4, 0.3, 0.2], 3); // support post
-                b.box(mx, FLOOR_Y + 0.5, mz, CS, 1.0, CS, th.wall.map((q) => q * 0.85 * v), 2);
-                b.box(mx, FLOOR_Y + 1.03, mz, CS + 0.06, 0.06, CS + 0.06, [0.3, 0.22, 0.14], 0);
+                // v5.9.2: thin rail along the open sides (same box as the collision rail)
+                for (const rb of (W.rails && W.rails[i]) || []) {
+                  const rx = (rb[0] + rb[1]) / 2, rz = (rb[2] + rb[3]) / 2, wx = rb[1] - rb[0], wz = rb[3] - rb[2];
+                  b.box(rx, FLOOR_Y + RAIL_H / 2, rz, wx, RAIL_H, wz, th.wall.map((q) => q * 0.85 * v), 2);
+                  b.box(rx, FLOOR_Y + RAIL_H + 0.03, rz, wx + 0.06, 0.06, wz + 0.06, [0.3, 0.22, 0.14], 0);
+                }
               }
             } else if ("123456".includes(c)) {
               const hh = +c * 0.5,
@@ -10245,7 +10396,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         let best = maxT,
           head = false;
         const BS = t.boss ? 1.8 : 1;
-        const hy = t.y + (t.crouch ? 1.15 : 1.66) * BS,
+        const hy = t.y + 1.66 * (t.crouch ? CROUCH_K : 1) * BS, // v5.9.2: crouched head where the model shows it (was 1.15)
           hr = 0.27 * BS;
         const fx = ox - t.x,
           fy = oy - hy,
@@ -10260,7 +10411,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             head = true;
           }
         }
-        const top = t.y + (t.crouch ? 0.95 : 1.42) * BS,
+        const top = t.y + 1.42 * (t.crouch ? CROUCH_K : 1) * BS, // v5.9.2 (was 0.95)
           r = 0.36 * BS;
         const a2 = dx * dx + dz * dz;
         if (a2 > 1e-9) {
@@ -10295,7 +10446,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         // v3.1: legs count as limbs
         // v3.6 CS:GO hit groups: head · chest (body) · stomach · legs (limb)
         const hy2 = oy + dy * best,
-          ck = BS * (t.crouch ? 0.75 : 1);
+          ck = BS * (t.crouch ? CROUCH_K : 1);
         const part = head ? "head" : hy2 < t.y + 0.72 * ck ? "limb" : hy2 < t.y + 0.98 * ck ? "stomach" : "body";
         return { t: best, head, part };
       }
@@ -10342,6 +10493,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const i = cellIdx(cx, cz),
           mx = cx * CS + CS / 2,
           mz = cz * CS + CS / 2;
+        const sbx = W.shot && W.shot[i]; // v5.9.2
+        if (sbx) {
+          for (const sb of sbx) if (inOBB(x, y, z, sb)) return true;
+          return false;
+        }
         if (Math.abs(x - mx) > W.hex[i] || Math.abs(z - mz) > W.hez[i]) return false;
         if (W.hr[i] > 0 && y >= W.lo[i] && y <= W.hr[i]) return true;
         if (W.hi2[i] > 0 && y >= W.lo2[i] && y <= W.hi2[i]) return true;
@@ -12616,7 +12772,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           rx = Math.cos(yaw),
           rz = -Math.sin(yaw); // actor's right (= the viewer's left when facing it)
         const bs = a.boss ? 1.8 : 1,
-          hy = a.y + (a.crouch ? 1.15 : 1.66) * bs + 0.06,
+          hy = a.y + 1.66 * (a.crouch ? CROUCH_K : 1) * bs + 0.06, // v5.9.2: follows the crouched head
           off = 0.33 * bs;
         const at = (lx, v, lz) => [a.x + fx * (off + lz) + rx * lx, hy + v, a.z + fz * (off + lz) + rz * lx];
         const W = 0.76,
@@ -13527,8 +13683,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             b.ai.alert && b.ai.alert.who === t && G.time - b.ai.alert.t < 2;
           if (facing < D.fov - 0.1 && d > 5 && !alerted) continue;
           if (
-            !los(b.x, ey, b.z, t.x, t.y + 1.2, t.z) &&
-            !los(b.x, ey, b.z, t.x, t.y + 1.66, t.z)
+            !los(b.x, ey, b.z, t.x, t.y + 1.2 * (t.crouch ? CROUCH_K : 1), t.z) &&
+            !los(b.x, ey, b.z, t.x, t.y + 1.66 * (t.crouch ? CROUCH_K : 1), t.z)
           )
             continue;
           if (smokeBlocks(b.x, ey, b.z, t.x, t.y + 1.3, t.z)) continue;
@@ -13806,7 +13962,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         const tx = t.x + t.vx * 0.05,
           tz = t.z + t.vz * 0.05,
-          ty = t.y + (ai.headPref ? (t.crouch ? 1.15 : 1.64) : t.crouch ? 0.75 : 1.0);
+          ty = t.y + (ai.headPref ? 1.64 : 1.0) * (t.crouch ? CROUCH_K : 1); // v5.9.2
         const dx = tx - b.x,
           dz = tz - b.z,
           dist = Math.hypot(dx, dz);
@@ -20058,18 +20214,32 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (this.modalLock) return; // v3.8: the first-visit nickname dialog cannot be dismissed
           $("pbModal").classList.remove("show");
         },
-        /* v3.8 first visit: the player must choose a nickname before using the lobby */
-        nickDlg() {
+        // v5.9.1: random nickname for the 🎲 button (always 2-16 letters/numbers)
+        randomNick() {
+          const A = ["Swift", "Fuzzy", "Mighty", "Sneaky", "Brave", "Crazy", "Silent", "Lucky", "Rapid", "Wild", "Golden", "Shadow", "Turbo", "Happy", "Grumpy", "Ninja", "Super", "Iron", "Cosmic", "Frosty", "Spicy", "Rusty", "Jolly", "Noble", "Fluffy", "Mad", "Tiny", "Mega"];
+          const B = ["Cow", "Chick", "Pig", "Horse", "Sheep", "Monkey", "Cat", "Fox", "Panda", "Goat", "Duck", "Llama", "Bull", "Hen", "Pony", "Lamb", "Ram", "Calf", "Piggy", "Bunny"];
+          return pick(A) + pick(B) + (10 + ((Math.random() * 90) | 0));
+        },
+        /* v3.8 first visit: the player must choose a nickname before using the lobby
+           v5.9.1: { fresh: true } after Register = "Change Nickname" · 🎲 picks a random nickname */
+        nickDlg(opts) {
+          opts = opts || {};
           const cur = localStorage.getItem("animalStrike.name") || "";
+          const custom = cur && !/^Player\d{3}$/.test(cur) ? cur : "";
+          const val = custom || (opts.fresh ? this.randomNick() : "");
           this.modalLock = true;
+          this.nickFresh = !!opts.fresh;
           this.modal(
-            "👋 WELCOME TO ANIMAL STRIKE",
-            `<div>Choose a <b>nickname</b> — other players will see it in rooms, chat and the scoreboard.</div>` +
-              `<div class="pb-f"><label>Nickname (2–16 characters)</label><input id="dNick" class="pb-in" maxlength="16" spellcheck="false" autocomplete="off" value="${esc(/^Player\d{3}$/.test(cur) ? "" : cur)}" placeholder="e.g. FarmSniper" /></div>` +
-              `<div style="font-size:11.5px;opacity:.65">Letters, numbers, space, _ - . only · you can change it later with 🌐</div>`,
+            opts.fresh ? "✏️ CHANGE NICKNAME" : "👋 WELCOME TO ANIMAL STRIKE",
+            (opts.fresh
+              ? `<div>Your account is ready! Choose a <b>nickname</b> — other players will see it in rooms, chat and the scoreboard.</div>`
+              : `<div>Choose a <b>nickname</b> — other players will see it in rooms, chat and the scoreboard.</div>`) +
+              `<div class="pb-f"><label>Nickname (2–16 characters)</label><div class="pb-inrow"><input id="dNick" class="pb-in" maxlength="16" spellcheck="false" autocomplete="off" value="${esc(val)}" placeholder="e.g. FarmSniper" />` +
+              `<button class="pb-btn pb-dice" id="dDice" type="button" title="Random nickname">🎲</button></div></div>` +
+              `<div style="font-size:11.5px;opacity:.65">Letters, numbers, space, _ - . only · 🎲 = random nickname · you can change it later with 🌐</div>`,
             [
               {
-                label: "Start playing",
+                label: opts.fresh ? "Save & play" : "Start playing",
                 go: true,
                 fn: () => {
                   const nm = $("dNick").value.replace(/\s+/g, " ").trim();
@@ -20079,8 +20249,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   localStorage.setItem("animalStrike.name", nm);
                   localStorage.setItem("animalStrike.nameSet", "1");
                   Net.name = nm;
-                  if (Net.connected) Net.send({ t: "hello", name: nm, animal: G.animal });
+                  if (Net.connected) Net.send({ t: "hello", name: nm, animal: G.animal }); // v5.9.1: also saves it to the account
                   this.modalLock = false;
+                  this.nickFresh = false;
                   this.renderChar();
                   LChat.info("Nickname set to " + nm + " — have fun!");
                 },
@@ -20088,6 +20259,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ],
             "#dNick",
           );
+          $("dDice").onclick = () => {
+            Snd.init();
+            Snd.play("click");
+            $("dNick").value = this.randomNick();
+            this.dlgErr("");
+            const d = $("dDice");
+            d.classList.remove("roll");
+            void d.offsetWidth;
+            d.classList.add("roll");
+            $("dNick").focus();
+          };
         },
         dlgErr(t) {
           const e = $("pbErr");
@@ -23727,6 +23909,29 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.9.2",
+          date: "2026-11-25",
+          title: "Shooting fixes",
+          items: [
+            "Fixed: shots at enemies behind low cover (rocks, cars, fences, hay bales, bushes, library furniture) were stopped by an invisible box — bullets now follow the shape you see",
+            "Fixed: crouching players could not be hit where their head is drawn — the crouched hitbox now matches the model",
+            "Crouched view height now matches the crouched model, so if you can see someone over cover, they can see you too",
+            "Balconies and lookout towers (e.g. Grand Valley) have a thin railing instead of a deep solid block — walk to the edge and shoot down over it",
+          ],
+        },
+        {
+          v: "5.9.1",
+          date: "2026-11-24",
+          title: "Login improvements",
+          items: [
+            "After you register, a Change Nickname popup appears — press 🎲 for a random nickname",
+            "Save password checkbox on the login screen: your email and password are filled in next time (this device only)",
+            "For safety, a login lasts 24 hours — after that the login screen appears again (never in the middle of a match)",
+            "Your nickname is saved in your account and comes back when you log in on another device",
+            "Fixed: the email and password fields could not be typed in when the server was still waking up",
+          ],
+        },
+        {
           v: "5.9",
           date: "2026-11-24",
           title: "Accounts & Login",
@@ -24677,6 +24882,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       locked: false,
       msg: null,
       recovery: false,
+      MAX_AGE: 24 * 3600 * 1000, // v5.9.1: an account session lasts 24 hours, then the player must log in again
+      SAVEKEY: "animalStrike.savedLogin", // v5.9.1: "Save password"
+      expMsg: null,
       init() {
         try {
           this.mode = localStorage.getItem(this.MKEY);
@@ -24684,7 +24892,51 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         } catch (e) {}
         if (this.mode !== "guest" && this.mode !== "account") this.mode = null;
         if (this.mode === "account" && !(this.session && this.session.refresh_token)) this.mode = null;
+        if (this.mode === "account" && !this.session.login_at) {
+          this.session.login_at = Date.now(); // sessions from v5.9 start their 24 h now
+          this.setSession(this.session);
+        }
+        if (this.mode === "account" && Date.now() - this.loginAt() >= this.MAX_AGE) {
+          // the 24 h ended while the game was closed -> start with the login popup
+          this.setSession(null);
+          this.setMode(null);
+          Profile.d = Profile.blank();
+          Profile.save();
+          this.msg = ["err", "⏰ Your session ended after 24 hours — please log in again"];
+        }
         this.parseHash();
+      },
+      loginAt() {
+        return (this.session && this.session.login_at) || 0;
+      },
+      inMatch() {
+        return G.state === "play" || G.state === "over";
+      },
+      // runs every 30 s: after 24 h (or when the server says the login is no longer valid) -> back to the login popup.
+      // Never in the middle of a match: it waits until the player is back in the lobby / room.
+      checkAge() {
+        if (this.mode !== "account") return (this.expMsg = null), false;
+        if (!this.expMsg && this.session && Date.now() - this.loginAt() >= this.MAX_AGE)
+          this.expMsg = "⏰ Your session ended after 24 hours — please log in again";
+        if (!this.expMsg) return false;
+        if (this.inMatch()) return true;
+        const msg = this.expMsg;
+        this.expMsg = null;
+        this.signOut(["err", msg]);
+        return true;
+      },
+      savedLogin() {
+        try {
+          const v = JSON.parse(localStorage.getItem(this.SAVEKEY) || "null");
+          if (v && v.e) return { email: v.e, pw: v.p ? decodeURIComponent(escape(atob(v.p))) : "" };
+        } catch (e) {}
+        return null;
+      },
+      rememberLogin(on, email, pw) {
+        try {
+          if (on) localStorage.setItem(this.SAVEKEY, JSON.stringify({ e: email, p: btoa(unescape(encodeURIComponent(pw))) }));
+          else localStorage.removeItem(this.SAVEKEY);
+        } catch (e) {}
       },
       // Google / email-confirmation / password-reset links come back with the session in the URL #hash
       parseHash() {
@@ -24700,7 +24952,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         const at = p.get("access_token"), rt = p.get("refresh_token");
         if (!at || !rt) return;
-        this.setSession({ access_token: at, refresh_token: rt, expires_at: Date.now() / 1000 + (+p.get("expires_in") || 3600) });
+        this.setSession({ access_token: at, refresh_token: rt, expires_at: Date.now() / 1000 + (+p.get("expires_in") || 3600), login_at: Date.now() });
         this.setMode("account");
         if (p.get("type") === "recovery") this.recovery = true;
       },
@@ -24753,15 +25005,23 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         if (!r.ok) throw new Error((j && (j.error_description || j.msg || j.message || j.error)) || "Request failed (" + r.status + ")");
         return j || {};
       },
-      keep(j) {
+      // fresh = a real login (starts the 24 h session) · a token refresh keeps the original login time
+      keep(j, fresh) {
         if (!j || !j.access_token) return false;
-        this.setSession({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Date.now() / 1000 + (j.expires_in || 3600), email: j.user && j.user.email });
+        const prev = this.session || {};
+        this.setSession({
+          access_token: j.access_token, refresh_token: j.refresh_token,
+          expires_at: j.expires_at || Date.now() / 1000 + (j.expires_in || 3600),
+          email: (j.user && j.user.email) || prev.email,
+          login_at: fresh ? Date.now() : prev.login_at || Date.now(),
+        });
         return true;
       },
       // valid access token (refreshed when it is about to expire) or null
       async token() {
         const s = this.session;
         if (!s || !s.refresh_token) return null;
+        if (Date.now() - this.loginAt() >= this.MAX_AGE) return null; // v5.9.1: 24 h are over
         if (s.access_token && s.expires_at - Date.now() / 1000 > 90) return s.access_token;
         try {
           const j = await this.api("token?grant_type=refresh_token", { refresh_token: s.refresh_token });
@@ -24776,6 +25036,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       /* ---------------- popup ---------------- */
       show(opts) {
         opts = opts || {};
+        this.prefilled = false; // v5.9.1: fill the saved email / password once per popup
         this.locked = !opts.cancel; // first visit / after logout: cannot be closed
         if (opts.msg) this.msg = opts.msg;
         this.render();
@@ -24784,6 +25045,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       },
       hide() {
         $("authOv").classList.remove("show");
+        $("auWin").innerHTML = ""; // v5.9.1: typed email / password never stay in the hidden popup
         this.msg = null;
         this.busy = false;
       },
@@ -24813,6 +25075,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             `<div class="au-f"><label>Email</label><input id="auEmail" type="email" autocomplete="email" spellcheck="false" ${need}${dis} /></div>` +
             `<div class="au-f"><label>Password${T === "register" ? " (min. 6 characters)" : ""}</label><input id="auPw" type="password" autocomplete="${T === "register" ? "new-password" : "current-password"}" ${need}${dis} /></div>` +
             (T === "register" ? `<div class="au-f"><label>Repeat password</label><input id="auPw2" type="password" autocomplete="new-password" ${need}${dis} /></div>` : "") +
+            (T === "login" ? `<label class="au-chk"><input type="checkbox" id="auSave" />Save password <small>(this device only)</small></label>` : "") +
             `<button class="au-main" data-au="${T}" ${need}${dis}>${T === "register" ? "CREATE ACCOUNT" : "LOGIN"}</button>` +
             (T === "login" ? `<button class="au-link" data-au="forgot" ${need}${dis}>Forgot password?</button>` : "") +
             `<div class="au-sep">OR</div>` +
@@ -24823,9 +25086,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         h += `<div id="auMsg" class="au-msg ${m ? m[0] : ""}">${m ? esc(m[1]) : ""}</div>`;
         const keep = {};
         for (const id of ["auEmail", "auPw", "auPw2"]) if ($(id)) keep[id] = $(id).value;
+        const chk = $("auSave") ? $("auSave").checked : null;
         const foc = document.activeElement && document.activeElement.id;
         $("auWin").innerHTML = h;
         for (const id in keep) if ($(id) && keep[id]) $(id).value = keep[id];
+        if ($("auSave")) {
+          if (chk !== null) $("auSave").checked = chk;
+          else if (!this.prefilled && !keep.auEmail && !keep.auPw) {
+            // v5.9.1: saved login -> email + password already filled in
+            const sv = this.savedLogin();
+            if (sv) ($("auEmail").value = sv.email), ($("auPw").value = sv.pw), ($("auSave").checked = true);
+          }
+          this.prefilled = true;
+        }
         if (foc && $(foc) && /^au/.test(foc)) $(foc).focus(); // v5.9.1: keep typed text + cursor
         if (this.busy) this.setBusy(true);
       },
@@ -24863,7 +25136,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             this.setBusy(true);
             this.say("info", "Logging in…");
             const j = await this.api("token?grant_type=password", { email: v.email, password: v.pw });
-            if (!this.keep(j)) throw new Error("Login failed");
+            if (!this.keep(j, true)) throw new Error("Login failed");
+            this.rememberLogin(!!($("auSave") && $("auSave").checked), v.email, v.pw); // v5.9.1
             return this.done("account");
           }
           if (a === "register") {
@@ -24873,7 +25147,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             this.setBusy(true);
             this.say("info", "Creating account…");
             const j = await this.api("signup?redirect_to=" + encodeURIComponent(this.redirectUrl()), { email: v.email, password: v.pw });
-            if (this.keep(j)) return this.done("account"); // email confirmation turned off
+            if (this.keep(j, true)) return this.done("account", { fresh: true }); // email confirmation turned off -> Change Nickname
             this.setBusy(false);
             this.tab = "login";
             this.render();
@@ -24901,12 +25175,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           this.say("err", "❌ " + (err && err.message ? err.message : "Something went wrong"));
         }
       },
-      done(mode) {
+      done(mode, opts) {
+        opts = opts || {};
         const wasGuestLink = this.mode === "guest" && mode === "account";
         this.setMode(mode);
         this.hide();
-        if (mode === "account") UI.toast(wasGuestLink ? "🔗 Linking your guest progress…" : "✔ Logged in", 2.5);
+        if (mode === "account") UI.toast(wasGuestLink ? "🔗 Linking your guest progress…" : opts.fresh ? "✔ Account created" : "✔ Logged in", 2.5);
         Cloud.auth();
+        if (opts.fresh) {
+          // v5.9.1: a brand-new account chooses its nickname first
+          this.firstDone = true;
+          OnlineUI.nickDlg({ fresh: true });
+          News.maybe();
+          return;
+        }
         this.afterFirst();
       },
       // after the popup: nickname dialog (first visit) and the news popup
@@ -24918,26 +25200,33 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       },
       async logout() {
         if (!confirm("Log out of this account? Your progress stays saved in the account.")) return;
+        this.signOut(["ok", "You are logged out"]);
+      },
+      // shared by Logout, the 24 h limit and an invalid login: back to the locked login popup
+      signOut(msg) {
         const t = this.session && this.session.access_token;
-        if (t) this.api("logout", null, "POST", t).catch(() => {});
+        if (t) this.api("logout?scope=local", null, "POST", t).catch(() => {}); // ends only this device's session
         this.setSession(null);
         this.setMode(null);
+        this.expMsg = null;
         Cloud.forget(); // this browser no longer has access to the account's player
         Profile.d = Profile.blank();
         Profile.last = null;
         Profile.save();
         Locker.validate();
         if ($("profile").classList.contains("show")) Profile.close();
+        if ($("locker").classList.contains("show")) Locker.close();
         this.firstDone = true;
-        this.show({ msg: ["ok", "You are logged out"] });
+        this.tab = "login";
+        this.show({ msg });
       },
       expired(msg) {
-        this.setSession(null);
-        this.setMode(null);
-        this.show({ msg: ["err", msg || "Your login expired — please log in again"] });
+        this.expMsg = msg || "Your login expired — please log in again";
+        this.checkAge(); // logs out now, or right after the current match
       },
     };
     Auth.init();
+    setInterval(() => Auth.checkAge(), 30000); // v5.9.1: 24 h session
     $("auWin").addEventListener("click", (e) => Auth.click(e));
     $("auWin").addEventListener("keydown", (e) => e.stopPropagation());
     for (const t of ["keyup", "keypress"])
@@ -25002,6 +25291,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         this.state = "connecting";
         const m = { t: "auth", name: Net.name || OnlineUI.playerName() };
         if (Auth.mode === "account") {
+          if (Auth.checkAge()) return; // v5.9.1: 24 h are over -> login popup (after the match)
           const jwt = await Auth.token();
           if (!jwt) return Auth.expired();
           m.jwt = jwt;
@@ -25021,6 +25311,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       onMsg(m) {
         if (m.t === "cloudErr") {
           if (m.code === "jwt") return Auth.expired(); // v5.9
+          if (m.code === "expired") return Auth.expired("⏰ Your session ended after 24 hours — please log in again"); // v5.9.1
           if (m.code === "authoff") {
             Auth.setMode("guest");
             UI.toast("Login is not available on this server — playing as Guest", 3);
@@ -25051,6 +25342,22 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           else if (first && m.linked === "existing" && this.cred) UI.toast("✔ Logged in as " + m.acct.email + " · account progress loaded", 3);
           else if (first) UI.toast("✔ Logged in as " + m.acct.email, 2.5);
           if (m.linked === "guest") (this.cred = null), this.saveCred(); // the guest player is now the account
+          // v5.9.1: an existing account brings its own nickname to this device
+          if (m.linked === "existing" && m.name && !/^player\d*$/i.test(m.name)) {
+            try {
+              localStorage.setItem("animalStrike.name", m.name);
+              localStorage.setItem("animalStrike.nameSet", "1");
+            } catch (e) {}
+            if (Net.name !== m.name) {
+              Net.name = m.name;
+              if (Net.connected) Net.send({ t: "hello", name: m.name, animal: G.animal });
+            }
+            if ($("dNick") && OnlineUI.modalLock && !OnlineUI.nickFresh) {
+              OnlineUI.modalLock = false; // the first-visit nickname dialog is not needed any more
+              OnlineUI.closeModal();
+            }
+            OnlineUI.renderChar();
+          }
         }
         if (this.restoreOld !== undefined) {
           this.restoreOld = undefined;
@@ -25784,10 +26091,20 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           if (!this.on()) return;
           const b = Renderer.layers.static,
             LT = W.lights || (W.lights = []);
+          // v5.9.2: furniture boxes are also the bullet shapes (W.shot), like the rest of the decor
+          const own = Object.prototype.hasOwnProperty.call(b, "box"),
+            raw = b.box;
+          if (!W.shot) W.shot = new Array(W.w * W.h);
+          b.box = function (x, y, z, sx, sy, sz, c, mode, yaw, pitch, roll) {
+            shotRecord(x, y, z, sx, sy, sz, yaw, pitch, roll);
+            return raw.apply(this, arguments);
+          };
+          try {
           for (let z = 0; z < W.h; z++)
             for (let x = 0; x < W.w; x++) {
               const c = W.ch[cellIdx(x, z)];
               if (!"SLcGQZIVjnY".includes(c)) continue;
+              W.shotCur = cellIdx(x, z);
               const [mx, mz] = cellCenter(x, z);
               if (c === "S") this.shelf(b, x, z, mx, mz);
               else if (c === "L") this.table(b, x, z, mx, mz, LT);
@@ -25801,6 +26118,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               else if (c === "n") this.sofa(b, x, z, mx, mz);
               else if (c === "Y") this.fireplace(b, x, z, mx, mz, LT);
             }
+          } finally {
+            if (own) b.box = raw;
+            else delete b.box;
+            W.shotCur = -1;
+          }
           this.architecture(b, LT);
           Renderer.commitStatic();
         },

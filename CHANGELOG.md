@@ -3,6 +3,20 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.9.2 — Shooting fixes (2026-11-25)
+- Fixed: shots at enemies behind low cover were stopped by an invisible box — rocks, cars, fences, hay bales, bushes, tree trunks and library furniture used the whole 2 × 2 m grid cell as bullet collision. Bullets and line of sight now use the visible shape (walking collision unchanged)
+- Fixed: crouched hitbox was ~20 cm lower than the crouched model (head 1.15 m → 1.36 m, body top 0.95 m → 1.16 m) · bots aim at the new heights
+- Crouched eye height 1.12 m → 1.32 m so the view matches the crouched model (if you can see over cover, you can be seen)
+- Balcony / lookout-tower railings ("R" tiles, e.g. Grand Valley) are now a thin 14 cm rail on the open sides instead of a 2 m deep solid block — the rest of the tile is walkable floor, so you can stand at the edge and shoot down
+
+## v5.9.1 — Login improvements (2026-11-24)
+- After Register a "Change Nickname" popup appears · 🎲 button picks a random nickname
+- "Save password" checkbox on the login screen — email + password are filled in next time (stored on this device only)
+- Logins last 24 hours, then the login screen appears again (never in the middle of a match) · checked by the game and by server.js (env SESSION_HOURS, default 24)
+- The nickname is stored with the account and restored when logging in on another device
+- Logout now ends only this device's session
+- Fixed: email / password fields could not be typed in while the server was waking up
+
 ## v5.9 — Accounts & Login (2026-11-24)
 - New login screen on the first visit (cannot be closed): Continue with Google, Email + Password, or Play as Guest
 - Login uses Supabase Auth · server.js verifies every login with Supabase before loading progress

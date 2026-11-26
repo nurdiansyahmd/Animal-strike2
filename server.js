@@ -8,6 +8,7 @@
    - Relays game traffic between the room host (authoritative) and players
    - v5.8 Cloud Save: XP + stats in PostgreSQL (Supabase) when DATABASE_URL is set (see cloud.js)
    - v5.9 Accounts: Supabase Auth login (Email/Password) when SUPABASE_URL + SUPABASE_ANON_KEY are set
+   - v5.9.1: login valid for 24 h (env SESSION_HOURS) · nickname saved with the account
    Run:  node server.js            (PORT env var to change port, default 8080)
    ===================================================================== */
 'use strict';
@@ -225,6 +226,7 @@ function handle(c, m) {
     }
     case 'hello':
       c.name = clean(m.name); c.named = true; if (ANIMALS.includes(m.animal)) c.animal = m.animal;
+      if (c.pid && cloud.enabled) cloud.setName(c.pid, c.name).catch(() => {}); // v5.9.1: nickname follows the account
       if (r) broadcastRoom(r, {}); return;
     case 'list': return send(c, { t: 'rooms', list: roomList(), lobby: lobbyUsers(), online: clients.size });
     case 'quick': {
@@ -244,7 +246,7 @@ function handle(c, m) {
     }
     case 'leave': leaveRoom(c); return send(c, { t: 'left' });
     case 'set':
-      if (m.name) c.name = clean(m.name);
+      if (m.name) { c.name = clean(m.name); if (c.pid && cloud.enabled) cloud.setName(c.pid, c.name).catch(() => {}); }
       if (ANIMALS.includes(m.animal)) c.animal = m.animal;
       if (m.team === 'T' || m.team === 'CT' || m.team === null) c.team = m.team;
       if (typeof m.ready === 'boolean') c.ready = m.ready;
@@ -274,9 +276,9 @@ function handle(c, m) {
       if (c.authBusy) return;
       c.authBusy = true;
       cloud.auth({ id: m.id, token: m.token, jwt: m.jwt, name: m.name || c.name, local: m.local })
-        .then(a => { c.pid = a.id; send(c, { t: 'cloud', id: a.id, token: a.token, profile: a.profile, acct: a.acct, linked: a.linked }); })
+        .then(a => { c.pid = a.id; send(c, { t: 'cloud', id: a.id, token: a.token, profile: a.profile, acct: a.acct, linked: a.linked, name: a.name }); })
         .catch(e => {
-          const code = ['auth', 'jwt', 'authoff'].includes(e.code) ? e.code : 'db';
+          const code = ['auth', 'jwt', 'authoff', 'expired'].includes(e.code) ? e.code : 'db';
           if (code === 'db') console.warn('[cloud] auth error:', e.message);
           send(c, { t: 'cloudErr', code });
         })

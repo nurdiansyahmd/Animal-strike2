@@ -6,6 +6,7 @@
    - Offline / BOT matches give capped XP (per match + per day)
    - Without DATABASE_URL or without the "pg" package the game runs exactly as before
      (progress stays local in the browser)
+   - v5.9.1: login valid for 24 h (SESSION_HOURS) · nickname stored with the account
    - v5.9 Accounts: Supabase Auth (Email/Password). The browser logs in with Supabase,
      the server verifies the access token (SUPABASE_URL + SUPABASE_ANON_KEY) and links it
      to a player row (players.auth_uid). Guest progress moves to the account the first
@@ -35,6 +36,17 @@ const enabled = !!pool;
 const SB_URL = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SB_KEY = String(process.env.SUPABASE_ANON_KEY || '').trim();
 const authEnabled = !!(enabled && SB_URL && SB_KEY);
+const SESSION_HOURS = Math.max(1, +process.env.SESSION_HOURS || 24); // v5.9.1: a login is valid for 24 h
+
+// time (seconds) of the last real login of this session, from the Supabase access token ("amr" claim).
+// It stays the same when the token is refreshed, so it marks when the player actually logged in.
+function jwtLoginTime(jwt) {
+  try {
+    const p = JSON.parse(Buffer.from(String(jwt).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    const ts = Array.isArray(p.amr) ? p.amr.map(a => +(a && a.timestamp) || 0).filter(Boolean) : [];
+    return ts.length ? Math.max(...ts) : 0;
+  } catch (e) { return 0; }
+}
 const authConfig = () => (authEnabled ? { on: true, url: SB_URL, key: SB_KEY } : { on: false });
 
 // adds the v5.9 columns automatically (safe to run on every start)
@@ -60,10 +72,12 @@ async function verifyJwt(jwt) {
   if (!r.ok) throw new Error('supabase auth ' + r.status);
   const u = await r.json();
   if (!u || !UUID_RE.test(u.id || '')) { const e = new Error('jwt'); e.code = 'jwt'; throw e; }
+  const at = jwtLoginTime(jwt); // v5.9.1: older than 24 h -> the player has to log in again
+  if (at && Date.now() / 1000 - at > SESSION_HOURS * 3600) { const e = new Error('expired'); e.code = 'expired'; throw e; }
   return { uid: u.id, email: String(u.email || '').slice(0, 120) };
 }
 const status = () => (enabled ? 'ON (DATABASE_URL set)' : Pool ? 'OFF (no DATABASE_URL)' : 'OFF ("pg" package not installed)');
-const authStatus = () => (!enabled ? 'OFF (needs Cloud Save)' : SB_URL && SB_KEY ? 'ON (Email/Password)' : 'OFF (set SUPABASE_URL + SUPABASE_ANON_KEY)');
+const authStatus = () => (!enabled ? 'OFF (needs Cloud Save)' : SB_URL && SB_KEY ? 'ON (Email/Password · session ' + SESSION_HOURS + ' h)' : 'OFF (set SUPABASE_URL + SUPABASE_ANON_KEY)');
 
 /* ---------------- game rules (same numbers as the client, v5.6) ---------------- */
 const MODES = ['tdm', 'bomb', 'zombie', 'type', 'ffa', 'prophunt', 'ghost'];
@@ -143,12 +157,12 @@ async function authAccount(m, name) {
   await migrate();
   const u = await verifyJwt(m.jwt);
   const acct = { email: u.email };
-  // 1) this account already has a player
-  const r = await pool.query('SELECT id FROM players WHERE auth_uid = $1', [u.uid]);
+  // 1) this account already has a player -> keep its nickname (v5.9.1) and send it to the device
+  const r = await pool.query('SELECT id, name FROM players WHERE auth_uid = $1', [u.uid]);
   if (r.rows[0]) {
     const id = r.rows[0].id;
-    await pool.query('UPDATE players SET name = $2, email = $3, last_seen = now() WHERE id = $1', [id, name, u.email]);
-    return { id, profile: await profile(id), acct, linked: 'existing' };
+    await pool.query('UPDATE players SET email = $2, last_seen = now() WHERE id = $1', [id, u.email]);
+    return { id, name: r.rows[0].name, profile: await profile(id), acct, linked: 'existing' };
   }
   // 2) first login: move the guest progress of this browser into the account
   if (m.id && m.token && UUID_RE.test(m.id)) {
@@ -187,6 +201,12 @@ async function profile(id) {
   for (const x of modes.rows) out.modes[x.mode] = { m: x.m, w: x.w, k: x.k, d: x.d };
   out.recent = recent.rows.map(x => ({ t: +x.t, mode: x.mode, map: x.map, res: x.result, k: x.kills, a: x.assists, dd: x.deaths, xp: x.xp, on: x.online ? 1 : 0 }));
   return out;
+}
+
+// v5.9.1: nickname changes (lobby "hello") are saved to the player row
+async function setName(id, name) {
+  if (!enabled || !id) return;
+  await pool.query('UPDATE players SET name = $2 WHERE id = $1', [id, cleanName(name)]);
 }
 
 async function reset(id) {
@@ -260,4 +280,4 @@ async function health() {
 }
 
 if (enabled) migrate().catch(() => {});
-module.exports = { enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, saveMatchRetry, health, clampStats, MODES, RESULTS, int };
+module.exports = { enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int };
