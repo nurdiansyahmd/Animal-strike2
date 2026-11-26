@@ -5303,9 +5303,7 @@ void main(){
           pr = 0,
           cw0 = 0,
           ch0 = 0;
-        // v5.12.2: the Blender model is drawn as a colour backdrop in its own scene. Depth for the
-        // characters is rebuilt from the grid geometry (the same shapes used for collision and bullets),
-        // so nothing in the GLB can hide players.
+        // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         const externalScene = new THREE.Scene();
         const externalWorld = new THREE.Group();
         externalScene.add(externalWorld);
@@ -5354,6 +5352,18 @@ void main(){
                   "Feedworks GLB bounds do not match the grid (56 x 44 m, +Y Up)",
                 );
               }
+              // Solid and alpha-cutout surfaces occlude actors. Leave blended glass alone.
+              gltf.scene.traverse((o) => {
+                if (!o.isMesh) return;
+                const materials = Array.isArray(o.material)
+                  ? o.material
+                  : [o.material];
+                for (const m of materials) {
+                  if (!m || m.transparent || m.transmission > 0) continue;
+                  m.depthTest = true;
+                  m.depthWrite = true;
+                }
+              });
               externalModel = gltf.scene;
               externalWorld.add(externalModel);
             })
@@ -5559,30 +5569,27 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           matBlur.uniforms.uDir.value = [dx, dy];
           pass(matBlur, dst);
         }
-        // v5.12.2: GLB colour pass → clear depth → grid depth proxy (no colour) + characters.
+        // Preserve opaque GLB depth for the actors, using the same camera and target.
+        // Hide the grid only in this colour pass; its mismatched surfaces must not
+        // hide players in visually open lanes. Collision and shadow passes are unchanged.
         function renderMainWorld(f) {
-          const useExternal = !!(
-            externalWanted &&
-            externalModel &&
-            !externalFailed &&
-            matStaticDepth
-          );
-          if (!useExternal) {
+          if (!externalWanted || !externalModel || externalFailed) {
             renderer.render(world, cam);
             return;
           }
           externalFog.color.setRGB(...f.fog.color);
           externalFog.density = f.fog.density;
-          renderer.render(externalScene, cam);
-          renderer.state.buffers.depth.setMask(true);
-          renderer.clearDepth();
           const staticMesh = layers.static.mesh;
-          const staticMat = staticMesh ? staticMesh.material : null;
-          if (staticMesh) staticMesh.material = matStaticDepth;
+          const staticVisible = staticMesh?.visible;
+          const oldAutoClear = renderer.autoClear;
           try {
+            renderer.autoClear = false;
+            renderer.render(externalScene, cam);
+            if (staticMesh) staticMesh.visible = false;
             renderer.render(world, cam);
           } finally {
-            if (staticMesh) staticMesh.material = staticMat;
+            renderer.autoClear = oldAutoClear;
+            if (staticMesh) staticMesh.visible = staticVisible;
           }
         }
         function bloom(level, f) {
@@ -5642,7 +5649,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           uPC: { value: new Float32Array(24) },
           uNL: { value: 0 },
         });
-        let matStaticDepth = null; // v5.12.2 grid depth proxy under the Feedworks GLB
         let matStatic = null,
           matDyn = null,
           matVM = null,
@@ -5961,9 +5967,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               });
             matStatic = mk();
             matDyn = mk();
-            matStaticDepth = mk();
-            matStaticDepth.uniforms = matStatic.uniforms;
-            matStaticDepth.colorWrite = false;
             matVM = mk();
             matVM.uniforms.uSpec.value = 0.25;
             matDepth = new THREE.RawShaderMaterial({
@@ -33006,6 +33009,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.12.3",
+          date: "2026-11-26",
+          title: "Feedworks: wall visibility fix",
+          items: [
+            "Opaque Blender walls now occlude players and bots; the grid remains the gameplay fallback.",
+          ],
+        },
         {
           v: "5.12.2",
           date: "2026-11-26",
