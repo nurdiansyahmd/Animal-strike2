@@ -4169,12 +4169,14 @@ void main(){
           pr = 0,
           cw0 = 0,
           ch0 = 0;
-        const externalWorld = new THREE.Scene();
+        // Render the imported factory and actors in one depth-tested world pass.
+        const externalWorld = new THREE.Group();
+        externalWorld.visible = false;
         const extAmbient = new THREE.HemisphereLight(0xe4efff, 0x7d7770, 1.45);
         const extSun = new THREE.DirectionalLight(0xfff6df, 1.65);
         extSun.position.set(22, 38, 17);
         externalWorld.add(extAmbient, extSun);
-        externalWorld.fog = new THREE.FogExp2(0xbcc9d6, 0.008);
+        const externalFog = new THREE.FogExp2(0xbcc9d6, 0.008);
         let externalWanted = null, externalModel = null, externalLoading = null;
         let externalFailed = false;
         function selectExternalMap(url, w, h) {
@@ -4393,6 +4395,27 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           matBlur.uniforms.tSrc.value = src.texture;
           matBlur.uniforms.uDir.value = [dx, dy];
           pass(matBlur, dst);
+        }
+        // The GLB does not have the instance attributes used by depth/bloom overrides.
+        function renderMainWorld(f) {
+          const useExternal = !!(externalWanted && externalModel && !externalFailed);
+          const staticMesh = layers.static.mesh;
+          const staticVisible = staticMesh?.visible;
+          const previousFog = world.fog;
+          try {
+            if (useExternal) {
+              externalFog.color.setRGB(...f.fog.color);
+              externalFog.density = f.fog.density;
+              world.fog = externalFog;
+              externalWorld.visible = true;
+              if (staticMesh) staticMesh.visible = false;
+            }
+            renderer.render(world, cam);
+          } finally {
+            externalWorld.visible = false;
+            world.fog = previousFog;
+            if (useExternal && staticMesh) staticMesh.visible = staticVisible;
+          }
         }
         function bloom(level, f) {
           bloomRTs(width, height);
@@ -4699,6 +4722,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               console.warn("[Renderer] Three.js init failed", e);
               return false;
             }
+            world.add(externalWorld);
             renderer.autoClear = false;
             renderer.sortObjects = false;
             renderer.info.autoReset = false;
@@ -4984,20 +5008,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               );
               renderer.clear(true, true, false);
             }
-            const useExternal = !!(externalWanted && externalModel && !externalFailed);
-            const staticMesh = layers.static.mesh;
-            const staticVisible = staticMesh?.visible;
-            if (useExternal) {
-              externalWorld.fog.color.setRGB(...f.fog.color);
-              externalWorld.fog.density = f.fog.density;
-              renderer.render(externalWorld, cam);
-              if (staticMesh) staticMesh.visible = false;
-            }
-            try {
-              renderer.render(world, cam);
-            } finally {
-              if (useExternal && staticMesh) staticMesh.visible = staticVisible;
-            }
+            renderMainWorld(f);
             if (ghostN) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
             // ---- 3b. bloom (emissive only) ----
             lastBloom =
@@ -24836,6 +24847,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.12.1",
+          date: "2026-11-26",
+          title: "Feedworks rendering hotfix",
+          items: ["Feedworks now draws the Blender map and player models together in the main Three.js world pass, with depth testing preserved."],
+        },
         {
           v: "5.12", date: "2026-11-26", title: "Feedworks: Shift Clash",
           items: ["New TDM-only factory arena with visual GLB support and grid fallback."],
