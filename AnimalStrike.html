@@ -5118,7 +5118,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.10"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel
+      const GAME_VERSION = "5.11"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -6230,6 +6230,27 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           win: null,
           indoor: true,
         },
+        // v5.11: Farm Mart — bright supermarket, warehouse and parking lot (daytime)
+        mart: {
+          sky: [0.6, 0.78, 0.96],
+          fog: [0.8, 0.86, 0.92],
+          fogD: 0.0085,
+          floor: [0.86, 0.86, 0.83],
+          floorMode: 2,
+          wall: [0.92, 0.91, 0.87],
+          wallMode: 2,
+          top: [0.16, 0.55, 0.3],
+          crate: [0.74, 0.57, 0.36],
+          sun: [1.0, 0.97, 0.9],
+          sunDir: [0.45, 0.82, 0.32],
+          amb: [0.54, 0.57, 0.63],
+          ground: [0.34, 0.35, 0.34],
+          site: [1.0, 0.55, 0.15],
+          sky2: "clouds",
+          win: [0.45, 0.66, 0.78],
+          rail: [0.95, 0.75, 0.1],
+          slab: [0.56, 0.58, 0.62],
+        },
         // v2.5: wide open countryside for the large map
         valley: {
           sky: [0.56, 0.76, 0.96],
@@ -6612,6 +6633,48 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             "#.....................#...................#....................#",
             "################################################################"
           ],
+        },
+        {
+          // v5.11: Farm Mart — 38 x 32 (76 x 64 m), daytime supermarket · every mode
+          // A Gudang / warehouse (top-left) · B Kasir / checkouts (bottom-right) · T parking lot · CT loading dock
+          // mezzanine over site A, office balcony over the checkouts, staff corridor, aisles, freezer & produce lane
+          name: "Farm Mart",
+          theme: "mart",
+          desc: "Animal supermarket · warehouse, aisles, checkouts and a parking lot",
+          grid: [
+            "######################################",
+            "#FFFFFFFFFF......#......CCCCCCCCC....#",
+            "#FFFFFFFFF5.JJJJ.#......CCCCCCCCC....#",
+            "#RRRRRRRRR4.........NN...............#",
+            "#.AAAAAAAA3A..x.....NN....x..........#",
+            "#.AxAAAAeA2A.....#..NN.......WW......#",
+            "#.AAAAqqAA1AJJJJ....NN...........X...#",
+            "#.AAAAAAAAAA........NN...............#",
+            "#.AAxAAAXAAA...W.#......tt.....h..X..#",
+            "#................#...................#",
+            "###..#####..##########..##########..##",
+            "#z.....oo...r.....r........FFFFFF#..z#",
+            "#z...ii...#.r..r..r..r..r.5FFFFFF#..z#",
+            "#z...ii...#.r..r..r..r..r.4FFFFFF#.z.#",
+            "#z........#.r..r..r..r..r.3RRRRRR#...#",
+            "#z.zz.....#.r..r..r..r..r#2..........#",
+            "#.........#.l..r..l..r..r#1BBBBBBBBBB#",
+            "#..uu..uu.#....l.....l..l#.mBmBmBmBBB#",
+            "#.....z.............X....#.sBsBsBsBBB#",
+            "#.h...z......WW....l..X....sBsBsBsBBB#",
+            "#..uu..uu.#.X...d...a.X....BBBBBBBBBB#",
+            "#.........#..............#...........#",
+            "##..##########....#############..#####",
+            "#.....b.....b.......b...P.....b......#",
+            "#P........P......dd............P....P#",
+            "#.....v...v.....P.....v...v...v......#",
+            "#........P........P........P.........#",
+            "#...X...v...P.v.....v.......v..dd....#",
+            "#.......................X............#",
+            "#.......TTTTTTTTT...h.P..........XX..#",
+            "#.......TTTTTTTTT........P.......XX..#",
+            "######################################"
+          ],
         }
       ];
 
@@ -6668,7 +6731,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (x === 0 || z === 0 || x === w - 1 || z === h - 1)
               rows[z][x] = "#";
         // v2.8: H/O/U tall walls, 1-6 stairs, p/b/k/f/y decor are solid; F/R/D/M are open at ground level
-        const isWalk = (c) => !"#xXKwPvHOUE123456pbkfySLcGQZIVjnY".includes(c);
+        const isWalk = (c) => !"#xXKwPvHOUE123456pbkfySLcGQZIVjnYJqNtWrlziousmd".includes(c); // v5.11: + Farm Mart props
         const flood = () => {
           const start = [];
           for (let z = 0; z < h; z++)
@@ -6826,6 +6889,68 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 W.hm[i] = W.hr[i] = +c * 0.5;
                 W.step[i] = 1;
                 break;
+              /* ---- v5.11 Farm Mart props (orientation from the neighbouring cells) ---- */
+              case "J": // warehouse pallet rack (too tall to stand on)
+                W.hm[i] = W.hr[i] = 3.6;
+                W.hez[i] = 0.8;
+                break;
+              case "q": // forklift (2 cells)
+                W.hm[i] = W.hr[i] = 2.0;
+                if (rows[z][x - 1] === "q" || rows[z][x + 1] === "q") W.hez[i] = 0.72;
+                else W.hex[i] = 0.72;
+                break;
+              case "N": // delivery truck
+                W.hm[i] = W.hr[i] = 2.9;
+                break;
+              case "t": // dumpster
+                W.hm[i] = W.hr[i] = 1.4;
+                if (rows[z][x - 1] === "t" || rows[z][x + 1] === "t") W.hez[i] = 0.68;
+                else W.hex[i] = 0.68;
+                break;
+              case "W": // pile of feed sacks
+                W.hm[i] = W.hr[i] = 1.2;
+                W.hex[i] = W.hez[i] = 0.9;
+                break;
+              case "r": { // supermarket shelf (gondola) — runs along its shelf / endcap neighbours
+                W.hm[i] = W.hr[i] = 2.7;
+                const runZ = "rl".includes(rows[z - 1][x]) || "rl".includes(rows[z + 1][x]);
+                if (runZ) W.hex[i] = 0.6;
+                else W.hez[i] = 0.6;
+                break;
+              }
+              case "l": // endcap display / can stack
+                W.hm[i] = W.hr[i] = 1.2;
+                W.hex[i] = W.hez[i] = 0.9;
+                break;
+              case "z": // glass fridge / freezer
+                W.hm[i] = W.hr[i] = 2.0;
+                break;
+              case "i": // chest freezer
+                W.hm[i] = W.hr[i] = 0.9;
+                W.hex[i] = W.hez[i] = 0.95;
+                break;
+              case "o": // meat counter
+                W.hm[i] = W.hr[i] = 1.2;
+                break;
+              case "u": // fruit & vegetable table
+                W.hm[i] = W.hr[i] = 1.1;
+                W.hex[i] = W.hez[i] = 0.95;
+                break;
+              case "s": // checkout counter
+                W.hm[i] = W.hr[i] = 1.0;
+                if ("sm".includes(rows[z - 1][x]) || "sm".includes(rows[z + 1][x])) W.hex[i] = 0.46;
+                else W.hez[i] = 0.46;
+                break;
+              case "m": // candy rack at the checkout
+                W.hm[i] = W.hr[i] = 1.5;
+                if ("sm".includes(rows[z - 1][x]) || "sm".includes(rows[z + 1][x])) (W.hex[i] = 0.5), (W.hez[i] = 0.8);
+                else (W.hez[i] = 0.5), (W.hex[i] = 0.8);
+                break;
+              case "d": // shopping trolleys (bullets pass between the wires)
+                W.hm[i] = W.hr[i] = 1.0;
+                W.hex[i] = 0.8;
+                W.hez[i] = 0.55;
+                break;
               /* ---- v4.9 library decor ---- */
               case "S": // bookshelf
                 W.hm[i] = W.hr[i] = 2.6;
@@ -6962,7 +7087,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 cz += dz;
                 n++;
               }
-              const bx = x - dx, bz = z - dz, tx = cx + dx, tz = cz + dz;
+              const bx = x - dx, bz = z - dz;
+              let tx = cx + dx, tz = cz + dz;
+              // v5.11: the top step may lead sideways onto the upper floor
+              const upCell = (ux, uz) => inB(ux, uz) && "FRE".includes(rows[uz][ux]);
+              if (!upCell(tx, tz))
+                for (const [sx, sz] of [[dz, dx], [-dz, -dx]])
+                  if (upCell(cx + sx, cz + sz)) {
+                    tx = cx + sx;
+                    tz = cz + sz;
+                    break;
+                  }
               if (!inB(bx, bz) || !inB(tx, tz)) continue;
               const b = cellCenter(bx, bz), t = cellCenter(tx, tz), s1 = cellCenter(x, z);
               W.ramps.push({ bx: b[0], bz: b[1], tx: t[0], tz: t[1], sx: s1[0], sz: s1[1], topY: W.hm[cellIdx(tx, tz)] });
@@ -7190,7 +7325,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
       }
       // tiles whose bullet shape = their visible boxes (0 = every box, n = only the first n boxes, e.g. tree trunks)
-      const SHOT_TILES = { k: 0, v: 0, f: 0, y: 0, b: 0, R: 0, p: 1, P: 1, S: 0, L: 0, c: 0, G: 0, Q: 0, I: 0, V: 0, j: 0, n: 0, Y: 0 };
+      const SHOT_TILES = { k: 0, v: 0, f: 0, y: 0, b: 0, R: 0, p: 1, P: 1, S: 0, L: 0, c: 0, G: 0, Q: 0, I: 0, V: 0, j: 0, n: 0, Y: 0, q: 0, W: 0, u: 0, o: 0, s: 0, m: 0, d: 0 }; // v5.11: + Farm Mart props with gaps
       const _shotM = new Float32Array(16);
       function shotRecord(x, y, z, sx, sy, sz, yaw, pitch, roll) {
         const i = W.shotCur;
@@ -7534,6 +7669,329 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       }
 
       /* ---- static geometry ---- */
+
+      /* =====================================================================
+         v5.11 FARM MART — props drawn from boxes (each cell draws only inside itself,
+         so the boxes are also the bullet shapes for the "gappy" props, see SHOT_TILES)
+         ===================================================================== */
+      const MART_T = new Set("JqNtWrlziousmd");
+      const MART_PROD = [
+        [0.86, 0.2, 0.16], [0.97, 0.78, 0.16], [0.2, 0.45, 0.82], [0.22, 0.62, 0.3], [0.95, 0.55, 0.15],
+        [0.93, 0.93, 0.9], [0.62, 0.3, 0.7], [0.45, 0.28, 0.16], [0.98, 0.6, 0.7], [0.5, 0.78, 0.9],
+      ];
+      const MART_FRUIT = [
+        [0.82, 0.12, 0.1], [0.98, 0.55, 0.1], [0.98, 0.85, 0.2], [0.35, 0.65, 0.2], [0.5, 0.22, 0.55], [0.2, 0.45, 0.18], [0.95, 0.4, 0.15],
+      ];
+      function martCh(x, z) {
+        return inB(x, z) ? W.ch[cellIdx(x, z)] : "#";
+      }
+      // walkable side of a cell (for things that face the aisle), [dx, dz] or null
+      function martFace(x, z) {
+        for (const [dx, dz] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (inB(x + dx, z + dz) && W.walk[cellIdx(x + dx, z + dz)]) return [dx, dz];
+        return null;
+      }
+      function martDraw(b, c, x, z, mx, mz, i, v, th) {
+        const h = (x * 73 + z * 151) % 997,
+          MET = [0.74, 0.76, 0.79].map((q) => q * v),
+          DK = [0.16, 0.16, 0.18],
+          GRN = [0.16, 0.55, 0.3],
+          WH = [0.93, 0.93, 0.91].map((q) => q * v),
+          BOX = th.crate.map((q) => q * v);
+        if (c === "J") {
+          // pallet rack: blue uprights, orange beams, wrapped goods on 3 levels (filled → no see-through)
+          const UP = [0.17, 0.3, 0.6], BM = [0.94, 0.5, 0.1], D = 1.6;
+          for (const ox of [-0.95, 0.95]) for (const oz of [-D / 2 + 0.05, D / 2 - 0.05]) b.box(mx + ox, 1.8, mz + oz, 0.1, 3.6, 0.1, UP, 0);
+          for (const yy of [1.2, 2.4, 3.55]) for (const oz of [-D / 2 + 0.05, D / 2 - 0.05]) b.box(mx, yy, mz + oz, 2.0, 0.12, 0.08, BM, 0);
+          b.box(mx, 1.8, mz, 1.86, 3.5, 0.04, [0.3, 0.32, 0.36], 0); // mesh back panel
+          for (let L = 0; L < 3; L++) {
+            const y0 = 0.06 + L * 1.2;
+            b.box(mx, y0 + 0.06, mz, 1.8, 0.12, D - 0.12, [0.62, 0.46, 0.28], 3); // pallet
+            const k = (h + L * 3) % 4,
+              col = k === 0 ? [0.85, 0.86, 0.9] : k === 1 ? BOX : k === 2 ? [0.62, 0.78, 0.52] : [0.88, 0.72, 0.42];
+            b.box(mx - 0.45, y0 + 0.65, mz, 0.9, 1.06, D, col, k === 1 ? 3 : 0);
+            b.box(mx + 0.47, y0 + 0.65, mz, 0.86, 1.06, D, col.map((q) => q * 0.92), k === 1 ? 3 : 0);
+          }
+        } else if (c === "q") {
+          // forklift: west cell = body + seat + overhead guard, east cell = mast + forks + pallet (or along z)
+          const alongX = martCh(x - 1, z) === "q" || martCh(x + 1, z) === "q",
+            rear = alongX ? martCh(x + 1, z) === "q" : martCh(x, z + 1) === "q",
+            f = alongX ? [1, 0] : [0, 1],
+            Y = [0.96, 0.74, 0.08],
+            P = (a, y, cz, sa, sy, sc, col, md) => b.box(mx + f[0] * a + f[1] * cz, y, mz + f[1] * a + f[0] * cz, f[0] ? sa : sc, sy, f[0] ? sc : sa, col, md || 0);
+          if (rear) {
+            P(0.1, 0.6, 0, 1.7, 0.9, 1.3, Y); // body
+            P(-0.75, 0.55, 0, 0.35, 0.8, 1.32, DK); // counterweight
+            P(0.05, 1.18, 0, 0.5, 0.25, 0.5, DK); // seat
+            P(-0.18, 1.45, 0, 0.12, 0.5, 0.5, DK);
+            for (const a of [-0.55, 0.85]) for (const cz of [-0.6, 0.6]) P(a, 1.55, cz, 0.07, 0.9, 0.07, DK); // guard posts
+            P(0.15, 1.98, 0, 1.5, 0.05, 1.3, [0.22, 0.22, 0.24]); // guard roof
+            for (const a of [-0.55, 0.6]) for (const cz of [-0.68, 0.68]) P(a, 0.22, cz, 0.44, 0.44, 0.16, [0.1, 0.1, 0.1]); // wheels
+          } else {
+            for (const cz of [-0.42, 0.42]) P(-0.75, 1.0, cz, 0.1, 2.0, 0.1, [0.3, 0.3, 0.33]); // mast
+            P(-0.75, 1.9, 0, 0.1, 0.1, 0.94, [0.3, 0.3, 0.33]);
+            P(-0.68, 0.55, 0, 0.06, 0.5, 0.9, DK); // carriage
+            for (const cz of [-0.28, 0.28]) P(-0.1, 0.08, cz, 1.15, 0.05, 0.12, DK); // forks
+            P(-0.1, 0.18, 0, 1.1, 0.14, 1.0, [0.62, 0.46, 0.28], 3); // pallet
+            P(-0.1, 0.62, 0, 1.0, 0.74, 0.9, BOX, 3); // cartons
+            P(-0.95, 0.22, 0.68, 0.44, 0.44, 0.16, [0.1, 0.1, 0.1]);
+            P(-0.95, 0.22, -0.68, 0.44, 0.44, 0.16, [0.1, 0.1, 0.1]);
+          }
+        } else if (c === "N") {
+          // delivery truck: cab at the end without a truck neighbour, white cargo box behind it
+          const alongZ = martCh(x, z - 1) === "N" || martCh(x, z + 1) === "N",
+            frontN = alongZ ? martCh(x, z - 1) !== "N" : martCh(x - 1, z) !== "N",
+            backN = alongZ ? martCh(x, z + 1) !== "N" : martCh(x + 1, z) !== "N",
+            outer = alongZ ? (martCh(x - 1, z) !== "N" ? -1 : 1) : martCh(x, z - 1) !== "N" ? -1 : 1,
+            fd = alongZ ? [0, -1] : [-1, 0], // forward (cab side)
+            sd = alongZ ? [outer, 0] : [0, outer]; // outer side
+          b.box(mx, 0.45, mz, CS, 0.5, CS, [0.2, 0.2, 0.22], 0); // chassis + skirt
+          b.box(mx, 0.12, mz, CS * 0.9, 0.24, CS * 0.9, [0.08, 0.08, 0.08], 0);
+          if (frontN) {
+            const RD = [0.84, 0.17, 0.13];
+            b.box(mx, 1.45, mz, CS, 1.9, CS, RD, 0); // cab
+            b.box(mx, 2.6, mz, CS, 0.6, CS, RD.map((q) => q * 0.85), 0); // roof deflector
+            b.box(mx + fd[0] * 1.005, 1.85, mz + fd[1] * 1.005, fd[0] ? 0.03 : 1.84, 0.7, fd[1] ? 0.03 : 1.84, [0.14, 0.2, 0.26], 0); // windscreen
+            b.box(mx + sd[0] * 1.005, 1.85, mz + sd[1] * 1.005, sd[0] ? 0.03 : 0.9, 0.55, sd[1] ? 0.03 : 0.9, [0.14, 0.2, 0.26], 0); // side window
+            b.box(mx + fd[0] * 1.01 + sd[0] * 0.7, 0.9, mz + fd[1] * 1.01 + sd[1] * 0.7, fd[0] ? 0.03 : 0.3, 0.18, fd[1] ? 0.03 : 0.3, [1, 0.95, 0.75], 1); // headlight
+            b.box(mx + fd[0] * 1.02, 0.55, mz + fd[1] * 1.02, fd[0] ? 0.08 : 2, 0.25, fd[1] ? 0.08 : 2, [0.25, 0.25, 0.27], 0); // bumper
+          } else {
+            b.box(mx, 1.8, mz, CS, 2.2, CS, WH, 0); // cargo box
+            b.box(mx + sd[0] * 1.005, 1.55, mz + sd[1] * 1.005, sd[0] ? 0.02 : CS, 0.3, sd[1] ? 0.02 : CS, GRN, 0); // brand stripe
+            b.box(mx + sd[0] * 1.005, 2.25, mz + sd[1] * 1.005, sd[0] ? 0.02 : CS, 0.5, sd[1] ? 0.02 : CS, [0.97, 0.97, 0.95], 0);
+            if (backN) b.box(mx - fd[0] * 1.005, 1.8, mz - fd[1] * 1.005, fd[0] ? 0.03 : 0.04, 2.1, fd[1] ? 0.03 : 0.04, [0.5, 0.5, 0.52], 0); // rear door seam
+          }
+          if (!frontN && (backN || martCh(x - fd[0] * 2, z - fd[1] * 2) !== "N" || h % 2 === 0))
+            b.box(mx + sd[0] * 0.92, 0.42, mz + sd[1] * 0.92, sd[0] ? 0.3 : 0.84, 0.84, sd[1] ? 0.3 : 0.84, [0.07, 0.07, 0.07], 0); // wheel
+          if (frontN) b.box(mx + sd[0] * 0.92, 0.42, mz + sd[1] * 0.92, sd[0] ? 0.3 : 0.84, 0.84, sd[1] ? 0.3 : 0.84, [0.07, 0.07, 0.07], 0);
+        } else if (c === "t") {
+          const alongX = martCh(x - 1, z) === "t" || martCh(x + 1, z) === "t",
+            G = [0.18, 0.45, 0.24].map((q) => q * v);
+          b.box(mx, 0.72, mz, alongX ? CS : 1.36, 1.14, alongX ? 1.36 : CS, G, 0);
+          b.box(mx, 1.33, mz, alongX ? CS : 1.4, 0.14, alongX ? 1.4 : CS, [0.1, 0.24, 0.13], 0); // lid
+          b.box(mx, 0.08, mz, alongX ? CS * 0.9 : 1.2, 0.16, alongX ? 1.2 : CS * 0.9, DK, 0);
+        } else if (c === "W") {
+          // feed sacks: crossed layers like a real stack
+          const SK = [0.8, 0.7, 0.52].map((q) => q * v), SK2 = [0.74, 0.62, 0.44].map((q) => q * v);
+          for (let L = 0; L < 3; L++) {
+            const rot = (L + h) % 2 === 1, n = L === 2 ? 2 : 3;
+            for (let k = 0; k < n; k++) {
+              const o = (k - (n - 1) / 2) * 0.58;
+              b.box(mx + (rot ? 0 : o), 0.2 + L * 0.4, mz + (rot ? o : 0), rot ? 1.6 : 0.54, 0.38, rot ? 0.54 : 1.6, k % 2 ? SK : SK2, 0);
+              b.box(mx + (rot ? 0 : o), 0.2 + L * 0.4, mz + (rot ? o : 0), rot ? 0.5 : 0.56, 0.12, rot ? 0.56 : 0.5, GRN, 0); // print band
+            }
+          }
+        } else if (c === "r") {
+          // gondola shelf: green plinth, steel back, 4 shelves of products on both sides, overstock cartons on top
+          const runZ = "rl".includes(martCh(x, z - 1)) || "rl".includes(martCh(x, z + 1)),
+            L = CS,
+            Bx = (a, y, cz, sa, sy, sc, col, md) => b.box(mx + (runZ ? a : cz), y, mz + (runZ ? cz : a), runZ ? sa : sc, sy, runZ ? sc : sa, col, md || 0);
+          Bx(0, 0.08, 0, 1.2, 0.16, L, GRN);
+          Bx(0, 1.25, 0, 0.08, 2.2, L, MET);
+          for (const side of [-1, 1])
+            for (let k = 0; k < 4; k++) {
+              const y0 = 0.16 + k * 0.52;
+              Bx(side * 0.33, y0 + 0.02, 0, 0.56, 0.04, L, MET);
+              Bx(side * 0.6, y0 + 0.05, 0, 0.04, 0.08, L, [0.98, 0.98, 0.98], 1); // price strip
+              for (let p = 0; p < 4; p++) {
+                const col = MART_PROD[(h + k * 7 + p * 3 + (side > 0 ? 5 : 0)) % MART_PROD.length];
+                Bx(side * 0.33, y0 + 0.27, -0.75 + p * 0.5, 0.54, 0.46, 0.48, col.map((q) => q * v));
+              }
+            }
+          Bx(0, 2.52, -0.48, 1.22, 0.36, 0.98, BOX, 3);
+          Bx(0, 2.52, 0.5, 1.22, 0.36, 0.96, BOX.map((q) => q * 0.93), 3);
+        } else if (c === "l") {
+          // endcap: red promo plinth + two layers of cans
+          b.box(mx, 0.15, mz, 1.8, 0.3, 1.8, [0.82, 0.16, 0.14], 0);
+          for (let L = 0; L < 2; L++)
+            for (let a = 0; a < 4; a++)
+              for (let cz = 0; cz < 4; cz++) {
+                const col = MART_PROD[(h + L * 2 + (a + cz) % 3) % 5];
+                const px = mx - 0.66 + a * 0.44, pz = mz - 0.66 + cz * 0.44;
+                b.box(px, 0.52 + L * 0.45, pz, 0.4, 0.44, 0.4, col, 0);
+                b.box(px, 0.52 + L * 0.45, pz, 0.36, 0.1, 0.36, [0.9, 0.9, 0.92], 0, 0.785);
+              }
+          b.box(mx, 1.19, mz, 0.9, 0.02, 0.6, [0.98, 0.85, 0.2], 1); // sale card
+        } else if (c === "z") {
+          // upright fridge: white cabinet, lit glass doors with products on every open side
+          b.box(mx, 1.0, mz, CS, 2.0, CS, WH, 0);
+          b.box(mx, 1.93, mz, CS + 0.02, 0.14, CS + 0.02, GRN, 0);
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (!(inB(x + dx, z + dz) && W.walk[cellIdx(x + dx, z + dz)])) continue;
+            const fx = mx + dx * 1.01, fz = mz + dz * 1.01, F = (a, y, sa, sy, col, md, off) =>
+              b.box(fx + dx * (off || 0) + (dz ? a : 0), y, fz + dz * (off || 0) + (dx ? a : 0), dx ? 0.02 : sa, sy, dz ? 0.02 : sa, col, md);
+            F(0, 0.95, 1.84, 1.6, [0.62, 0.84, 0.95], 1); // glass (lit)
+            for (let k = 0; k < 4; k++)
+              for (let p = 0; p < 4; p++) F(-0.66 + p * 0.44, 0.3 + k * 0.4, 0.34, 0.26, MART_PROD[(h + k * 3 + p) % MART_PROD.length], 0, 0.012);
+            for (const a of [-0.93, 0, 0.93]) F(a, 0.95, 0.06, 1.64, [0.82, 0.84, 0.86], 0, 0.02); // door frames
+          }
+        } else if (c === "i") {
+          b.box(mx, 0.42, mz, 1.9, 0.84, 1.9, WH, 0);
+          b.box(mx, 0.87, mz, 1.94, 0.06, 1.94, [0.6, 0.62, 0.66], 0);
+          b.box(mx, 0.88, mz, 1.7, 0.04, 1.7, [0.62, 0.84, 0.95], 1);
+          for (let a = 0; a < 3; a++) for (let cz = 0; cz < 3; cz++) b.box(mx - 0.55 + a * 0.55, 0.905, mz - 0.55 + cz * 0.55, 0.36, 0.01, 0.36, MART_PROD[(h + a + cz * 2) % MART_PROD.length], 0);
+          b.box(mx, 0.3, mz + 0.96, 1.7, 0.2, 0.02, GRN, 0);
+        } else if (c === "o") {
+          // meat counter: steel base, sloped glass, red trays
+          const f = martFace(x, z) || [0, 1];
+          b.box(mx, 0.42, mz, CS, 0.84, CS, [0.84, 0.86, 0.88], 0);
+          b.box(mx, 0.86, mz, CS - 0.1, 0.04, CS - 0.1, [0.95, 0.95, 0.95], 0);
+          for (let k = 0; k < 4; k++) b.box(mx + (f[1] ? -0.7 + k * 0.47 : 0), 0.9, mz + (f[0] ? -0.7 + k * 0.47 : 0), f[1] ? 0.4 : 1.2, 0.05, f[0] ? 0.4 : 1.2, k % 2 ? [0.78, 0.18, 0.2] : [0.9, 0.42, 0.42], 0);
+          b.box(mx + f[0] * 0.55, 1.03, mz + f[1] * 0.55, f[0] ? 0.04 : CS, 0.34, f[1] ? 0.04 : CS, [0.66, 0.86, 0.96], 1, 0, f[1] * 0.5, -f[0] * 0.5); // sloped glass
+          b.box(mx - f[0] * 0.4, 1.15, mz - f[1] * 0.4, f[0] ? 0.9 : CS, 0.1, f[1] ? 0.9 : CS, [0.84, 0.86, 0.88], 0);
+        } else if (c === "u") {
+          // produce table: wooden base, front crates low, back crates high
+          const f = martFace(x, z) || [0, 1], W2 = [0.58, 0.4, 0.22].map((q) => q * v);
+          b.box(mx, 0.35, mz, 1.9, 0.7, 1.9, W2, 3);
+          for (let a = 0; a < 2; a++)
+            for (let r = 0; r < 2; r++) {
+              const back = r === 0, oa = -0.47 + a * 0.94, or = back ? -0.47 : 0.47, y0 = back ? 0.95 : 0.78;
+              const px = mx + (f[1] ? oa : -f[0] * or), pz = mz + (f[0] ? oa : -f[1] * or);
+              b.box(px, y0 - 0.1, pz, 0.88, back ? 0.5 : 0.16, 0.88, W2.map((q) => q * 0.85), 3); // crate
+              b.box(px, y0 + 0.11, pz, 0.8, 0.08, 0.8, MART_FRUIT[(h + a * 3 + r * 5) % MART_FRUIT.length], 0); // fruit
+            }
+        } else if (c === "s") {
+          // checkout counter: body, black conveyor, register at the end
+          const runZ = "sm".includes(martCh(x, z - 1)) || "sm".includes(martCh(x, z + 1)),
+            Bx = (a, y, cz, sa, sy, sc, col, md) => b.box(mx + (runZ ? a : cz), y, mz + (runZ ? cz : a), runZ ? sa : sc, sy, runZ ? sc : sa, col, md || 0),
+            end = runZ ? !"sm".includes(martCh(x, z + 1)) : !"sm".includes(martCh(x + 1, z));
+          Bx(0, 0.46, 0, 0.9, 0.92, CS, [0.88, 0.89, 0.9]);
+          Bx(0.46, 0.3, 0, 0.02, 0.14, CS, GRN);
+          Bx(0, 0.95, end ? -0.35 : 0, 0.7, 0.06, end ? 1.3 : CS, [0.07, 0.07, 0.08]);
+          if (end) {
+            Bx(0.1, 1.06, 0.62, 0.36, 0.22, 0.3, [0.22, 0.22, 0.24]); // register
+            Bx(0.1, 1.34, 0.62, 0.34, 0.24, 0.04, [0.15, 0.4, 0.6], 1); // screen
+            Bx(-0.3, 1.12, 0.75, 0.1, 0.24, 0.1, [0.3, 0.3, 0.32]); // card terminal
+          }
+        } else if (c === "m") {
+          const runZ = "sm".includes(martCh(x, z - 1)) || "sm".includes(martCh(x, z + 1)),
+            Bx = (a, y, cz, sa, sy, sc, col, md) => b.box(mx + (runZ ? a : cz), y, mz + (runZ ? cz : a), runZ ? sa : sc, sy, runZ ? sc : sa, col, md || 0);
+          Bx(0, 0.75, 0, 0.06, 1.5, 1.6, MET);
+          for (const side of [-1, 1])
+            for (let k = 0; k < 4; k++) {
+              Bx(side * 0.22, 0.12 + k * 0.38, 0, 0.42, 0.03, 1.6, MET);
+              for (let p = 0; p < 5; p++) Bx(side * 0.22, 0.24 + k * 0.38, -0.64 + p * 0.32, 0.38, 0.2, 0.26, MART_PROD[(h + k * 2 + p + (side > 0 ? 4 : 0)) % MART_PROD.length]);
+            }
+          Bx(0, 1.48, 0, 0.5, 0.06, 1.62, [0.98, 0.3, 0.55], 1);
+        } else if (c === "d") {
+          // two shopping trolleys made of bars (bullets pass between the wires)
+          const RD = [0.84, 0.16, 0.14], WIRE = [0.76, 0.78, 0.82];
+          for (const ox of [-0.42, 0.42]) {
+            const X = mx + ox;
+            for (const cz of [-0.38, 0.38]) for (const cx of [-0.22, 0.22]) b.box(X + cx, 0.06, mz + cz, 0.06, 0.12, 0.06, DK, 0); // wheels
+            for (const cx of [-0.24, 0.24]) b.box(X + cx, 0.16, mz, 0.04, 0.04, 0.8, WIRE, 0);
+            for (const yy of [0.42, 0.66, 0.9]) {
+              for (const cx of [-0.27, 0.27]) b.box(X + cx, yy, mz, 0.03, 0.03, 0.9, WIRE, 0);
+              for (const cz of [-0.45, 0.45]) b.box(X, yy, mz + cz, 0.56, 0.03, 0.03, WIRE, 0);
+            }
+            for (const cx of [-0.27, 0.27]) for (const cz of [-0.45, 0.45]) b.box(X + cx, 0.55, mz + cz, 0.03, 0.75, 0.03, WIRE, 0);
+            b.box(X, 0.4, mz, 0.5, 0.02, 0.86, WIRE, 0);
+            b.box(X, 1.0, mz + 0.52, 0.56, 0.05, 0.05, RD, 0); // handle
+          }
+        }
+      }
+      // floors (store tiles stay the theme floor; warehouse concrete, dock + parking asphalt), door frames, shop sign
+      const MART_FONT = {
+        F: ["1111", "1000", "1110", "1000", "1000"],
+        A: ["0110", "1001", "1111", "1001", "1001"],
+        R: ["1110", "1001", "1110", "1010", "1001"],
+        M: ["10001", "11011", "10101", "10001", "10001"],
+        T: ["11111", "00100", "00100", "00100", "00100"],
+        " ": ["00", "00", "00", "00", "00"],
+      };
+      function martDecor(b, th) {
+        const w = W.w, h = W.h;
+        // zones: find the two long horizontal walls (store front + back) and the warehouse wall
+        let back = -1, front = -1;
+        for (let z = 1; z < h - 1; z++) {
+          let n = 0;
+          for (let x = 0; x < w; x++) if (W.ch[cellIdx(x, z)] === "#") n++;
+          if (n > w * 0.6) back < 0 ? (back = z) : (front = z);
+        }
+        if (back < 0 || front < 0) return;
+        let whX = -1;
+        for (let x = 2; x < w - 2 && whX < 0; x++) {
+          let n = 0;
+          for (let z = 1; z < back; z++) if (W.ch[cellIdx(x, z)] === "#") n++;
+          if (n >= Math.ceil((back - 1) / 2)) whX = x;
+        }
+        const ov = (x0, z0, x1, z1, col, md) => b.box(((x0 + x1 + 1) / 2) * CS, 0.003, ((z0 + z1 + 1) / 2) * CS, (x1 - x0 + 1) * CS, 0.006, (z1 - z0 + 1) * CS, col, md || 0);
+        const ASP = [0.3, 0.31, 0.32], CON = [0.6, 0.6, 0.58];
+        ov(1, front + 1, w - 2, h - 2, ASP); // parking lot
+        if (whX > 0) {
+          ov(1, 1, whX - 1, back - 1, CON, 2); // warehouse concrete
+          ov(whX + 1, 1, w - 2, back - 1, ASP); // loading dock
+        }
+        // parking: white bays beside every car, dashed yellow lane, zebra crossing in front of the main doors
+        const WL = [0.95, 0.95, 0.92], YL = [0.96, 0.78, 0.12];
+        for (let z = front + 1; z < h - 1; z++)
+          for (let x = 1; x < w - 1; x++) {
+            const c = W.ch[cellIdx(x, z)];
+            if (c === "v") for (const s of [-1, 1]) b.box(x * CS + CS / 2 + s * 1.0, 0.012, z * CS + CS / 2, 0.1, 0.004, CS * 0.95, WL, 0);
+          }
+        const laneZ = Math.round((front + h) / 2) * CS;
+        for (let xx = 2; xx < w * CS - 2; xx += 3) b.box(xx, 0.012, laneZ, 1.6, 0.004, 0.14, YL, 0);
+        // dock: yellow safety line along the warehouse / store wall
+        if (whX > 0) b.box(((whX + 1 + w - 1) / 2) * CS, 0.012, back * CS - 0.35, (w - whX - 2) * CS, 0.004, 0.18, YL, 0);
+        // door frames: every short gap in a wall line gets a lintel (visual only, above head height)
+        const isWall = (x, z) => inB(x, z) && W.ch[cellIdx(x, z)] === "#";
+        const done = new Set();
+        for (let z = 1; z < h - 1; z++)
+          for (let x = 1; x < w - 1; x++) {
+            const i = cellIdx(x, z);
+            if (done.has(i) || !W.walk[i] || W.ch[i] !== ".") continue;
+            for (const [dx, dz] of [[1, 0], [0, 1]]) {
+              if (isWall(x + dz, z + dx) || isWall(x - dz, z - dx)) continue; // both sides across the gap must be open
+              if (!isWall(x - dx, z - dz)) continue;
+              let n = 0;
+              while (n < 5 && inB(x + dx * n, z + dz * n) && W.ch[cellIdx(x + dx * n, z + dz * n)] === "." && !isWall(x + dx * n + dz, z + dz * n + dx) && !isWall(x + dx * n - dz, z + dz * n - dx)) n++;
+              if (n < 1 || n > 4 || !isWall(x + dx * n, z + dz * n)) continue;
+              for (let k = 0; k < n; k++) done.add(cellIdx(x + dx * k, z + dz * k));
+              const cx = (x + (dx * n) / 2 + (dz ? 0.5 : 0)) * CS + (dx ? 0 : 0),
+                cz = (z + (dz * n) / 2 + (dx ? 0.5 : 0)) * CS,
+                len = n * CS,
+                outer = z === front && dx ? 1 : 0;
+              const ccx = dx ? x * CS + len / 2 : x * CS + CS / 2,
+                ccz = dz ? z * CS + len / 2 : z * CS + CS / 2;
+              b.box(ccx, (3.4 + WALL_H) / 2, ccz, dx ? len : CS, WALL_H - 3.4, dz ? len : CS, th.wall, th.wallMode ?? 2);
+              b.box(ccx, 3.36, ccz, dx ? len : CS + 0.06, 0.08, dz ? len : CS + 0.06, [0.4, 0.42, 0.45], 0);
+              if (dx && (z === back || z === front) && n <= 2 && z === back) {
+                // plastic strip curtain over the warehouse / back doors (hangs above head height)
+                for (let k = 0; k < n * 6; k++) b.box(x * CS + 0.17 + k * 0.33, 2.85, z * CS + CS / 2, 0.22, 1.0, 0.02, [0.78, 0.86, 0.9], 0);
+              }
+              if (outer && n >= 3) {
+                // main entrance: shop sign "FARM MART" on the outside of the lintel
+                const text = "FARM MART", px = 0.17;
+                let tw = 0;
+                for (const ch of text) tw += (MART_FONT[ch][0].length + 1) * px;
+                tw -= px;
+                const fz = (z + 1) * CS + 0.06;
+                b.box(ccx, 4.2, fz - 0.02, tw + 0.6, 1.3, 0.05, [0.97, 0.97, 0.95], 0);
+                b.box(ccx, 4.2, fz - 0.03, tw + 0.8, 1.42, 0.04, GRN_SIGN, 0);
+                let ox = ccx - tw / 2;
+                for (const ch of text) {
+                  const g = MART_FONT[ch];
+                  g.forEach((row, ry) =>
+                    row.split("").forEach((p, rx) => {
+                      if (p === "1") b.box(ox + rx * px + px / 2, 4.2 + 2 * px - ry * px, fz, px * 0.92, px * 0.92, 0.04, ch === " " ? GRN_SIGN : SIGN_COL[text.indexOf(ch) % 2], 1);
+                    }),
+                  );
+                  ox += (g[0].length + 1) * px;
+                }
+              }
+            }
+          }
+        // planters under the parking bushes (also bullet shapes of that cell)
+        for (let z = 1; z < h - 1; z++)
+          for (let x = 1; x < w - 1; x++) {
+            const i = cellIdx(x, z);
+            if (W.ch[i] !== "b" || z <= front) continue;
+            W.shotCur = i;
+            b.box(x * CS + CS / 2, 0.18, z * CS + CS / 2, 1.7, 0.36, 1.5, [0.66, 0.64, 0.6], 2);
+            W.shotCur = -1;
+          }
+      }
+      const GRN_SIGN = [0.14, 0.5, 0.28],
+        SIGN_COL = [[0.9, 0.18, 0.14], [0.14, 0.5, 0.28]];
       const PIX = {
         A: ["01110", "10001", "11111", "10001", "10001"],
         B: ["11110", "10001", "11110", "10001", "11110"],
@@ -7827,14 +8285,14 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               if (c !== "M") b.box(mx, FLOOR_Y - 0.15, mz, CS + 0.08, 0.14, CS + 0.08, trim, 0);
               b.box(mx, TALL_H + 0.08, mz, CS + 0.14, 0.16, CS + 0.14, th.top || trim, 0);
             } else if (c === "F" || c === "R") {
-              const wood = [0.56, 0.42, 0.27].map((q) => q * v);
+              const wood = (th.slab || [0.56, 0.42, 0.27]).map((q) => q * v); // v5.11: steel mezzanine in Farm Mart
               b.box(mx, FLOOR_Y - 0.15, mz, CS, 0.3, CS, wood, 3);
               if (c === "R") {
                 b.box(mx, (FLOOR_Y - 0.3) / 2, mz, 0.2, FLOOR_Y - 0.3, 0.2, [0.4, 0.3, 0.2], 3); // support post
                 // v5.9.2: thin rail along the open sides (same box as the collision rail)
                 for (const rb of (W.rails && W.rails[i]) || []) {
                   const rx = (rb[0] + rb[1]) / 2, rz = (rb[2] + rb[3]) / 2, wx = rb[1] - rb[0], wz = rb[3] - rb[2];
-                  b.box(rx, FLOOR_Y + RAIL_H / 2, rz, wx, RAIL_H, wz, th.wall.map((q) => q * 0.85 * v), 2);
+                  b.box(rx, FLOOR_Y + RAIL_H / 2, rz, wx, RAIL_H, wz, th.rail || th.wall.map((q) => q * 0.85 * v), th.rail ? 0 : 2);
                   b.box(rx, FLOOR_Y + RAIL_H + 0.03, rz, wx + 0.06, 0.06, wz + 0.06, [0.3, 0.22, 0.14], 0);
                 }
               }
@@ -7877,6 +8335,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   oz = (((x * 5 + z * 11 + k * 19) % 13) / 13 - 0.5) * 1.6;
                 b.box(mx + ox, 0.22, mz + oz, 0.08, 0.44, 0.08, gr.map((q) => q * (0.9 + k * 0.04)), 0, k);
               }
+            } else if (MART_T.has(c)) {
+              martDraw(b, c, x, z, mx, mz, i, v, th); // v5.11 Farm Mart props
             } else if (c === "A" || c === "B")
               b.box(
                 mx,
@@ -7889,13 +8349,21 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                 0,
               );
           }
+        W.shotCur = -1;
+        if (W.themeKey === "mart") martDecor(b, th); // v5.11 floors, door frames, shop sign
         for (const [L, pts, cen] of [
           ["A", W.siteA, W.siteAC],
           ["B", W.siteB, W.siteBC],
         ]) {
           if (!pts.length) continue;
-          const sx = cen[0],
-            sz = cen[1];
+          // v5.11: the site sign stands on the site tile nearest to the centre (never inside a prop)
+          let sp = cen, sd = 1e9;
+          for (const p of pts) {
+            const d = (p[0] - cen[0]) ** 2 + (p[1] - cen[1]) ** 2;
+            if (d < sd) (sd = d), (sp = p);
+          }
+          const sx = sp[0],
+            sz = sp[1];
           LT.push({
             x: sx,
             y: 4.0,
@@ -8002,6 +8470,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                     ? "rgba(170,130,80,0.75)"
                     : "LcGjn".includes(ch)
                     ? "rgba(120,95,65,0.55)"
+                    : "JNtrz".includes(ch)
+                    ? "rgba(150,165,190,0.8)" // v5.11 Farm Mart: racks, truck, shelves, fridges
+                    : "qWlioumsd".includes(ch)
+                    ? "rgba(170,130,80,0.7)"
                     : "xXKPv".includes(ch)
                     ? "rgba(170,130,80,0.75)"
                     : ch === "A" || ch === "B"
@@ -10335,10 +10807,13 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         K: "metal", v: "metal",
         k: "stone", I: "stone", Y: "stone", Z: "stone",
         b: "leaf", y: "hay", n: "cloth", V: "glass", w: "water",
+        // v5.11 Farm Mart
+        J: "metal", q: "metal", N: "metal", t: "metal", W: "cloth", r: "metal", l: "metal", z: "glass",
+        i: "metal", o: "glass", u: "wood", s: "metal", m: "metal", d: "metal",
       };
       const GF_MAT_THEME = {
         dust: ["sand", "stone"], snow: ["snow", "wood"], docks: ["stone", "stone"], jungle: ["dirt", "stone"],
-        neon: ["stone", "stone"], library: ["wood", "wood"], valley: ["dirt", "stone"],
+        neon: ["stone", "stone"], library: ["wood", "wood"], valley: ["dirt", "stone"], mart: ["stone", "stone"],
       };
       function gfThemeMat(i) {
         const t = GF_MAT_THEME[W.themeKey];
@@ -22991,6 +23466,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          · props win if anyone survives the timer · hunters win when every prop is found · roles swap every round
          ===================================================================== */
       const PH_LIB_OK = new Set(["Crate", "Small Crate", "Bucket", "Chair", "Table", "Potted Plant", "Trash Can", "Box Stack", "Stool", "Bench", "Sack", "Watering Can"]);
+      // v5.11: Farm Mart uses shop objects + these generic ones
+      const PH_MART_OK = new Set(["Crate", "Small Crate", "Bucket", "Traffic Cone", "Potted Plant", "Trash Can", "Box Stack", "Sack", "Bench", "Fire Hydrant", "Pumpkin", "Milk Can", "Gas Cylinder", "Lamp Post", "Small Tree", "Bush", "Stool", "Watering Can", "Tire Stack"]);
       const PH = {
         HIDE: 30,
         WHISTLE: 20,
@@ -23090,6 +23567,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             { n: "Book Cart", only: ["library"], p: [[0, 0.3, 0, 1.0, 0.05, 0.5, WD], [0, 0.62, 0, 1.0, 0.05, 0.5, WD], [-0.47, 0.47, 0, 0.05, 0.9, 0.5, WDD], [0.47, 0.47, 0, 0.05, 0.9, 0.5, WDD], [-0.2, 0.45, 0, 0.5, 0.25, 0.36, [0.5, 0.1, 0.09]], [0.2, 0.77, 0, 0.6, 0.25, 0.36, [0.12, 0.18, 0.38]]] },
             { n: "Grandfather Clock", only: ["library"], trunk: 0.3, p: [[0, 0.95, 0, 0.6, 1.9, 0.4, WDD], [0, 2.1, 0, 0.7, 0.4, 0.45, WD], [0, 2.1, -0.23, 0.42, 0.34, 0.02, [0.9, 0.86, 0.74], 1], [0, 1.1, -0.21, 0.3, 0.9, 0.02, [0.75, 0.6, 0.28]]] },
             { n: "Bust Statue", only: ["library"], p: [[0, 0.5, 0, 0.6, 1.0, 0.6, [0.74, 0.72, 0.68]], [0, 1.25, 0, 0.5, 0.5, 0.3, [0.36, 0.3, 0.22]], [0, 1.65, 0, 0.3, 0.34, 0.3, [0.36, 0.3, 0.22]]] },
+            // v5.11 Farm Mart props (added at the end: older prop numbers stay the same online)
+            { n: "Shopping Cart", only: ["mart"], p: [[0.22, 0.05, 0.36, 0.06, 0.1, 0.06, DK], [-0.22, 0.05, 0.36, 0.06, 0.1, 0.06, DK], [0.22, 0.05, -0.36, 0.06, 0.1, 0.06, DK], [-0.22, 0.05, -0.36, 0.06, 0.1, 0.06, DK], [0, 0.2, 0, 0.5, 0.04, 0.85, MET], [0, 0.62, 0, 0.56, 0.5, 0.9, [0.72, 0.75, 0.78]], [0, 0.88, 0, 0.6, 0.03, 0.94, MET], [0, 0.96, 0.5, 0.56, 0.05, 0.05, RD]] },
+            { n: "Basket Stack", only: ["mart"], p: [[0, 0.15, 0, 0.5, 0.3, 0.35, RD], [0, 0.31, 0, 0.53, 0.04, 0.38, [0.6, 0.12, 0.1]], [0, 0.4, 0, 0.5, 0.14, 0.35, RD], [0, 0.48, 0, 0.53, 0.03, 0.38, [0.6, 0.12, 0.1]]] },
+            { n: "Can Pyramid", only: ["mart"], p: [[0, 0.12, 0, 0.72, 0.24, 0.26, [0.85, 0.2, 0.15]], [0, 0.36, 0, 0.48, 0.24, 0.26, [0.96, 0.8, 0.2]], [0, 0.6, 0, 0.24, 0.24, 0.26, [0.2, 0.45, 0.8]], [0, 0.12, 0, 0.72, 0.06, 0.27, WH]] },
+            { n: "Watermelon", only: ["mart"], p: [[0, 0.2, 0, 0.56, 0.38, 0.42, [0.16, 0.45, 0.18]], [0, 0.2, 0, 0.5, 0.4, 0.44, [0.22, 0.55, 0.22], 0, R45], [0, 0.41, 0, 0.06, 0.04, 0.06, GRD]] },
+            { n: "Egg Cartons", only: ["mart"], p: [[0, 0.05, 0, 0.42, 0.1, 0.3, [0.86, 0.79, 0.66]], [0, 0.15, 0, 0.42, 0.1, 0.3, [0.8, 0.73, 0.6]], [0, 0.25, 0, 0.42, 0.1, 0.3, [0.86, 0.79, 0.66]], [0, 0.31, 0, 0.36, 0.02, 0.26, [0.95, 0.95, 0.9]]] },
+            { n: "Cereal Boxes", only: ["mart"], p: [[-0.13, 0.2, 0, 0.22, 0.4, 0.1, [0.96, 0.75, 0.15]], [0.13, 0.2, 0, 0.22, 0.4, 0.1, [0.2, 0.5, 0.86]], [0, 0.47, 0, 0.22, 0.14, 0.1, [0.9, 0.25, 0.2]]] },
+            { n: "Water Pack", only: ["mart"], p: [[0, 0.15, 0, 0.5, 0.3, 0.34, [0.56, 0.78, 0.96]], [0, 0.31, 0, 0.42, 0.03, 0.28, [0.2, 0.45, 0.82]], [0, 0.33, 0, 0.14, 0.03, 0.3, WH]] },
+            { n: "Wet Floor Sign", only: ["mart"], p: [[0, 0.32, 0.08, 0.34, 0.62, 0.03, [0.98, 0.85, 0.1]], [0, 0.32, -0.08, 0.34, 0.62, 0.03, [0.98, 0.85, 0.1]], [0, 0.4, 0.1, 0.16, 0.16, 0.01, DK]] },
+            { n: "Price Board", only: ["mart"], p: [[0, 0.45, 0, 0.5, 0.7, 0.05, [0.12, 0.14, 0.13]], [0, 0.45, 0, 0.56, 0.76, 0.03, WD], [0, 0.6, 0.03, 0.3, 0.05, 0.01, WH], [0, 0.45, 0.03, 0.22, 0.05, 0.01, [0.98, 0.85, 0.2]]] },
+            { n: "Milk Crate", only: ["mart"], p: [[0, 0.15, 0, 0.45, 0.3, 0.45, [0.2, 0.45, 0.85]], [0, 0.31, 0, 0.4, 0.03, 0.4, WH], [0.1, 0.36, 0.1, 0.12, 0.1, 0.12, WH], [-0.1, 0.36, -0.08, 0.12, 0.1, 0.12, WH]] },
             { n: "Anchor Rope", only: ["docks", "harbor"], p: [[0, 0.12, 0, 0.8, 0.24, 0.8, [0.75, 0.62, 0.4]], [0, 0.12, 0, 0.8, 0.24, 0.8, [0.75, 0.62, 0.4], 0, R45], [0, 0.26, 0, 0.3, 0.04, 0.3, [0.4, 0.33, 0.22]]] },
           ];
           for (const c of L) {
@@ -23121,6 +23609,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           const c = this.CAT[i],
             th = MAPS[G.mapIdx] ? MAPS[G.mapIdx].theme : "";
           if (th === "library" && c && !c.only && !PH_LIB_OK.has(c.n)) return false; // v4.9 indoor props only
+          if (th === "mart" && c && !c.only && !PH_MART_OK.has(c.n)) return false; // v5.11 shop props
           return !!c && (!c.only || c.only.includes(th));
         },
         randType(rng, not) {
@@ -24240,6 +24729,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.11",
+          date: "2026-11-26",
+          title: "New map: Farm Mart",
+          items: [
+            "New map: Farm Mart — an animal supermarket by day (about 76 × 64 m), playable in every mode including Counter Type",
+            "Bomb sites far apart: A = Warehouse (top-left) with pallet racks, a forklift and a mezzanine · B = Checkouts (bottom-right)",
+            "T start in the parking lot, CT start at the loading dock with a delivery truck · staff corridor and back door for quick CT rotations",
+            "Aisles of shelves, glass fridges, chest freezers, a meat counter, fruit & vegetable tables, can displays, feed sacks and shopping trolleys",
+            "Office balcony above the checkouts and a mezzanine above the warehouse — reached by stairs",
+            "Prop Hunt on this map uses shop objects: shopping carts, basket stacks, can pyramids, watermelons, egg cartons, cereal boxes, water packs, wet-floor signs and more",
+          ],
+        },
+        {
           v: "5.10",
           date: "2026-11-26",
           title: "Game Feel",
@@ -24725,7 +25227,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             <tr><td><b>Neon City</b></td><td>Night streets glowing with neon</td></tr>
             <tr><td><b>Grand Valley</b></td><td>Huge countryside · 2-storey houses, stairs, towers</td></tr>
             <tr><td><b>Dust II</b></td><td>CS:GO classic layout · Long A, Catwalk, Mid, B Tunnels</td></tr>
-            <tr><td><b>Midnight Library</b></td><td>Dark library at night · A Reading Hall (top-left), B Rare Books Vault (bottom-right), Grand Atrium with a mezzanine — use a 🔦 flashlight</td></tr></table>
+            <tr><td><b>Midnight Library</b></td><td>Dark library at night · A Reading Hall (top-left), B Rare Books Vault (bottom-right), Grand Atrium with a mezzanine — use a 🔦 flashlight</td></tr>
+            <tr><td><b>Farm Mart</b></td><td>Animal supermarket by day · A Warehouse (top-left), B Checkouts (bottom-right), aisles, freezers, office balcony and a parking lot</td></tr></table>
             <p>Medkits, armor and armor patches respawn at fixed spots.</p>`,
         },
         {
