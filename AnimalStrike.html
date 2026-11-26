@@ -4169,14 +4169,18 @@ void main(){
           pr = 0,
           cw0 = 0,
           ch0 = 0;
-        // Render the imported factory and actors in one depth-tested world pass.
+        // v5.12.2: the Blender model is drawn as a colour backdrop in its own scene. Depth for the
+        // characters is rebuilt from the grid geometry (the same shapes used for collision and bullets),
+        // so nothing in the GLB can hide players.
+        const externalScene = new THREE.Scene();
         const externalWorld = new THREE.Group();
-        externalWorld.visible = false;
+        externalScene.add(externalWorld);
         const extAmbient = new THREE.HemisphereLight(0xe4efff, 0x7d7770, 1.45);
         const extSun = new THREE.DirectionalLight(0xfff6df, 1.65);
         extSun.position.set(22, 38, 17);
         externalWorld.add(extAmbient, extSun);
         const externalFog = new THREE.FogExp2(0xbcc9d6, 0.008);
+        externalScene.fog = externalFog;
         let externalWanted = null, externalModel = null, externalLoading = null;
         let externalFailed = false;
         function selectExternalMap(url, w, h) {
@@ -4396,25 +4400,25 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           matBlur.uniforms.uDir.value = [dx, dy];
           pass(matBlur, dst);
         }
-        // The GLB does not have the instance attributes used by depth/bloom overrides.
+        // v5.12.2: GLB colour pass → clear depth → grid depth proxy (no colour) + characters.
         function renderMainWorld(f) {
-          const useExternal = !!(externalWanted && externalModel && !externalFailed);
+          const useExternal = !!(externalWanted && externalModel && !externalFailed && matStaticDepth);
+          if (!useExternal) {
+            renderer.render(world, cam);
+            return;
+          }
+          externalFog.color.setRGB(...f.fog.color);
+          externalFog.density = f.fog.density;
+          renderer.render(externalScene, cam);
+          renderer.state.buffers.depth.setMask(true);
+          renderer.clearDepth();
           const staticMesh = layers.static.mesh;
-          const staticVisible = staticMesh?.visible;
-          const previousFog = world.fog;
+          const staticMat = staticMesh ? staticMesh.material : null;
+          if (staticMesh) staticMesh.material = matStaticDepth;
           try {
-            if (useExternal) {
-              externalFog.color.setRGB(...f.fog.color);
-              externalFog.density = f.fog.density;
-              world.fog = externalFog;
-              externalWorld.visible = true;
-              if (staticMesh) staticMesh.visible = false;
-            }
             renderer.render(world, cam);
           } finally {
-            externalWorld.visible = false;
-            world.fog = previousFog;
-            if (useExternal && staticMesh) staticMesh.visible = staticVisible;
+            if (staticMesh) staticMesh.material = staticMat;
           }
         }
         function bloom(level, f) {
@@ -4474,6 +4478,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           uPC: { value: new Float32Array(24) },
           uNL: { value: 0 },
         });
+        let matStaticDepth = null; // v5.12.2 grid depth proxy under the Feedworks GLB
         let matStatic = null,
           matDyn = null,
           matVM = null,
@@ -4722,7 +4727,6 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               console.warn("[Renderer] Three.js init failed", e);
               return false;
             }
-            world.add(externalWorld);
             renderer.autoClear = false;
             renderer.sortObjects = false;
             renderer.info.autoReset = false;
@@ -4748,6 +4752,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               });
             matStatic = mk();
             matDyn = mk();
+            matStaticDepth = mk();
+            matStaticDepth.uniforms = matStatic.uniforms;
+            matStaticDepth.colorWrite = false;
             matVM = mk();
             matVM.uniforms.uSpec.value = 0.25;
             matDepth = new THREE.RawShaderMaterial({
@@ -24847,6 +24854,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.12.2",
+          date: "2026-11-26",
+          title: "Feedworks: players visible again",
+          items: ["Fixed: players and bots were invisible on Feedworks when the Blender map was loaded."],
+        },
         {
           v: "5.12.1",
           date: "2026-11-26",
