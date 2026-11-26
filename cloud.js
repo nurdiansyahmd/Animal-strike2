@@ -7,6 +7,7 @@
    - Without DATABASE_URL or without the "pg" package the game runs exactly as before
      (progress stays local in the browser)
    - v5.9.1: login valid for 24 h (SESSION_HOURS) · nickname stored with the account
+   - v5.9.3 anti-cheat: levels/unlocks checked here, BOT XP from server-measured time, suspicious reports flagged
    - v5.9 Accounts: Supabase Auth (Email/Password). The browser logs in with Supabase,
      the server verifies the access token (SUPABASE_URL + SUPABASE_ANON_KEY) and links it
      to a player row (players.auth_uid). Guest progress moves to the account the first
@@ -57,7 +58,10 @@ function migrate() {
     migrated = pool.query(
       `ALTER TABLE players ADD COLUMN IF NOT EXISTS auth_uid UUID;
        ALTER TABLE players ADD COLUMN IF NOT EXISTS email TEXT;
-       CREATE UNIQUE INDEX IF NOT EXISTS players_auth_uid_idx ON players (auth_uid);`)
+       CREATE UNIQUE INDEX IF NOT EXISTS players_auth_uid_idx ON players (auth_uid);
+       ALTER TABLE players ADD COLUMN IF NOT EXISTS flags INT NOT NULL DEFAULT 0;
+       ALTER TABLE matches ADD COLUMN IF NOT EXISTS humans INT;
+       ALTER TABLE match_players ADD COLUMN IF NOT EXISTS flag TEXT;`)
       .catch(e => { migrated = null; console.warn('[cloud] migration failed:', e.message); throw e; });
   return migrated;
 }
@@ -83,9 +87,38 @@ const authStatus = () => (!enabled ? 'OFF (needs Cloud Save)' : SB_URL && SB_KEY
 const MODES = ['tdm', 'bomb', 'zombie', 'type', 'ffa', 'prophunt', 'ghost'];
 const RESULTS = ['win', 'loss', 'draw'];
 const MIGRATE_MAX_XP = 7200;        // local progress imported once, capped at level 10
-const OFFLINE_MATCH_MAX_XP = 200;   // BOT / offline match
+const OFFLINE_MATCH_MAX_XP = 200;   // BOT / offline match (also limited by real play time, see offlineCap)
 const OFFLINE_DAY_MAX_XP = 3000;    // BOT / offline XP per day
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v || 0)));
+
+/* ---------------- anti-cheat: levels + unlocks (same numbers as the client) ---------------- */
+const MAX_LV = 100;
+function levelOf(xp) {
+  let lv = 1, rest = Math.max(0, xp | 0);
+  while (lv < MAX_LV && rest >= Math.min(3000, 400 + 100 * (lv - 1))) rest -= Math.min(3000, 400 + 100 * (lv - 1)), lv++;
+  return lv;
+}
+// key order must match the client tables (cosmetics travel as indexes in the equipment code)
+const SKIN_KEYS = ['none', 'desert', 'jungle', 'arctic', 'urban', 'crimson', 'cobalt', 'tiger', 'candy', 'toxic', 'gold', 'chrome', 'neon', 'dragon'];
+const SKIN_LV = [1, 2, 4, 7, 10, 14, 18, 24, 30, 38, 50, 65, 80, 95];
+const ACC_KEYS = ['none', 'party', 'shades', 'bandana', 'headset', 'flower', 'cowboy', 'tophat', 'beanie', 'viking', 'pirate', 'crown', 'halo'];
+const ACC_LV = [1, 3, 6, 9, 13, 17, 22, 28, 33, 40, 48, 58, 75];
+const ANIMAL_LV = { cat: 5, fox: 12, panda: 20 };
+const skinOk = (k, lv) => { const i = SKIN_KEYS.indexOf(k); return i >= 0 && SKIN_LV[i] <= lv; };
+const accOk = (k, lv) => { const i = ACC_KEYS.indexOf(k); return i >= 0 && ACC_LV[i] <= lv; };
+const animalOk = (k, lv) => !ANIMAL_LV[k] || lv >= ANIMAL_LV[k];
+// equipment code "XXX…~SA" (S = skin index, A = accessory index, base 36) → locked cosmetics replaced by "none"
+function cleanEqCode(ec, lv) {
+  if (typeof ec !== 'string' || ec.length > 32) return '';
+  const p = ec.split('~');
+  if (p.length < 2 || p[1].length < 2) return p[0];
+  let s = parseInt(p[1][0], 36), a = parseInt(p[1][1], 36);
+  if (!(s >= 0 && s < SKIN_KEYS.length) || SKIN_LV[s] > lv) s = 0;
+  if (!(a >= 0 && a < ACC_KEYS.length) || ACC_LV[a] > lv) a = 0;
+  return p[0] + '~' + s.toString(36) + a.toString(36);
+}
+// BOT / offline: XP grows with real (server-measured) play time — a 1-minute "match" can't give 200 XP
+const offlineCap = secs => Math.min(OFFLINE_MATCH_MAX_XP, Math.round(20 + (secs / 60) * 25));
 
 function calcXP(s, res, secs) {
   if (secs < 30) return 0;
@@ -94,10 +127,21 @@ function calcXP(s, res, secs) {
     Math.round(Math.min(secs / 60, 15) * 5);
 }
 // plausibility limits based on the real match time measured by the server
+// flag = why the report looked wrong (stored with the match for review / leaderboard exclusion)
 function clampStats(s, secs, mode) {
   const mins = Math.max(1, secs / 60), perMin = mode === 'zombie' ? 40 : 20, lim = Math.ceil(10 + mins * perMin);
-  const k = int(s.k, 0, lim), a = int(s.a, 0, lim);
-  return { k, a, d: int(s.d, 0, lim), hs: int(s.hs, 0, k), dmg: int(s.dmg, 0, (k + a + 5) * 800), mvp: int(s.mvp, 0, 30) };
+  const k = int(s.k, 0, lim), a = int(s.a, 0, lim), dmgCap = (k + a + 5) * 800;
+  const out = { k, a, d: int(s.d, 0, lim), hs: int(s.hs, 0, k), dmg: int(s.dmg, 0, dmgCap), mvp: int(s.mvp, 0, 30) };
+  const f = [];
+  if ((+s.k || 0) > lim) f.push('kills');
+  if ((+s.a || 0) > lim || (+s.d || 0) > lim) f.push('ad');
+  if ((+s.hs || 0) > (+s.k || 0)) f.push('hs>k');
+  if ((+s.dmg || 0) > dmgCap) f.push('dmg');
+  if ((+s.mvp || 0) > 30) f.push('mvp');
+  if (k >= 15 && out.hs === k && mode !== 'zombie') f.push('allhs');
+  if (k / mins > perMin * 0.75) f.push('rate');
+  out.flag = f.length ? f.join(',').slice(0, 60) : null;
+  return out;
 }
 
 /* ---------------- helpers ---------------- */
@@ -223,23 +267,26 @@ async function reset(id) {
 async function saveMatch(info, rows) {
   if (!rows.length) return new Map();
   return tx(async c => {
-    const m = await c.query('INSERT INTO matches (mode, map, online, duration) VALUES ($1,$2,$3,$4) RETURNING id',
-      [info.mode, String(info.map || '').slice(0, 40), !!info.online, Math.round(info.secs)]);
+    await migrate();
+    const m = await c.query('INSERT INTO matches (mode, map, online, duration, humans) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      [info.mode, String(info.map || '').slice(0, 40), !!info.online, Math.round(info.secs), info.humans || rows.length]);
     const mid = m.rows[0].id, gained = new Map();
     for (const r of rows) {
       let xp = calcXP(r, r.res, r.secs);
+      if (r.flag) xp = Math.round(xp / 2); // suspicious report: half XP (the stats are already clamped)
       if (!info.online) {
         // BOT / offline: capped per match and per day
         const q = await c.query('SELECT off_day = current_date AS today, off_xp FROM players WHERE id = $1 FOR UPDATE', [r.pid]);
         if (!q.rows[0]) continue;
         const used = q.rows[0].today ? q.rows[0].off_xp : 0;
-        xp = Math.max(0, Math.min(xp, OFFLINE_MATCH_MAX_XP, OFFLINE_DAY_MAX_XP - used));
+        xp = Math.max(0, Math.min(xp, offlineCap(r.secs), OFFLINE_DAY_MAX_XP - used));
         await c.query('UPDATE players SET off_day = current_date, off_xp = $2 WHERE id = $1', [r.pid, used + xp]);
       }
       await c.query(
-        `INSERT INTO match_players (match_id, player_id, result, kills, deaths, assists, hs, dmg, mvp, xp)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,
-        [mid, r.pid, r.res, r.k, r.d, r.a, r.hs, r.dmg, r.mvp, xp]);
+        `INSERT INTO match_players (match_id, player_id, result, kills, deaths, assists, hs, dmg, mvp, xp, flag)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
+        [mid, r.pid, r.res, r.k, r.d, r.a, r.hs, r.dmg, r.mvp, xp, r.flag || null]);
+      if (r.flag) await c.query('UPDATE players SET flags = flags + 1 WHERE id = $1', [r.pid]);
       await c.query(
         `UPDATE players SET xp = xp + $2, matches = matches + 1,
            wins = wins + $3, losses = losses + $4, draws = draws + $5,
@@ -280,4 +327,5 @@ async function health() {
 }
 
 if (enabled) migrate().catch(() => {});
-module.exports = { enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int };
+module.exports = { levelOf, skinOk, accOk, animalOk, cleanEqCode, SKIN_KEYS, ACC_KEYS,
+  enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int };

@@ -5097,7 +5097,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.9.2"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes
+      const GAME_VERSION = "5.9.3"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch)
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -14835,6 +14835,9 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       }
       function startMatch() {
         if (G.mode === "type" && !typeMapOk(G.mapIdx)) G.mapIdx = typeSafeMap(G.mapIdx);
+        try {
+          Cloud.offStart(); // v5.9.3
+        } catch (e) {}
         if (typeof Chat !== "undefined") Chat.clear();
         Snd.init();
         loadMap(G.mapIdx);
@@ -18466,7 +18469,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             });
             setEq(a, me ? EQ : this.peerEq[p.id] || DEF_EQ);
             if (me) {
-              a.animal = G.animal;
+              a.animal = ANIMALS[p.animal] ? p.animal : G.animal; // v5.9.3: the server-checked animal
               G.player = a;
             }
             G.actors.push(a);
@@ -19191,10 +19194,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           }
         },
         createProxy(e) {
-          const animal = ANIMAL_KEYS[e[18]] || "cow",
+          const mt = this.meta[e[0]],
+            rp = mt && mt.netId && this.room && this.room.players ? this.room.players.find((p) => p.id === mt.netId) : null, // v5.9.3
+            animal = rp && ANIMALS[rp.animal] ? rp.animal : ANIMAL_KEYS[e[18]] || "cow",
             team = TEAMS[e[19]] || "T",
-            zombie = !!(e[6] & 256),
-            mt = this.meta[e[0]];
+            zombie = !!(e[6] & 256);
           const a = makeActor({
             id: e[0],
             name: mt
@@ -24455,7 +24459,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         close() {
           $("news").classList.remove("show");
           try {
-            localStorage.setItem(this.KEY, GAME_VERSION);
+            localStorage.setItem(this.KEY, CHANGELOG[0].v); // v5.9.3: silent patches never re-open the news
           } catch (e) {}
         },
         // shown once per version when the player enters the lobby
@@ -24464,7 +24468,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           try {
             seen = localStorage.getItem(this.KEY);
           } catch (e) {}
-          if (seen === GAME_VERSION) return;
+          if (seen === CHANGELOG[0].v || seen === GAME_VERSION) return;
           const tryOpen = () => {
             if ($("pbModal").classList.contains("show") || $("authOv").classList.contains("show")) return setTimeout(tryOpen, 600); // wait for the login / nickname dialog
             if (UI.screen === "online" || UI.screen === "lobby") this.open();
@@ -24538,6 +24542,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       tab: "skin",
       lv() {
         try {
+          // v5.9.3: with Cloud Save the level comes from the server only (localStorage can be edited)
+          if (typeof Cloud !== "undefined" && Cloud.on && Cloud.srvXp !== null) return Profile.level(Cloud.srvXp).lv;
           return Profile.level(Profile.load().xp).lv;
         } catch (e) {
           return 1;
@@ -25285,6 +25291,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         } catch (e) {}
       },
       acct: null, // v5.9: { email } when logged in
+      srvXp: null, // v5.9.3: XP as reported by the server (used for unlocks)
+      // v5.9.3: BOT / offline match → the server starts its own clock (XP is based on real play time)
+      offStart() {
+        if (Net.online && !OnlineUI.local) return;
+        if (Net.ws && Net.ws.readyState === 1) Net.ws.send(JSON.stringify({ t: "offstart", mode: G.mode }));
+      },
       async auth() {
         if (!Net.ws || Net.ws.readyState !== 1) return;
         if (!Auth.mode) return; // v5.9: wait for the login popup
@@ -25303,6 +25315,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       // v5.9 logout: forget the account session state (a separate guest key, if any, is kept)
       forget() {
         this.on = false;
+        this.srvXp = null;
         this.acct = null;
         this.state = "local";
         this.pending = [];
@@ -25365,7 +25378,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         }
         this.on = true;
         this.state = "on";
-        if (m.profile) Profile.fromCloud(m.profile);
+        if (m.profile) {
+          this.srvXp = Math.max(0, +m.profile.xp || 0); // v5.9.3
+          Profile.fromCloud(m.profile);
+        }
         if (m.gained !== undefined && Profile.last && Profile.last.x && m.gained !== Profile.last.x.total && $("rprof"))
           UI.toast("☁ Saved · server XP: +" + m.gained, 2.5);
         this.flush();

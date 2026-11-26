@@ -9,6 +9,8 @@
    - v5.8 Cloud Save: XP + stats in PostgreSQL (Supabase) when DATABASE_URL is set (see cloud.js)
    - v5.9 Accounts: Supabase Auth login (Email/Password) when SUPABASE_URL + SUPABASE_ANON_KEY are set
    - v5.9.1: login valid for 24 h (env SESSION_HOURS) · nickname saved with the account
+   - v5.9.3 anti-cheat: server decides unlocks (animals / skins / accessories), times BOT matches itself,
+     only counts online matches with 2+ real players, flags suspicious host reports
    Run:  node server.js            (PORT env var to change port, default 8080)
    ===================================================================== */
 'use strict';
@@ -193,7 +195,58 @@ function leaveRoom(c) {
   if (r.hostId === c.id) { r.hostId = r.players.values().next().value; hostChanged = true; }
   broadcastRoom(r, { left: c.id, leftName: c.name, hostChanged });
 }
+
+/* ---------------- v5.9.3 anti-cheat helpers ---------------- */
+// level from a server profile → unlocks · the requested animal is re-applied (e.g. after login or a level-up)
+function setLevel(c, profile) {
+  if (!profile) return;
+  c.lv = cloud.levelOf(profile.xp);
+  if (applyAnimal(c)) { const r = c.room && rooms.get(c.room); if (r) broadcastRoom(r, {}); }
+}
+// level known by the server (from the database). Without Cloud Save nothing can be checked → everything allowed.
+const lvOf = c => (!cloud.enabled ? 999 : c.lv || 1);
+const acLog = (c, what) => {
+  const now = Date.now();
+  if (now - (c.acT || 0) < 10000) return; // max one log line per player every 10 s
+  c.acT = now;
+  console.warn('[anticheat] #' + c.id + ' ' + (c.name || '') + (c.pid ? ' (' + c.pid.slice(0, 8) + ')' : '') + ': ' + what);
+};
+// animal requested by the player → used only when unlocked (re-checked after login / level-up)
+function applyAnimal(c, want) {
+  if (want !== undefined) c.wantAnimal = want;
+  const k = c.wantAnimal;
+  if (!ANIMALS.includes(k)) return false;
+  const ok = cloud.animalOk(k, lvOf(c)), nk = ok ? k : (ANIMALS.includes(c.animal) && cloud.animalOk(c.animal, lvOf(c)) ? c.animal : 'cow');
+  if (!ok && c.pid) acLog(c, 'locked animal ' + k);
+  const changed = nk !== c.animal;
+  c.animal = nk;
+  return changed;
+}
+// cosmetics inside relayed game messages are re-checked against the real level of their owner
+function cleanRelay(c, d) {
+  if (!cloud.enabled || !d || typeof d !== 'object') return d;
+  if (d.k === 'eq' && d.eq && typeof d.eq === 'object') {
+    const lv = lvOf(c), e = Object.assign({}, d.eq);
+    if (e.skin !== undefined && !cloud.skinOk(e.skin, lv)) { if (e.skin !== 'none') acLog(c, 'locked skin ' + e.skin); e.skin = 'none'; }
+    if (e.acc !== undefined && !cloud.accOk(e.acc, lv)) { if (e.acc !== 'none') acLog(c, 'locked accessory ' + e.acc); e.acc = 'none'; }
+    return Object.assign({}, d, { eq: e });
+  }
+  if ((d.k === 'meta' || d.k === 'init') && Array.isArray(d.meta)) {
+    // host roster: [actorId, name, netId (= client id), equipment code]
+    const meta = d.meta.slice(0, 64).map(x => {
+      if (!Array.isArray(x)) return x;
+      const owner = clients.get(+x[2]);
+      const lv = owner ? lvOf(owner) : 1; // humans: their own level (bots, netId 0, keep their random cosmetics)
+      const ec = x[2] ? cloud.cleanEqCode(x[3], lv) : x[3];
+      return [x[0], x[1], x[2], ec];
+    });
+    return Object.assign({}, d, { meta });
+  }
+  return d;
+}
+
 function relay(c, to, d) {
+  d = cleanRelay(c, d); // v5.9.3
   const r = c.room && rooms.get(c.room); if (!r) return;
   const s = JSON.stringify({ t: 'msg', from: c.id, d });
   if (to === 'all') { for (const id of r.players) if (id !== c.id) clients.get(id).ws.send(s); }
@@ -225,7 +278,7 @@ function handle(c, m) {
       return;
     }
     case 'hello':
-      c.name = clean(m.name); c.named = true; if (ANIMALS.includes(m.animal)) c.animal = m.animal;
+      c.name = clean(m.name); c.named = true; if (ANIMALS.includes(m.animal)) applyAnimal(c, m.animal); // v5.9.3
       if (c.pid && cloud.enabled) cloud.setName(c.pid, c.name).catch(() => {}); // v5.9.1: nickname follows the account
       if (r) broadcastRoom(r, {}); return;
     case 'list': return send(c, { t: 'rooms', list: roomList(), lobby: lobbyUsers(), online: clients.size });
@@ -247,7 +300,7 @@ function handle(c, m) {
     case 'leave': leaveRoom(c); return send(c, { t: 'left' });
     case 'set':
       if (m.name) { c.name = clean(m.name); if (c.pid && cloud.enabled) cloud.setName(c.pid, c.name).catch(() => {}); }
-      if (ANIMALS.includes(m.animal)) c.animal = m.animal;
+      if (ANIMALS.includes(m.animal)) applyAnimal(c, m.animal); // v5.9.3
       if (m.team === 'T' || m.team === 'CT' || m.team === null) c.team = m.team;
       if (typeof m.ready === 'boolean') c.ready = m.ready;
       if (r) broadcastRoom(r, {}); return;
@@ -274,9 +327,15 @@ function handle(c, m) {
     case 'auth':
       if (!cloud.enabled) return send(c, { t: 'cloudErr', code: 'off' });
       if (c.authBusy) return;
+      if (Date.now() - (c.authT || 0) < 1500) return; // v5.9.3: login spam guard
+      c.authT = Date.now();
       c.authBusy = true;
       cloud.auth({ id: m.id, token: m.token, jwt: m.jwt, name: m.name || c.name, local: m.local })
-        .then(a => { c.pid = a.id; send(c, { t: 'cloud', id: a.id, token: a.token, profile: a.profile, acct: a.acct, linked: a.linked, name: a.name }); })
+        .then(a => {
+          c.pid = a.id;
+          setLevel(c, a.profile);
+          send(c, { t: 'cloud', id: a.id, token: a.token, profile: a.profile, acct: a.acct, linked: a.linked, name: a.name });
+        })
         .catch(e => {
           const code = ['auth', 'jwt', 'authoff', 'expired'].includes(e.code) ? e.code : 'db';
           if (code === 'db') console.warn('[cloud] auth error:', e.message);
@@ -296,32 +355,45 @@ function handle(c, m) {
         if (!p || !p.pid || p.room !== r.code || rows.some(y => y.pid === p.pid)) continue;
         const secs = (now - Math.max(r.startedAt, p.joinedAt || 0)) / 1000;
         const st = cloud.clampStats({ k: x[2], a: x[3], d: x[4], hs: x[5], dmg: x[6], mvp: x[7] }, secs, mode);
+        if (st.flag) acLog(c, 'suspicious report for #' + p.id + ': ' + st.flag);
         rows.push(Object.assign(st, { pid: p.pid, cid: p.id, res: cloud.RESULTS.includes(x[1]) ? x[1] : 'loss', secs }));
       }
-      cloud.saveMatchRetry({ mode, map: m.map, online: true, secs: matchSecs }, rows, gained => {
+      // v5.9.3: a full online match needs 2+ real players — alone (or with your own alt) it counts like a BOT match
+      const humans = rows.length, online = humans >= 2;
+      cloud.saveMatchRetry({ mode, map: m.map, online, secs: matchSecs, humans }, rows, gained => {
         for (const row of rows) {
           const p = clients.get(row.cid);
-          if (p && p.pid === row.pid) cloud.profile(row.pid).then(pr => send(p, { t: 'cloud', profile: pr, gained: gained.get(row.pid) || 0 })).catch(() => {});
+          if (p && p.pid === row.pid) cloud.profile(row.pid).then(pr => { setLevel(p, pr); send(p, { t: 'cloud', profile: pr, gained: gained.get(row.pid) || 0 }); }).catch(() => {});
         }
       });
       return;
     }
-    case 'offres': { // BOT / offline match (capped XP, see cloud.js)
+    case 'offstart': // v5.9.3: a BOT / offline match starts — the server keeps its own clock
+      if (!cloud.enabled) return;
+      if (Date.now() - (c.offStartT || 0) < 3000) return;
+      c.offStartT = c.offStart = Date.now();
+      c.offMode = cloud.MODES.includes(m.mode) ? m.mode : 'tdm';
+      return;
+    case 'offres': { // BOT / offline match (XP from server-measured time, capped, see cloud.js)
       if (!cloud.enabled || !c.pid) return;
       const now = Date.now();
       if (now - (c.lastOff || 0) < 15000) return;
+      if (!c.offStart) return acLog(c, 'BOT result without a match start');
+      const secs = Math.min(1800, (now - c.offStart) / 1000), mode = c.offMode || 'tdm';
+      c.offStart = 0; // one result per started match
       c.lastOff = now;
-      const mode = cloud.MODES.includes(m.mode) ? m.mode : 'tdm', secs = cloud.int(m.secs, 0, 1800);
+      if (cloud.MODES.includes(m.mode) && m.mode !== mode) acLog(c, 'BOT result mode mismatch');
       const st = cloud.clampStats(m, secs, mode);
+      if (st.flag) acLog(c, 'suspicious BOT report: ' + st.flag);
       const row = Object.assign(st, { pid: c.pid, res: cloud.RESULTS.includes(m.res) ? m.res : 'loss', secs });
-      cloud.saveMatchRetry({ mode, map: m.map, online: false, secs }, [row], gained => {
-        if (c.pid === row.pid) cloud.profile(row.pid).then(pr => send(c, { t: 'cloud', profile: pr, gained: gained.get(row.pid) || 0 })).catch(() => {});
+      cloud.saveMatchRetry({ mode, map: m.map, online: false, secs, humans: 1 }, [row], gained => {
+        if (c.pid === row.pid) cloud.profile(row.pid).then(pr => { setLevel(c, pr); send(c, { t: 'cloud', profile: pr, gained: gained.get(row.pid) || 0 }); }).catch(() => {});
       });
       return;
     }
     case 'preset':
       if (!cloud.enabled || !c.pid) return;
-      cloud.reset(c.pid).then(pr => send(c, { t: 'cloud', profile: pr })).catch(() => send(c, { t: 'cloudErr', code: 'db' }));
+      cloud.reset(c.pid).then(pr => { setLevel(c, pr); send(c, { t: 'cloud', profile: pr }); }).catch(() => send(c, { t: 'cloudErr', code: 'db' }));
       return;
     case 'state':
       if (!r || r.hostId !== c.id || !['lobby', 'playing'].includes(m.state)) return;
@@ -341,7 +413,8 @@ function onConnect(ws) {
   clients.set(c.id, c);
   ws.onmsg = s => {
     const now = Date.now(); if (now - c.win > 1000) { c.win = now; c.n = 0; }
-    if (++c.n > 400) return; // flood guard
+    if (++c.n > 400) { if (c.n === 401) acLog(c, 'message flood'); return; } // flood guard
+    if (s.length > 16384 && !s.startsWith('{"t":"relay"')) return; // v5.9.3: only game relays may be large
     let m; try { m = JSON.parse(s); } catch (e) { return; }
     if (m && typeof m.t === 'string') handle(c, m);
   };
@@ -358,6 +431,7 @@ server.listen(PORT, () => {
   console.log('\n  🐮 ANIMAL STRIKE server running\n');
   console.log('  Cloud Save:     ' + cloud.status());
   console.log('  Login:          ' + cloud.authStatus());
+  console.log('  Anti-cheat:     ' + (cloud.enabled ? 'ON (unlocks + XP checked by the server)' : 'OFF (needs Cloud Save)'));
   console.log('  This PC:        http://localhost:' + PORT);
   for (const ip of ips) console.log('  Same network:   http://' + ip + ':' + PORT);
   console.log('\n  Everyone opens one of the links above in Chrome/Edge, then clicks "PLAY ONLINE".');
