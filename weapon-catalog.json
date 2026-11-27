@@ -1,0 +1,509 @@
+{
+  "scarh": {
+    "type": "primary",
+    "name": "SCAR-H",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "famas": {
+    "type": "primary",
+    "name": "FAMAS",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "mp5": {
+    "type": "primary",
+    "name": "MP5",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "p90": {
+    "type": "primary",
+    "name": "P90",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "pkm": {
+    "type": "primary",
+    "name": "PKM",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "mg42": {
+    "type": "primary",
+    "name": "MG42",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "ssg08": {
+    "type": "primary",
+    "name": "SSG 08",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "svd": {
+    "type": "primary",
+    "name": "SVD",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "autoshotgun": {
+    "type": "primary",
+    "name": "AUTO SHOTGUN",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "dbarrel": {
+    "type": "primary",
+    "name": "DOUBLE BARREL",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "rpg7": {
+    "type": "primary",
+    "name": "RPG-7",
+    "hip": [
+      0.3,
+      -0.22,
+      -0.24,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "mgl": {
+    "type": "primary",
+    "name": "MGL-6",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "usp": {
+    "type": "secondary",
+    "name": "USP-S",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "fiveseven": {
+    "type": "secondary",
+    "name": "FIVE-SEVEN",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "laserrifle": {
+    "type": "primary",
+    "name": "LASER RIFLE",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "cluster": {
+    "type": "grenade",
+    "name": "CLUSTER GRENADE",
+    "hip": [
+      0.24,
+      -0.25,
+      -0.6,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "toxic": {
+    "type": "grenade",
+    "name": "TOXIC GAS",
+    "hip": [
+      0.24,
+      -0.25,
+      -0.6,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "m249": {
+    "type": "primary",
+    "name": "M249",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "ak17": {
+    "type": "primary",
+    "name": "AK17",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "m4a1": {
+    "type": "primary",
+    "name": "M4A1",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "awm": {
+    "type": "primary",
+    "name": "AWM",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "shotgun": {
+    "type": "primary",
+    "name": "SHOTGUN",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "bazooka": {
+    "type": "primary",
+    "name": "BAZOOKA",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "knife": {
+    "type": "melee",
+    "name": "KNIFE",
+    "hip": [
+      0.24,
+      -0.22,
+      -0.42,
+      0,
+      0.15,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "bat": {
+    "type": "melee",
+    "name": "BASEBALL STICK",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "claw": {
+    "type": "melee",
+    "name": "CLAWS",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "glock18": {
+    "type": "secondary",
+    "name": "GLOCK-18",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "dualberettas": {
+    "type": "secondary",
+    "name": "DUAL BERETTAS",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "tec9": {
+    "type": "secondary",
+    "name": "TEC-9",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "deagle": {
+    "type": "secondary",
+    "name": "DESERT EAGLE",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "r8": {
+    "type": "secondary",
+    "name": "R8 REVOLVER",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "katana": {
+    "type": "melee",
+    "name": "KATANA",
+    "hip": [
+      0.26,
+      -0.3,
+      -0.42,
+      0.9,
+      0,
+      -0.3
+    ],
+    "adsY": -0.14
+  },
+  "sword": {
+    "type": "melee",
+    "name": "SWORD",
+    "hip": [
+      0.26,
+      -0.3,
+      -0.42,
+      0.9,
+      0,
+      -0.3
+    ],
+    "adsY": -0.14
+  },
+  "hammer": {
+    "type": "melee",
+    "name": "HAMMER",
+    "hip": [
+      0.17,
+      -0.175,
+      -0.4,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "golf": {
+    "type": "melee",
+    "name": "GOLF STICK",
+    "hip": [
+      0.26,
+      -0.3,
+      -0.42,
+      0.9,
+      0,
+      -0.3
+    ],
+    "adsY": -0.14
+  },
+  "he": {
+    "type": "grenade",
+    "name": "HE GRENADE",
+    "hip": [
+      0.24,
+      -0.25,
+      -0.6,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "molotov": {
+    "type": "grenade",
+    "name": "MOLOTOV",
+    "hip": [
+      0.24,
+      -0.25,
+      -0.6,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "smoke": {
+    "type": "smoke",
+    "name": "SMOKE",
+    "hip": [
+      0.24,
+      -0.25,
+      -0.6,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  },
+  "flash": {
+    "type": "grenade",
+    "name": "FLASHBANG",
+    "hip": [
+      0.24,
+      -0.25,
+      -0.6,
+      0,
+      0,
+      0
+    ],
+    "adsY": -0.14
+  }
+}

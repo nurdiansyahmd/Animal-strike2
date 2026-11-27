@@ -5304,6 +5304,10 @@ void main(){
           cw0 = 0,
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
+        let syncedWeapons = null;
+        import("./weapon-sync.mjs")
+          .then(m => { syncedWeapons = m.makeWeaponRuntime(THREE); })
+          .catch(e => console.warn("[Weapon GLB] Legacy visuals retained:", e));
         const externalScene = new THREE.Scene();
         const externalWorld = new THREE.Group();
         externalScene.add(externalWorld);
@@ -6108,6 +6112,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             return true;
           },
           selectExternalMap,
+          beginWeaponVisuals() { syncedWeapons?.begin(); },
+          holdWeaponVisual(batch, matrix, id, ads) {
+            if (!syncedWeapons || (batch !== layers.dynamic && batch !== layers.viewmodel)) return false;
+            return syncedWeapons.hold(matrix, id, batch === layers.viewmodel, ads);
+          },
           commitStatic() {
             layers.static.sync();
           },
@@ -6228,6 +6237,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               renderer.clear(true, true, false);
             }
             renderMainWorld(f);
+            syncedWeapons?.draw(renderer, cam, false);
             if (ghostN) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
             // ---- 3b. bloom (emissive only) ----
             lastBloom =
@@ -6252,6 +6262,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               V.uDetail.value = 0;
               renderer.clearDepth();
               renderer.render(vmScene, vmCam);
+              syncedWeapons?.draw(renderer, vmCam, true);
             }
           },
           project(x, y, z) {
@@ -18671,7 +18682,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             : a.pitch;
           mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
           mMul(_G, _B, _L);
-          drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
+          if (!Renderer.holdWeaponVisual?.(b, _G, a.cur, 0))
+            drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
           if (a.flashT > 0 && !melee)
             part(
               b,
@@ -19283,7 +19295,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             : a.pitch;
           mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
           mMul(_G, _B, _L);
-          drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
+          if (!Renderer.holdWeaponVisual?.(b, _G, a.cur, 0))
+            drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
           if (a.flashT > 0 && !meleeLike(WEAPONS[a.cur]))
             part(
               b,
@@ -19631,7 +19644,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           (a.inv[a.cur] && a.inv[a.cur].mag > 0) ||
           a.throwT > 0.6
         )
-          drawWeaponParts(b, _B, a.cur, undefined, a.eq && a.eq.skin);
+          if (!Renderer.holdWeaponVisual?.(b, _B, a.cur, a.adsK || 0))
+            drawWeaponParts(b, _B, a.cur, undefined, a.eq && a.eq.skin);
         if (
           WEAPONS[a.cur].shoulder &&
           a.inv[a.cur] &&
@@ -22032,6 +22046,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         const VD = VIEW_D[S.viewDist] || VIEW_D.far;
         // ---- build this frame's scene (renderer-agnostic) ----
         const b = Renderer.layers.dynamic;
+        Renderer.beginWeaponVisuals?.();
         b.reset();
         if (G.state !== "menu") {
           const P = G.player;
