@@ -22987,6 +22987,53 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           x.fillText(label, sx, sy);
         }
         x.globalAlpha = 1;
+        drawAimTag(x, W2, H2, P);
+      }
+      /* ---- v5.12.4 enemy name under the crosshair (red) — only while you aim at a visible enemy ---- */
+      const AIM_TAG = { a: null, t: -9 };
+      function aimTarget(P) {
+        if (!P.alive || G.spectating || !G.camPos) return null;
+        const o = G.camPos,
+          f = dirFrom(G.camYaw, G.camPitch || 0),
+          wall = rayWorld(o[0], o[1], o[2], f[0], f[1], f[2], 90);
+        let best = null,
+          bt = wall;
+        for (const a of G.actors) {
+          if (a === P || !a.alive || a.team === P.team || a.clone) continue;
+          if (isInvis(a)) continue; // sheep skill
+          if (G.mode === "prophunt" && a.team === "T") continue; // never give away a disguised prop
+          if (G.mode === "ghost" && a.team === "T" && (a.ghA ?? 1) < 0.5) continue; // invisible ghost
+          if (Math.abs(a.x - o[0]) + Math.abs(a.z - o[2]) > bt + 3) continue;
+          const r = rayVsActor(o[0], o[1], o[2], f[0], f[1], f[2], a, bt);
+          if (r && r.t < bt) {
+            bt = r.t;
+            best = a;
+          }
+        }
+        if (best && smokeBlocks(o[0], o[1], o[2], o[0] + f[0] * bt, o[1] + f[1] * bt, o[2] + f[2] * bt)) return null;
+        return best;
+      }
+      function drawAimTag(x, W2, H2, P) {
+        const hit = G.mode === "type" ? null : aimTarget(P);
+        if (hit) (AIM_TAG.a = hit), (AIM_TAG.t = G.time);
+        const a = AIM_TAG.a,
+          age = G.time - AIM_TAG.t;
+        if (!a || !a.alive || age > 0.2 || !P.alive) return; // fades out 0.2 s after the aim leaves the enemy
+        const pr = Renderer.project(a.x, a.y + (a.crouch ? 1.95 : 2.2) * (a.boss ? 1.8 : 1), a.z);
+        if (!pr) return;
+        const sx = (pr[0] * 0.5 + 0.5) * W2,
+          sy = (1 - (pr[1] * 0.5 + 0.5)) * H2;
+        if (sx < 0 || sx > W2 || sy < 0 || sy > H2) return;
+        const label = (Net.online && isHuman(a) ? "★ " : "") + a.name;
+        x.font = 'bold 14px "Segoe UI", sans-serif';
+        x.textAlign = "center";
+        x.globalAlpha = clamp(1 - age / 0.2, 0, 1);
+        x.lineWidth = 3;
+        x.strokeStyle = "rgba(0,0,0,.75)";
+        x.strokeText(label, sx, sy);
+        x.fillStyle = "#ff3b3b";
+        x.fillText(label, sx, sy);
+        x.globalAlpha = 1;
       }
 
       /* ---- crosshair ---- */
@@ -33009,6 +33056,12 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.12.4",
+          date: "2026-11-27",
+          title: "Enemy names on aim",
+          items: ["Aim at an enemy to see their name in red above their head — it disappears when you look away. Walls, smoke, invisible ghosts and disguised props never show a name."],
+        },
         {
           v: "5.12.3",
           date: "2026-11-26",
