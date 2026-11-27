@@ -6,11 +6,11 @@
 .slider-bank{display:grid!important;grid-template-columns:1fr!important;gap:7px;margin:6px 0 10px;padding:8px;border:1px solid #43536e;border-radius:9px;background:#10192a}
 .slider-row{display:grid;grid-template-columns:1.55rem minmax(0,1fr) 4.65rem;gap:9px;align-items:center;margin-top:3px;color:#e1cfff}
 .slider-row output{font-variant-numeric:tabular-nums;text-align:right;font-size:13px;color:#f1e7ff}.slider-axis{font-weight:700;font-size:12px}.slider-row input[type=range]{display:block;width:100%;margin:0;padding:0;min-height:26px;accent-color:#ab73ff;cursor:ew-resize}.slider-caps{display:flex;justify-content:space-between;font-size:11px;color:#c3b9df}.slider-bank :focus-visible,#slider-precision:focus-visible{outline:2px solid #dbc3ff;outline-offset:2px}#slider-precision[aria-pressed=true]{background:#49287b;border-color:#bc96ff}.slider-legend{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 9px}
-</style></head><body><header><span class="badge">ANIMALSTRIKE</span><strong>Weapon Sync Editor</strong><small>Semua kontrol angka memakai slider</small></header>
+#stage:focus-visible{outline:2px solid #c291ff;outline-offset:-2px}</style></head><body><header><span class="badge">ANIMALSTRIKE</span><strong>Weapon Sync Editor</strong><small>Slider XYZ · Seleksi & G/R/S</small></header>
 <main><section><div class="bar" id="views"><button data-view="pov">POV</button><button data-view="ads">ADS</button><button data-view="world">Orang ketiga</button><button id="cameraReset">Reset kamera</button><button id="motion">Preview gerak</button></div><div id="stage"><span id="cross">+</span><small id="hint">Tarik viewport untuk orbit pada tampilan orang ketiga. Scroll untuk zoom.</small></div><p role="status" id="status">Memuat editor…</p></section>
 <aside><label>Tipe <select id="kind"></select></label><label>Item AnimalStrike <select id="item"></select></label><label>Nama file GLB <input id="file" maxlength="105" placeholder="sword.glb"></label><div class="bar"><button id="load">Muat dari folder</button><button id="browse">Buka GLB / TXT lokal</button></div><input id="local" type="file" accept=".glb,.txt" hidden><small>Lokasi game: Assets/models/weapons/</small>
 <div class="slider-legend"><h2>Ukuran dan genggaman</h2><button type="button" id="slider-precision" aria-pressed="false" disabled>Presisi</button></div><label>Dimensi terpanjang (m) <input id="length" type="number" min=".01" max="4" step=".01"></label><label>Arah depan model <select id="forward"></select></label><div class="bar"><button id="auto">Sumbu otomatis</button><button id="flip">Balik arah</button></div><label>Pivot genggaman (X / Y / Z)</label><div class="triple" id="grip"></div>
-<h2>Transform pose aktif</h2><label>Posisi (m), X / Y / Z</label><div class="triple" id="position"></div><small id="slider-note" role="status">Slider muncul setelah editor selesai dimuat.</small><label>Rotasi (°), X / Y / Z</label><div class="triple" id="rotation"></div><label>Skala pose <input id="scale" type="number" min=".01" max="8" step=".01"></label><div class="bar"><button id="reset">Reset pose</button><button id="copy">Salin POV ke pose ini</button></div><small>Untuk menggeser lewat viewport, pilih mode dan sumbu.</small><div class="bar"><select id="tool" aria-label="Alat"><option value="orbit">Orbit</option><option value="position">Move</option><option value="rotation">Rotate</option><option value="scale">Scale</option></select><select id="axis" aria-label="Sumbu"><option>X</option><option>Y</option><option>Z</option></select></div>
+<h2>Transform pose aktif</h2><label>Posisi (m), X / Y / Z</label><div class="triple" id="position"></div><small id="slider-note" role="status">Slider muncul setelah editor selesai dimuat.</small><label>Rotasi (°), X / Y / Z</label><div class="triple" id="rotation"></div><label>Skala pose <input id="scale" type="number" min=".01" max="8" step=".01"></label><div class="bar"><button id="reset">Reset pose</button><button id="copy">Salin POV ke pose ini</button></div><small>Klik model lalu tekan G, R, atau S. Kontrol drag di bawah tetap tersedia.</small><div class="bar"><select id="tool" aria-label="Alat"><option value="orbit">Orbit</option><option value="position">Move</option><option value="rotation">Rotate</option><option value="scale">Scale</option></select><select id="axis" aria-label="Sumbu"><option>X</option><option>Y</option><option>Z</option></select></div>
 <details id="markerBox"><summary>Titik bantu visual</summary><label>Marker <select id="marker"><option value="left">Genggaman kiri</option><option value="muzzle">Muzzle</option><option value="sight">Sight</option></select></label><div class="triple" id="markerCoords"></div><small>Referensi editor saja; efek dan tangan game tetap memakai titik bawaan.</small></details>
 <div class="rule"></div><div class="bar"><button id="import">Impor JSON</button><button id="export" class="primary">Ekspor weapons.json</button><button id="save">Simpan ke file lokal</button></div><input id="json" type="file" accept=".json" hidden><small>Setelan diedit per item. Simpan atau unduh hasilnya sebelum menutup tab.</small></aside></main>
 <script>
@@ -115,4 +115,95 @@
 })();
 
 </script>
-<script type="module" src="/weapon-editor.mjs"></script></body></html>
+<script type="module">
+
+import {ROOT,kinds,defaultPose,validFile,assetURL,readConfig,buildModel,applyPose} from '/weapon-sync.mjs';
+const $=id=>document.getElementById(id), stage=$('stage');
+const status=(text,bad=false)=>{$('status').textContent=text;$('status').classList.toggle('err',bad);};
+const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+const options=(id,pairs)=>$(id).replaceChildren(...pairs.map(([value,label])=>new Option(label,value)));
+async function main(){
+ const [T,{GLTFLoader},response]=await Promise.all([import('/vendor/three.module.js'),import('/vendor/feedworks/GLTFLoader.js'),fetch('/weapon-catalog.json')]);
+ if(!response.ok)throw Error('weapon-catalog.json tidak tersedia.');
+ const catalog=await response.json(), loader=new GLTFLoader();
+ const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(2,devicePixelRatio));stage.prepend(renderer.domElement);
+ const scene=new T.Scene();scene.background=new T.Color(0x152338);
+ const sunlight=new T.DirectionalLight(0xfff1dc,2);sunlight.position.set(1,3,2);scene.add(sunlight,new T.HemisphereLight(0xeaf3ff,0x777067,1.8));
+ const grid=new T.GridHelper(8,16,0x4c6986,0x304360),base=new T.Group(),body=new T.Group(),hand=new T.Group();scene.add(grid,base,body);base.add(hand,new T.AxesHelper(.22));
+ const box=(parent,color,x,y,z,w,h,d)=>{const a=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color}));a.position.set(x,y,z);parent.add(a);return a;};
+ box(body,0x5279a5,0,1.13,0,.47,.68,.34);box(body,0xd3c0a2,0,1.71,0,.39,.39,.37);
+ for(const x of [-.13,.13]){box(body,0xd3c0a2,x,1.98,0,.095,.17,.12);box(body,0x25394f,x,.53,0,.17,.55,.18);}
+ box(hand,0xd3c0a2,.01,-.045,.02,.085,.08,.09);box(hand,0x5279a5,.035,-.12,.15,.085,.085,.2).rotation.x=.5;
+ const marker=new T.Mesh(new T.SphereGeometry(.016,12,8),new T.MeshBasicMaterial({color:0xffc33e,depthTest:false}));marker.renderOrder=10;
+ const outline=new T.Box3Helper(new T.Box3(),0xc291ff), meshBounds=new T.Box3();outline.visible=false;scene.add(outline);
+ const cam=new T.PerspectiveCamera(68,1,.01,30), ray=new T.Raycaster();
+ const saved=Object.create(null),drafts=Object.create(null);
+ try{const r=await fetch(ROOT+'weapons.json',{cache:'no-cache'});if(r.ok)Object.assign(saved,readConfig(await r.json()).items);}catch(e){console.warn('[Weapon Editor]',e);}
+ let id,entry,asset,model,meshes=[],view='pov',selected=false,modal=null,orbitDrag=null,mouse=null,seq=0,source='',dirty=false,moving=false,orbit=.9,elev=.2,distance=3.1;
+ const pose=()=>entry.poses[view]??=defaultPose();
+ const round=n=>+n.toFixed(3);
+ function field(id,min,max,step,onInput){return Array.from({length:3},(_,i)=>{const n=document.createElement('input');n.type='number';Object.assign(n,{min,max,step});n.setAttribute('aria-label',`${id} ${'XYZ'[i]}`);n.oninput=()=>{if(n.value!==''&&n.validity.valid){onInput(i,+n.value);dirty=true;}};$(id).append(n);return n;});}
+ const gp=field('grip',-3,3,.001,(i,v)=>entry.grip[i]=v),pp=field('position',-4,4,.001,(i,v)=>pose().position[i]=v),rp=field('rotation',-720,720,.1,(i,v)=>pose().rotation[i]=v),mp=field('markerCoords',-3,3,.001,(i,v)=>(entry.markers[$('marker').value]??=[0,0,0])[i]=v);
+ function sync(){const a=pose();$('file').value=entry.file;$('length').value=entry.length;$('scale').value=a.scale;$('forward').value=entry.forward;$('copy').disabled=view==='pov';const m=entry.markers[$('marker').value]||[0,0,0];for(let i=0;i<3;i++){gp[i].value=round(entry.grip[i]);pp[i].value=a.position[i];rp[i].value=a.rotation[i];mp[i].value=m[i];}}
+ function resetModel(){if(model)base.remove(model);model=null;meshes=[];if(asset){model=buildModel(T,asset,entry.length);model.traverse(o=>{if(o.isMesh)meshes.push(o);});base.add(model);model.userData.normalized.add(marker);}outline.visible=!!(model&&selected);}
+ const idleHint=()=>selected?'Terpilih · G Geser · R Putar · S Skala · klik ruang kosong untuk batal pilih':'Klik model untuk memilih · tarik ruang kosong untuk orbit (orang ketiga)';
+ function hint(){ $('hint').textContent=modal?`${{g:'Geser',r:'Putar',s:'Skala'}[modal.key]}${modal.axis?' · '+modal.axis.toUpperCase():''} · klik / Enter untuk terapkan · Esc untuk batal`:idleHint(); }
+ function select(on){selected=!!(on&&model);outline.visible=selected;hint();}
+ function finish(commit){if(!modal)return;const m=modal;modal=null;if(!commit)Object.assign(m.p,m.initial);else if(JSON.stringify(m.p)!==JSON.stringify(m.initial))dirty=true;sync();hint();}
+ function setView(v){finish(false);view=v;document.querySelectorAll('[data-view]').forEach(n=>n.classList.toggle('active',n.dataset.view===v));$('cross').hidden=v==='world';sync();hint();}
+ function selectItem(){finish(false);seq++;id=$('item').value;const d=catalog[id];if(!d)return;entry=drafts[id]??=structuredClone(saved[id]??{type:d.type,file:id+'.glb',length:d.type==='melee'?1.1:d.type==='primary'?.85:.19,forward:id==='sword'?'-y':'-z',grip:id==='sword'?[0,.374,0]:[0,0,0],poses:{pov:defaultPose(),world:defaultPose()},markers:{}});asset=null;source='';select(false);resetModel();const gun=['primary','secondary'].includes(d.type);document.querySelector('[data-view="ads"]').disabled=!gun;$('markerBox').hidden=!gun;setView('pov');status('Pilih file model untuk '+d.name+'.');}
+ function selectType(preferred){const type=$('kind').value;options('item',Object.entries(catalog).filter(([,d])=>d.type===type).map(([k,d])=>[k,`${d.name} (${k})`]));if(catalog[preferred]?.type===type)$('item').value=preferred;selectItem();}
+ const safe=fn=>async(...args)=>{try{await fn(...args);}catch(e){status(e.message,true);}};
+ async function openAsset(local){finish(false);entry.file=$('file').value.trim();const file=entry.file,token=++seq;if(!validFile(file))throw Error('Gunakan nama file .glb tanpa path.');status('Memuat '+file+'…');let g;if(local){const b=await local.arrayBuffer();if(b.byteLength<20||new DataView(b).getUint32(0,true)!==0x46546c67)throw Error('File bukan GLB biner.');g=await new Promise((ok,no)=>loader.parse(b,ROOT,ok,no));}else g=await loader.loadAsync(assetURL(file));if(token!==seq)return;asset=g.scene;select(false);resetModel();source=file;status('Model siap: '+file+(local?' · salin file .glb ke folder game.':''));}
+ $('load').onclick=safe(()=>openAsset());$('browse').onclick=()=>$('local').click();$('local').onchange=safe(async()=>{const f=$('local').files[0];$('local').value='';if(f){$('file').value=f.name.replace(/\.txt$/i,'.glb');await openAsset(f);}});
+ $('file').onchange=()=>{finish(false);seq++;entry.file=$('file').value.trim();asset=null;source='';select(false);resetModel();dirty=true;};
+ for(const key of ['length','scale'])$(key).oninput=()=>{const n=$(key);if(!n.value||!n.validity.valid)return;if(key==='length'){entry.length=+n.value;resetModel();}else pose().scale=+n.value;dirty=true;};
+ $('forward').onchange=()=>{entry.forward=$('forward').value;dirty=true;};$('auto').onclick=()=>{if(model){entry.forward=model.userData.axis;sync();dirty=true;}};$('flip').onclick=()=>{entry.forward=entry.forward.startsWith('-')?entry.forward.slice(1):'-'+entry.forward;sync();dirty=true;};
+ $('marker').onchange=sync;$('kind').onchange=()=>selectType();$('item').onchange=selectItem;
+ $('reset').onclick=()=>{finish(false);entry.poses[view]=defaultPose();sync();dirty=true;};$('copy').onclick=()=>{finish(false);entry.poses[view]=structuredClone(entry.poses.pov);sync();dirty=true;};
+ document.querySelectorAll('[data-view]').forEach(n=>n.onclick=()=>setView(n.dataset.view));
+ $('cameraReset').onclick=()=>{orbit=.9;elev=.2;distance=3.1;};$('motion').onclick=()=>{moving=!moving;$('motion').classList.toggle('active',moving);};
+ $('import').onclick=()=>$('json').click();$('json').onchange=safe(async()=>{const f=$('json').files[0];$('json').value='';if(!f)return;const d=readConfig(JSON.parse(await f.text()));Object.assign(saved,d.items);Object.keys(d.items).forEach(k=>delete drafts[k]);selectType(id);status('Preset diimpor. Muat model untuk melihatnya.');});
+ function serialize(){finish(true);if(!asset||source!==entry.file||$('file').value.trim()!==source)throw Error('Muat GLB dengan nama yang sama sebelum mengekspor.');const clean=readConfig({version:1,items:{...saved,[id]:entry}});if(!clean.items[id])throw Error('Setelan pose tidak valid.');return clean;}
+ $('export').onclick=safe(()=>{const clean=serialize(),url=URL.createObjectURL(new Blob([JSON.stringify(clean,null,2)+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='weapons.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);Object.assign(saved,clean.items);dirty=false;status('Simpan unduhan ke Assets/models/weapons/weapons.json.');});
+ $('save').disabled=!['localhost','127.0.0.1','[::1]'].includes(location.hostname)||typeof showSaveFilePicker!=='function';
+ $('save').onclick=safe(async()=>{const clean=serialize();try{const file=await showSaveFilePicker({suggestedName:'weapons.json',types:[{description:'Weapon presets',accept:{'application/json':['.json']}}]});const wr=await file.createWritable();await wr.write(JSON.stringify(clean,null,2)+'\n');await wr.close();Object.assign(saved,clean.items);dirty=false;status('Preset tersimpan.');}catch(e){if(e.name!=='AbortError')throw e;}});
+ addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+ function hit(x,y){if(!model)return false;const b=renderer.domElement.getBoundingClientRect();scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);ray.setFromCamera(new T.Vector2((x-b.left)/b.width*2-1,1-(y-b.top)/b.height*2),cam);return ray.intersectObjects(meshes,false).length>0;}
+ function start(key,axis=''){if(!selected||!model)return;finish(false);const current=pose();modal={key,axis,p:current,initial:structuredClone(current),mouse:mouse&&[...mouse]};hint();}
+ // Motion is evaluated from the initial pose, so axis switching and Esc are reversible.
+ function move(x,y){const m=modal;if(!m)return;if(!m.mouse){m.mouse=[x,y];return;}const dx=x-m.mouse[0],dy=y-m.mouse[1],idx=m.axis?'xyz'.indexOf(m.axis):-1,p=m.p,b=m.initial;
+  if(m.key==='g'){
+   const rot=base.getWorldQuaternion(new T.Quaternion()).invert(),rad=cam.fov*Math.PI/360;
+   const depth=Math.max(.08,-model.getWorldPosition(new T.Vector3()).applyMatrix4(cam.matrixWorldInverse).z);
+   const unit=2*depth*Math.tan(rad)/Math.max(1,stage.clientHeight);
+   const delta=new T.Vector3(dx*unit,-dy*unit,0).applyQuaternion(cam.quaternion).applyQuaternion(rot);
+   if(idx>=0){const axis=new T.Vector3();axis.setComponent(idx,1);const screen=axis.applyQuaternion(rot.clone().invert()).applyQuaternion(cam.quaternion.clone().invert());const den=screen.x**2+screen.y**2;const d=den>.06?(dx*screen.x-dy*screen.y)*unit/den:-dy*unit;delta.set(0,0,0).setComponent(idx,d);}
+   p.position=b.position.map((n,i)=>round(clamp(n+delta.getComponent(i),-4,4)));
+  }else if(m.key==='r'){
+   p.rotation=[...b.rotation];if(idx>=0)p.rotation[idx]=+clamp(b.rotation[idx]+(dx-dy)*.5,-720,720).toFixed(1);
+   else{p.rotation[0]=+clamp(b.rotation[0]+dy*.5,-720,720).toFixed(1);p.rotation[1]=+clamp(b.rotation[1]+dx*.5,-720,720).toFixed(1);}
+  }else p.scale=+clamp(b.scale*Math.exp((dx-dy)*.008),.01,8).toFixed(2);
+  sync();
+ }
+ stage.tabIndex=0;stage.setAttribute('aria-label','Viewport editor model GLB');
+ stage.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;const k=e.key.toLowerCase();if(k==='escape'||k==='enter'){if(modal){e.preventDefault();finish(k==='enter');}return;}if(modal&&modal.key!=='s'&&['x','y','z'].includes(k)){e.preventDefault();modal.axis=modal.axis===k?'':k;if(mouse)move(...mouse);hint();return;}if(selected&&['g','r','s'].includes(k)){e.preventDefault();start(k);}});
+ stage.addEventListener('blur',()=>finish(false));
+ stage.onpointerdown=e=>{if(e.button!==0&&e.button!==1&&e.button!==2)return;stage.focus({preventScroll:true});mouse=[e.clientX,e.clientY];if(modal){finish(e.button===0);return;}if(e.button===0&&hit(...mouse)){select(true);const mode=$('tool').value,key={position:'g',rotation:'r',scale:'s'}[mode];if(key){start(key,key==='s'?'':$('axis').value.toLowerCase());modal.pointer=e.pointerId;stage.setPointerCapture(e.pointerId);}return;}if(e.button===0)select(false);if(view==='world'){orbitDrag=[...mouse];stage.setPointerCapture(e.pointerId);e.preventDefault();}};
+ window.addEventListener('pointermove',e=>{if(document.activeElement!==stage)return;mouse=[e.clientX,e.clientY];if(modal)move(...mouse);else if(orbitDrag){orbit-=(mouse[0]-orbitDrag[0])*.012;elev=clamp(elev+(mouse[1]-orbitDrag[1])*.01,-.7,.9);orbitDrag=[...mouse];}});
+ stage.onpointerup=e=>{orbitDrag=null;if(modal?.pointer===e.pointerId)finish(true);};stage.onpointercancel=stage.onlostpointercapture=()=>{orbitDrag=null;finish(false);};
+ stage.oncontextmenu=e=>{e.preventDefault();finish(false);};
+ stage.addEventListener('wheel',e=>{if(view==='world'&&!modal){e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.001),1,8);}},{passive:false});
+ options('kind',kinds.filter(t=>Object.values(catalog).some(d=>d.type===t)).map(t=>[t,({primary:'Primary Weapon',secondary:'Secondary Weapon',melee:'Melee',grenade:'Grenade',smoke:'Smoke Grenade'})[t]]));options('forward',['x','-x','y','-y','z','-z'].map(k=>[k,k.toUpperCase()]));if(catalog.sword)$('kind').value='melee';selectType('sword');
+ new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/Math.max(1,h);cam.updateProjectionMatrix();}).observe(stage);
+ function frame(t){requestAnimationFrame(frame);const w=catalog[id],world=view==='world',a=view==='ads',anim=moving&&!modal?Math.sin(t*.006):0;
+  body.visible=grid.visible=world;cam.fov=world?45:68;
+  if(world){cam.position.set(Math.sin(orbit)*distance,1.25+Math.sin(elev)*distance,Math.cos(orbit)*distance);cam.lookAt(.1,1.18,0);base.position.set(.2,1.3,-.38);base.rotation.set((['melee','grenade','smoke'].includes(w.type)?.5:0)+anim*.5,0,0,'YXZ');}
+  else{cam.position.set(0,0,0);cam.rotation.set(0,0,0);const h=w.hip;base.position.set(a?0:h[0],a?w.adsY:h[1]+anim*.012,h[2]-(a?.06:0));base.rotation.set(h[3]+anim*.32,h[4],h[5],'YXZ');}
+  cam.updateProjectionMatrix();if(model){applyPose(T,model,entry,pose());marker.visible=$('markerBox').open&&!$('markerBox').hidden;marker.position.fromArray(entry.markers[$('marker').value]||[0,0,0]);if(selected){model.updateWorldMatrix(true,true);outline.box.makeEmpty();for(const mesh of meshes)outline.box.union(meshBounds.setFromObject(mesh));}}renderer.render(scene,cam);
+ }
+ requestAnimationFrame(frame);safe(()=>openAsset())();
+}
+main().catch(e=>status(e.message+' Periksa modul editor, katalog, dan folder vendor pada server project.',true));
+
+</script></body></html>
