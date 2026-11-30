@@ -1,5 +1,6 @@
 export const ROOT='/Assets/models/weapons/';
 export const CONFIG_URL='/Assets/config/weapons.json';
+export const API_URL='/api/weapons';
 export const kinds=['primary','secondary','melee','grenade','smoke'];
 export const modeKeys=['pov','ads','world'];
 export const defaultPose=()=>({position:[0,0,0],rotation:[0,0,0],scale:1});
@@ -18,6 +19,15 @@ export function readConfig(data){
   items[id]={type:e.type,file:e.file,length:e.length,grip:e.grip,forward:e.forward,poses,markers};
  }
  return {version:1,items};
+}
+// v5.13: JSON file = backup/base, database = newest (database items override the file)
+export async function loadAllConfigs(){
+ const items=Object.create(null),from=[];
+ for(const [url,label] of [[CONFIG_URL,'file'],[API_URL,'database']]){
+  try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)continue;const d=readConfig(await r.json());const n=Object.keys(d.items).length;Object.assign(items,d.items);if(n)from.push(label+' ('+n+')');}
+  catch(e){console.warn('[Weapon GLB]',url,e.message);}
+ }
+ return {version:1,items,from};
 }
 export function applyPose(T,container,entry,pose){
  const {facing,normalized}=container.userData;
@@ -46,10 +56,7 @@ export function makeWeaponRuntime(T){
  const world=new T.Scene(), vm=new T.Scene();
  for(const scene of [world,vm]){scene.add(new T.HemisphereLight(0xeaf3ff,0x777067,1.8));const light=new T.DirectionalLight(0xfff1dc,2);light.position.set(1,3,2);scene.add(light);}
  let config={items:{}},loader=null;
- fetch(CONFIG_URL,{cache:'no-cache'})
-  .then(r=>{if(!r.ok)throw Error('weapons.json tidak ditemukan ('+r.status+') di '+CONFIG_URL);return r.json();})
-  .then(d=>{config=readConfig(d);console.info('[Weapon GLB] Config dimuat dari',CONFIG_URL,'→',Object.keys(config.items).join(', ')||'(kosong)');})
-  .catch(e=>console.warn('[Weapon GLB]',e));
+ loadAllConfigs().then(d=>{config=d;console.info('[Weapon GLB] Config:',d.from.join(' + ')||'(kosong)','→',Object.keys(d.items).join(', ')||'-');});
  const cache=new Map(),used=[0,0],pool=[[],[]];
  const ready=(file)=>{
   if(!cache.has(file)){

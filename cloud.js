@@ -7,6 +7,7 @@
    - Without DATABASE_URL or without the "pg" package the game runs exactly as before
      (progress stays local in the browser)
    - v5.9.1: login valid for 24 h (SESSION_HOURS) · nickname stored with the account
+   - v5.13 Weapon editor: weapon_configs + weapon_config_history (admin only, ADMIN_EMAILS)
    - v5.9.3 anti-cheat: levels/unlocks checked here, BOT XP from server-measured time, suspicious reports flagged
    - v5.9 Accounts: Supabase Auth (Email/Password). The browser logs in with Supabase,
      the server verifies the access token (SUPABASE_URL + SUPABASE_ANON_KEY) and links it
@@ -326,6 +327,113 @@ async function health() {
   return { db: 'ok', ms: Date.now() - t };
 }
 
+
+/* ---------------- v5.13 Weapon configs (editor -> database) ----------------
+   One row per weapon: saving one weapon never touches the others.
+   Every save / restore / delete is written to weapon_config_history.
+   Writes are allowed only for emails listed in ADMIN_EMAILS (comma separated). */
+const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const W_KINDS = ['primary', 'secondary', 'melee', 'grenade', 'smoke'], W_MODES = ['pov', 'ads', 'world'], W_FWD = ['x', '-x', 'y', '-y', 'z', '-z'];
+const W_ID = /^[a-z][a-z0-9_]{0,39}$/, W_FILE = /^[a-z0-9][a-z0-9_. -]{0,100}\.glb$/i;
+const wVec = (v, l) => Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= l);
+const wErr = (code, msg) => Object.assign(new Error(msg || code), { code });
+// same rules as readConfig() in weapon-sync.mjs — the server never trusts the editor
+function cleanWeapon(id, e) {
+  if (!W_ID.test(String(id)) || !e || typeof e !== 'object') return null;
+  if (!W_KINDS.includes(e.type) || typeof e.file !== 'string' || !W_FILE.test(e.file) || e.file.includes('..')) return null;
+  if (typeof e.length !== 'number' || !(e.length >= 0.01 && e.length <= 4) || !wVec(e.grip, 3) || !W_FWD.includes(e.forward)) return null;
+  const poses = {};
+  for (const k of W_MODES) {
+    const p = e.poses && e.poses[k];
+    if (p && wVec(p.position, 4) && wVec(p.rotation, 720) && typeof p.scale === 'number' && p.scale >= 0.01 && p.scale <= 8)
+      poses[k] = { position: p.position, rotation: p.rotation, scale: p.scale };
+  }
+  if (!poses.pov && !poses.world) return null;
+  const markers = {};
+  for (const k of ['left', 'muzzle', 'sight']) if (e.markers && wVec(e.markers[k], 3)) markers[k] = e.markers[k];
+  return { type: e.type, file: e.file, length: e.length, grip: e.grip, forward: e.forward, poses, markers };
+}
+let wMigrated = null;
+function wMigrate() {
+  if (!enabled) return Promise.resolve();
+  if (!wMigrated)
+    wMigrated = pool.query(
+      `CREATE TABLE IF NOT EXISTS weapon_configs (
+         id TEXT PRIMARY KEY, type TEXT NOT NULL, file TEXT NOT NULL, config JSONB NOT NULL,
+         updated_by TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+       CREATE TABLE IF NOT EXISTS weapon_config_history (
+         id BIGSERIAL PRIMARY KEY, weapon_id TEXT NOT NULL, action TEXT NOT NULL DEFAULT 'save',
+         config JSONB, saved_by TEXT, saved_at TIMESTAMPTZ NOT NULL DEFAULT now());
+       CREATE INDEX IF NOT EXISTS weapon_config_history_wid ON weapon_config_history (weapon_id, saved_at DESC);
+       ALTER TABLE weapon_configs ENABLE ROW LEVEL SECURITY;
+       ALTER TABLE weapon_config_history ENABLE ROW LEVEL SECURITY;`)
+      .catch(e => { wMigrated = null; console.warn('[cloud] weapon tables:', e.message); throw e; });
+  return wMigrated;
+}
+let wCache = null; // game reads are cached until the next write
+async function listWeapons() {
+  if (!enabled) return { version: 1, items: {} };
+  if (wCache) return wCache;
+  await wMigrate();
+  const r = await pool.query('SELECT id, config FROM weapon_configs ORDER BY id');
+  const items = {};
+  for (const x of r.rows) { const c = cleanWeapon(x.id, x.config); if (c) items[x.id] = c; }
+  return (wCache = { version: 1, items });
+}
+async function saveWeapon(id, entry, by, action = 'save') {
+  const c = cleanWeapon(id, entry);
+  if (!c) throw wErr('invalid', 'Setelan senjata tidak valid.');
+  await wMigrate();
+  await tx(async q => {
+    await q.query(
+      `INSERT INTO weapon_configs (id, type, file, config, updated_by, updated_at) VALUES ($1,$2,$3,$4,$5,now())
+       ON CONFLICT (id) DO UPDATE SET type = EXCLUDED.type, file = EXCLUDED.file, config = EXCLUDED.config,
+         updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [id, c.type, c.file, JSON.stringify(c), by]);
+    await q.query('INSERT INTO weapon_config_history (weapon_id, action, config, saved_by) VALUES ($1,$2,$3,$4)',
+      [id, action, JSON.stringify(c), by]);
+  });
+  wCache = null;
+  return c;
+}
+async function weaponHistory(id) {
+  await wMigrate();
+  const r = await pool.query(
+    `SELECT id, action, saved_by, saved_at, config IS NOT NULL AS has_config
+     FROM weapon_config_history WHERE weapon_id = $1 ORDER BY saved_at DESC, id DESC LIMIT 30`, [id]);
+  return r.rows.map(x => ({ id: String(x.id), action: x.action, saved_by: x.saved_by, saved_at: x.saved_at, has_config: x.has_config }));
+}
+async function restoreWeapon(id, hid, by) {
+  await wMigrate();
+  const r = await pool.query('SELECT config FROM weapon_config_history WHERE id = $1 AND weapon_id = $2', [hid, id]);
+  if (!r.rows[0] || !r.rows[0].config) throw wErr('notfound', 'Versi riwayat tidak ditemukan.');
+  return saveWeapon(id, r.rows[0].config, by, 'restore');
+}
+async function deleteWeapon(id, by) {
+  await wMigrate();
+  const n = await tx(async q => {
+    const old = await q.query('DELETE FROM weapon_configs WHERE id = $1 RETURNING config', [id]);
+    if (!old.rows[0]) return 0;
+    await q.query('INSERT INTO weapon_config_history (weapon_id, action, config, saved_by) VALUES ($1,$2,$3,$4)',
+      [id, 'delete', JSON.stringify(old.rows[0].config), by]);
+    return 1;
+  });
+  wCache = null;
+  return n;
+}
+// Supabase access token -> admin email, or throws (jwt / expired / forbidden / noadmin / authoff)
+async function adminFromJwt(jwt) {
+  if (!authEnabled) throw wErr('authoff', 'Login Supabase belum aktif di server.');
+  if (!ADMIN_EMAILS.length) throw wErr('noadmin', 'ADMIN_EMAILS belum diatur di server.');
+  if (typeof jwt !== 'string' || jwt.length > 4096) throw wErr('jwt');
+  const u = await verifyJwt(jwt);
+  const email = String(u.email || '').toLowerCase();
+  if (!ADMIN_EMAILS.includes(email)) throw wErr('forbidden', 'Akun ini bukan admin editor.');
+  return email;
+}
+
 if (enabled) migrate().catch(() => {});
-module.exports = { levelOf, skinOk, accOk, animalOk, cleanEqCode, SKIN_KEYS, ACC_KEYS,
+if (enabled) wMigrate().catch(() => {});
+module.exports = { listWeapons, saveWeapon, weaponHistory, restoreWeapon, deleteWeapon, adminFromJwt, cleanWeapon,
+  levelOf, skinOk, accOk, animalOk, cleanEqCode, SKIN_KEYS, ACC_KEYS,
   enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int };
