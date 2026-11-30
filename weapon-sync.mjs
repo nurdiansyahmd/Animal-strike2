@@ -1,4 +1,5 @@
 export const ROOT='/Assets/models/weapons/';
+export const CONFIG_URL='/Assets/config/weapons.json';
 export const kinds=['primary','secondary','melee','grenade','smoke'];
 export const modeKeys=['pov','ads','world'];
 export const defaultPose=()=>({position:[0,0,0],rotation:[0,0,0],scale:1});
@@ -9,10 +10,10 @@ export function readConfig(data){
  if(data?.version!==1||!data.items||typeof data.items!=='object'||Array.isArray(data.items))throw Error('Format weapons.json tidak valid.');
  const items=Object.create(null);
  for(const [id,e] of Object.entries(data.items).slice(0,200)){
-  if(!/^[a-z][a-z0-9_]{0,39}$/.test(id)||!kinds.includes(e?.type)||!validFile(e.file)||!Number.isFinite(e.length)||e.length<.01||e.length>4||!vector(e.grip,3)||!['x','-x','y','-y','z','-z'].includes(e.forward))continue;
+  if(!/^[a-z][a-z0-9_]{0,39}$/.test(id)||!kinds.includes(e?.type)||!validFile(e.file)||!Number.isFinite(e.length)||e.length<.01||e.length>4||!vector(e.grip,3)||!['x','-x','y','-y','z','-z'].includes(e.forward)){console.warn('[Weapon GLB] Item dilewati (field tidak valid):',id);continue;}
   const poses={};
   for(const key of modeKeys){const p=e.poses?.[key];if(p&&vector(p.position,4)&&vector(p.rotation,720)&&Number.isFinite(p.scale)&&p.scale>=.01&&p.scale<=8)poses[key]=p;}
-  if(!poses.pov&&!poses.world)continue;
+  if(!poses.pov&&!poses.world){console.warn('[Weapon GLB] Item dilewati (pose pov/world tidak valid):',id);continue;}
   const markers={}; for(const key of ['left','muzzle','sight'])if(vector(e.markers?.[key],3))markers[key]=e.markers[key];
   items[id]={type:e.type,file:e.file,length:e.length,grip:e.grip,forward:e.forward,poses,markers};
  }
@@ -45,13 +46,16 @@ export function makeWeaponRuntime(T){
  const world=new T.Scene(), vm=new T.Scene();
  for(const scene of [world,vm]){scene.add(new T.HemisphereLight(0xeaf3ff,0x777067,1.8));const light=new T.DirectionalLight(0xfff1dc,2);light.position.set(1,3,2);scene.add(light);}
  let config={items:{}},loader=null;
- fetch(ROOT+'weapons.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{if(d)config=readConfig(d);}).catch(e=>console.warn('[Weapon GLB]',e));
+ fetch(CONFIG_URL,{cache:'no-cache'})
+  .then(r=>{if(!r.ok)throw Error('weapons.json tidak ditemukan ('+r.status+') di '+CONFIG_URL);return r.json();})
+  .then(d=>{config=readConfig(d);console.info('[Weapon GLB] Config dimuat dari',CONFIG_URL,'→',Object.keys(config.items).join(', ')||'(kosong)');})
+  .catch(e=>console.warn('[Weapon GLB]',e));
  const cache=new Map(),used=[0,0],pool=[[],[]];
  const ready=(file)=>{
   if(!cache.has(file)){
    const state={scene:null};cache.set(file,state);
    loader??=import('/vendor/feedworks/GLTFLoader.js').then(m=>new m.GLTFLoader());
-   loader.then(l=>l.loadAsync(assetURL(file))).then(g=>{buildModel(T,g.scene,1);state.scene=g.scene;}).catch(e=>console.warn('[Weapon GLB] Fallback:',file,e));
+   loader.then(l=>l.loadAsync(assetURL(file))).then(g=>{buildModel(T,g.scene,1);state.scene=g.scene;console.info('[Weapon GLB] Model dimuat:',file);}).catch(e=>console.warn('[Weapon GLB] Fallback:',file,e));
   }
   return cache.get(file).scene;
  };
