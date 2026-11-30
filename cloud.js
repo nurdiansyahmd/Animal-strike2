@@ -364,6 +364,16 @@ function wMigrate() {
        CREATE TABLE IF NOT EXISTS weapon_config_history (
          id BIGSERIAL PRIMARY KEY, weapon_id TEXT NOT NULL, action TEXT NOT NULL DEFAULT 'save',
          config JSONB, saved_by TEXT, saved_at TIMESTAMPTZ NOT NULL DEFAULT now());
+       -- repair tables created from an older / manual schema (safe on every start)
+       ALTER TABLE weapon_configs ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'primary';
+       ALTER TABLE weapon_configs ADD COLUMN IF NOT EXISTS file TEXT NOT NULL DEFAULT '';
+       ALTER TABLE weapon_configs ADD COLUMN IF NOT EXISTS updated_by TEXT;
+       ALTER TABLE weapon_configs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+       ALTER TABLE weapon_config_history ADD COLUMN IF NOT EXISTS action TEXT NOT NULL DEFAULT 'save';
+       ALTER TABLE weapon_config_history ADD COLUMN IF NOT EXISTS config JSONB;
+       ALTER TABLE weapon_config_history ALTER COLUMN config DROP NOT NULL;
+       ALTER TABLE weapon_config_history ADD COLUMN IF NOT EXISTS saved_by TEXT;
+       ALTER TABLE weapon_config_history ADD COLUMN IF NOT EXISTS saved_at TIMESTAMPTZ NOT NULL DEFAULT now();
        CREATE INDEX IF NOT EXISTS weapon_config_history_wid ON weapon_config_history (weapon_id, saved_at DESC);
        ALTER TABLE weapon_configs ENABLE ROW LEVEL SECURITY;
        ALTER TABLE weapon_config_history ENABLE ROW LEVEL SECURITY;`)
