@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "items": {
+    "sword": {
+      "type": "melee",
+      "file": "sword.glb",
+      "length": 1.16,
+      "grip": [
+        0.229,
+        0.374,
+        0
+      ],
+      "forward": "-y",
+      "poses": {
+        "pov": {
+          "position": [
+            -0.059,
+            0.063,
+            0.027
+          ],
+          "rotation": [
+            -30.2,
+            -15.6,
+            -64
+          ],
+          "scale": 1
+        },
+        "world": {
+          "position": [
+            -0.05,
+            0.054,
+            0.08
+          ],
+          "rotation": [
+            9,
+            -15,
+            -75.2
+          ],
+          "scale": 1
+        }
+      },
+      "markers": {}
+    }
+  }
+}
