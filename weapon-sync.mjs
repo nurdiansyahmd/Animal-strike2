@@ -1,6 +1,5 @@
 export const ROOT='/Assets/models/weapons/';
 export const CONFIG_URL='/Assets/config/weapons.json';
-export const API_URL='/api/weapons';
 export const kinds=['primary','secondary','melee','grenade','smoke'];
 export const modeKeys=['pov','ads','world'];
 export const defaultPose=()=>({position:[0,0,0],rotation:[0,0,0],scale:1});
@@ -19,15 +18,6 @@ export function readConfig(data){
   items[id]={type:e.type,file:e.file,length:e.length,grip:e.grip,forward:e.forward,poses,markers};
  }
  return {version:1,items};
-}
-// v5.13: JSON file = backup/base, database = newest (database items override the file)
-export async function loadAllConfigs(){
- const items=Object.create(null),from=[];
- for(const [url,label] of [[CONFIG_URL,'file'],[API_URL,'database']]){
-  try{const r=await fetch(url,{cache:'no-cache'});if(!r.ok)continue;const d=readConfig(await r.json());const n=Object.keys(d.items).length;Object.assign(items,d.items);if(n)from.push(label+' ('+n+')');}
-  catch(e){console.warn('[Weapon GLB]',url,e.message);}
- }
- return {version:1,items,from};
 }
 export function applyPose(T,container,entry,pose){
  const {facing,normalized}=container.userData;
@@ -56,28 +46,45 @@ export function makeWeaponRuntime(T){
  const world=new T.Scene(), vm=new T.Scene();
  for(const scene of [world,vm]){scene.add(new T.HemisphereLight(0xeaf3ff,0x777067,1.8));const light=new T.DirectionalLight(0xfff1dc,2);light.position.set(1,3,2);scene.add(light);}
  let config={items:{}},loader=null;
- loadAllConfigs().then(d=>{config=d;console.info('[Weapon GLB] Config:',d.from.join(' + ')||'(kosong)','→',Object.keys(d.items).join(', ')||'-');});
  const cache=new Map(),used=[0,0],pool=[[],[]];
+ // Memuat GLB sekali, hasil disimpan di cache
  const ready=(file)=>{
   if(!cache.has(file)){
    const state={scene:null};cache.set(file,state);
    loader??=import('/vendor/feedworks/GLTFLoader.js').then(m=>new m.GLTFLoader());
-   loader.then(l=>l.loadAsync(assetURL(file))).then(g=>{buildModel(T,g.scene,1);state.scene=g.scene;console.info('[Weapon GLB] Model dimuat:',file);}).catch(e=>console.warn('[Weapon GLB] Fallback:',file,e));
+   loader.then(l=>l.loadAsync(assetURL(file)))
+    .then(g=>{buildModel(T,g.scene,1);state.scene=g.scene;console.info('[Weapon GLB] Model dimuat:',file);})
+    .catch(e=>console.warn('[Weapon GLB] Fallback:',file,e));
   }
   return cache.get(file).scene;
  };
+ fetch(CONFIG_URL,{cache:'no-cache'})
+  .then(r=>{if(!r.ok)throw Error('weapons.json tidak ditemukan ('+r.status+') di '+CONFIG_URL);return r.json();})
+  .then(d=>{
+   config=readConfig(d);
+   console.info('[Weapon GLB] Config dimuat dari',CONFIG_URL,'→',Object.keys(config.items).join(', ')||'(kosong)');
+   // PRELOAD: semua GLB langsung dimuat saat game dibuka, tidak menunggu senjata dipegang
+   for(const e of Object.values(config.items))ready(e.file);
+  })
+  .catch(e=>console.warn('[Weapon GLB]',e));
  return {
   begin(){for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
   hold(base,id,isPOV,ads){
    if(!Object.hasOwn(config.items,id))return false;
    const e=config.items[id], pose=isPOV?e.poses.pov:e.poses.world;
    if(!pose)return false;
-   const a=ready(e.file);if(!a)return false;
+   const a=ready(e.file);if(!a)return false; // GLB belum siap → sementara model default
    const k=isPOV?1:0,i=used[k],scene=k?vm:world;
    let slot=pool[k][i];
-   if(!slot||slot.id!==id){if(slot)scene.remove(slot.root);const root=new T.Group();root.matrixAutoUpdate=false;const model=buildModel(T,a,e.length);root.add(model);scene.add(root);slot=pool[k][i]={id,root,model};}
+   // dibangun ulang bila senjata ATAU asset berubah (mis. GLB baru selesai dimuat)
+   if(!slot||slot.id!==id||slot.asset!==a){
+    if(slot)scene.remove(slot.root);
+    const root=new T.Group();root.matrixAutoUpdate=false;
+    const model=buildModel(T,a,e.length);root.add(model);scene.add(root);
+    slot=pool[k][i]={id,asset:a,root,model};
+   }
    let p=pose;
-   if(isPOV&&e.poses.ads&&ads>0){const t=Math.min(1,ads),b=e.poses.ads, lerp=(x,y)=>x+(y-x)*t;p={position:p.position.map((n,j)=>lerp(n,b.position[j])),rotation:p.rotation.map((n,j)=>n+(((b.rotation[j]-n+540)%360+360)%360-180)*t),scale:lerp(p.scale,b.scale)};}
+   if(isPOV&&e.poses.ads&&ads>0){const t=Math.min(1,ads),b=e.poses.ads,lerp=(x,y)=>x+(y-x)*t;p={position:p.position.map((n,j)=>lerp(n,b.position[j])),rotation:p.rotation.map((n,j)=>n+(((b.rotation[j]-n+540)%360+360)%360-180)*t),scale:lerp(p.scale,b.scale)};}
    applyPose(T,slot.model,e,p);slot.root.matrix.fromArray(base);slot.root.matrixWorldNeedsUpdate=true;slot.root.visible=true;used[k]++;return true;
   },
   draw(renderer,camera,pov){if(!used[pov?1:0])return;const old=renderer.autoClear;renderer.autoClear=false;try{renderer.render(pov?vm:world,camera);}finally{renderer.autoClear=old;}}
