@@ -5612,6 +5612,7 @@ void main(){
 precision highp float; in vec2 vUv; out vec4 o;
 uniform sampler2D tCol; uniform vec2 uTex; uniform float uFXAA, uSharp, uCA, uVig, uGrain, uTime;
 uniform float uExp, uCon, uSat; uniform vec3 uLift, uGain, uBal; uniform float uSplit;
+uniform float uSc, uScR, uScRet, uScShK; uniform vec2 uScC, uScSh, uRes;   // v5.14 sniper scope lens
 float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 fxaa(vec2 uv){
   vec3 rgbM = texture(tCol, uv).rgb;
@@ -5632,13 +5633,24 @@ vec3 samp(vec2 uv){ return uFXAA > 0.5 ? fxaa(uv) : texture(tCol, uv).rgb; }
 void main(){
   vec2 cd = vUv - 0.5;
   vec3 c;
-  if(uCA > 0.0){
+  // ---- v5.14 scope lens: coordinates in screen-height units, 0 = scope centre ----
+  float asp = uRes.x/uRes.y, px = 1.0/uRes.y;
+  vec2 sp = cd*vec2(asp, 1.0) - uScC;
+  float R = uScR*(0.86 + 0.14*uSc), rn = length(sp)/R;
+  vec2 uv = vUv;
+  if(uSc > 0.0 && rn < 1.05){
+    // magnifier lens: the image is slightly compressed toward the rim (barrel distortion)
+    vec2 lp = sp*(1.0 - 0.075*rn*rn);
+    uv = 0.5 + (lp + uScC)/vec2(asp, 1.0);
+    vec2 off = (sp/vec2(asp, 1.0))*rn*rn*0.010*uSc;                     // colour fringing at the lens edge
+    c = vec3(texture(tCol, uv + off).r, samp(uv).g, texture(tCol, uv - off).b);
+  } else if(uCA > 0.0){
     vec2 off = cd*dot(cd, cd)*uCA*0.06;
     c = vec3(texture(tCol, vUv + off).r, samp(vUv).g, texture(tCol, vUv - off).b);
   } else c = samp(vUv);
   if(uSharp > 0.0){
-    vec3 n = texture(tCol, vUv + vec2(uTex.x, 0.0)).rgb + texture(tCol, vUv - vec2(uTex.x, 0.0)).rgb
-           + texture(tCol, vUv + vec2(0.0, uTex.y)).rgb + texture(tCol, vUv - vec2(0.0, uTex.y)).rgb;
+    vec3 n = texture(tCol, uv + vec2(uTex.x, 0.0)).rgb + texture(tCol, uv - vec2(uTex.x, 0.0)).rgb
+           + texture(tCol, uv + vec2(0.0, uTex.y)).rgb + texture(tCol, uv - vec2(0.0, uTex.y)).rgb;
     c = max(c + (c - n*0.25)*uSharp*0.9, 0.0);
   }
   // ---- grading: exposure, white balance, lift/gain look, split toning, contrast, saturation ----
@@ -5655,6 +5667,40 @@ void main(){
   if(uGrain > 0.0){
     float g = fract(sin(dot(gl_FragCoord.xy + fract(uTime)*vec2(113.1, 47.7), vec2(12.9898, 78.233)))*43758.5453) - 0.5;
     c += g*uGrain*0.07*(1.0 - l*0.6);
+  }
+  // ---- v5.14 scope: glass, inner shadow, eye relief, reticle, housing ----
+  if(uSc > 0.0){
+    float d = length(sp);
+    float inside = 1.0 - smoothstep(R - 1.5*px, R + 0.5*px, d);
+    c *= vec3(0.965, 0.985, 1.03);                                        // coated glass tint
+    c *= 1.0 - 0.5*smoothstep(R*0.7, R, d);                               // lens falloff toward the rim
+    float ds = length(sp - uScSh);                                        // eye-relief shadow (crescent when misaligned)
+    c *= 1.0 - uScShK*smoothstep(R*0.78, R*1.02, ds);
+    vec2 gp = (sp - vec2(-0.42, 0.46)*R)/R;                               // soft reflection on the glass
+    c += vec3(0.75, 0.85, 1.0)*0.045*smoothstep(0.42, 0.0, length(gp*vec2(1.0, 1.8)));
+    // reticle is fixed to the aim point (screen centre) so aiming stays honest
+    vec2 rp = sp + uScC;
+    float ax = abs(rp.x), ay = abs(rp.y), rl = length(rp);
+    float thin = 0.6*px + 0.3*px;
+    float lineX = 1.0 - smoothstep(thin, thin + px, ay), lineY = 1.0 - smoothstep(thin, thin + px, ax);
+    float ret = 0.0;
+    if(uScRet < 0.5){                                                     // duplex: fine centre, thick outer posts
+      float thick = 2.6*px, inner = R*0.32;
+      float tX = 1.0 - smoothstep(thick, thick + px, ay), tY = 1.0 - smoothstep(thick, thick + px, ax);
+      ret = max(max(lineX*step(ax, inner), lineY*step(ay, inner)), max(tX*step(inner, ax), tY*step(inner, ay)));
+    } else if(uScRet < 1.5){                                              // mil-dot
+      ret = max(lineX, lineY);
+      float st = R*0.085;
+      for(int i=1;i<=4;i++){
+        float o = float(i)*st, dr = 2.4*px;
+        ret = max(ret, 1.0 - smoothstep(dr, dr + px, min(min(length(rp - vec2(o, 0.0)), length(rp + vec2(o, 0.0))), min(length(rp - vec2(0.0, o)), length(rp + vec2(0.0, o))))));
+      }
+    } else ret = max(lineX, lineY);                                        // fine cross
+    c = mix(c, vec3(0.012), ret*inside);
+    // housing: black tube with a faint machined rim highlight
+    float rim = smoothstep(R - 0.5*px, R + 1.5*px, d)*(1.0 - smoothstep(R + 2.0*px, R + 5.0*px, d));
+    c = mix(vec3(0.06, 0.06, 0.065)*rim, c, inside);
+    c *= smoothstep(0.0, 1.0, uSc);                                       // fade in when entering the scope
   }
   o = vec4(c, 1.0);
 }`;
@@ -5699,6 +5745,8 @@ void main(){
             tCol: { value: null }, uTex: { value: [1, 1] }, uFXAA: { value: 0 }, uSharp: { value: 0 }, uCA: { value: 0 },
             uVig: { value: 0 }, uGrain: { value: 0 }, uTime: { value: 0 }, uExp: { value: 1 }, uCon: { value: 1 }, uSat: { value: 1 },
             uLift: { value: [0, 0, 0] }, uGain: { value: [1, 1, 1] }, uBal: { value: [1, 1, 1] }, uSplit: { value: 0 },
+            uSc: { value: 0 }, uScR: { value: 0.38 }, uScRet: { value: 0 }, uScShK: { value: 0 },
+            uScC: { value: [0, 0] }, uScSh: { value: [0, 0] }, uRes: { value: [1, 1] },
           });
           matBright = fm(
             `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tSrc; uniform float uTh, uK;
@@ -6537,6 +6585,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               B.uGain.value = lk.gain;
               B.uSplit.value = lk.split;
               B.uBal.value = [1 + wm * 0.08, 1 + wm * 0.01, 1 - wm * 0.1];
+              // v5.14 sniper scope lens
+              const sc = rp.scope;
+              B.uRes.value = [width, height];
+              B.uSc.value = sc ? sc.k : 0;
+              if (sc) {
+                B.uScC.value = [sc.cx, sc.cy];
+                B.uScSh.value = [sc.shx, sc.shy];
+                B.uScShK.value = sc.shK;
+                B.uScRet.value = sc.ret;
+              }
               pass(matPB, null);
             }
           },
@@ -6676,6 +6734,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         bloom: "high",
         // v5.13 Realistic graphics (Three.js post-processing + lighting)
         post: false, // master switch for the post-processing stack
+        scopeLens: "realistic", // v5.14 sniper scope: realistic (lens shader) · classic (flat overlay)
+        scopeRet: "duplex", // duplex · mildot · cross
+        scopeSway: true, // scope breathing / movement sway + eye-relief shadow
         rLook: "neutral", // color look: neutral · cinematic · warm · cold · tactical · vivid
         exposure: 1,
         contrast: 1,
@@ -6711,7 +6772,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.13"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.14"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -21716,6 +21777,68 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         return lerp(base, magV(base, z[0]), k);
       }
+      /* v5.14 realistic sniper scope (Three.js post-processing shader, no 3D lens model):
+         entry fade, breathing + movement + mouse sway, eye-relief shadow that lags behind,
+         recoil / mid-air misalignment. The reticle stays on the real aim point.            */
+      function scopeLensFx(dt) {
+        const P = G.player,
+          sc = G.scl || (G.scl = { k: 0, t: 0, bob: 0, sx: 0, sy: 0, hx: 0, hy: 0 });
+        const w = P && WEAPONS[P.cur];
+        const on =
+          G.state === "play" &&
+          P &&
+          P.alive &&
+          w &&
+          w.scope &&
+          P.scoped &&
+          P.boltT <= 0 &&
+          (P.adsK || 0) > 0.75 &&
+          S.scopeLens !== "classic" &&
+          String(Renderer.backend || "").startsWith("three");
+        G.sclOn = !!on;
+        if (!on) {
+          sc.k = 0;
+          sc.sx = sc.sy = sc.hx = sc.hy = 0;
+          return null;
+        }
+        dt = Math.min(0.1, dt || 0.016);
+        const ek = (r) => 1 - Math.exp(-dt * r);
+        sc.t += dt;
+        sc.k = Math.min(1, sc.k + dt / 0.14);
+        const hs = Math.min(1.5, Math.hypot(P.vx || 0, P.vz || 0) / 6.2),
+          air = P.onGround ? 0 : 1,
+          kick = G.kickV || 0;
+        sc.bob += dt * (P.onGround ? hs * 8 : 0);
+        const sway = S.scopeSway !== false;
+        let tx = 0,
+          ty = 0;
+        if (sway) {
+          tx =
+            Math.sin(sc.t * 0.9) * 0.0035 +
+            Math.sin(sc.bob) * 0.012 * hs -
+            clamp((G.mouseVX || 0) * 0.00002, -0.03, 0.03);
+          ty =
+            Math.sin(sc.t * 1.4) * 0.003 +
+            Math.abs(Math.cos(sc.bob)) * 0.01 * hs +
+            clamp((G.mouseVY || 0) * 0.00002, -0.03, 0.03) +
+            kick * 0.03 +
+            air * 0.03;
+        }
+        sc.sx = lerp(sc.sx, tx, ek(10));
+        sc.sy = lerp(sc.sy, ty, ek(10));
+        const mis = sway ? 0.015 + hs * 0.05 + air * 0.08 + kick * 0.06 : 0.012;
+        sc.hx = lerp(sc.hx, -tx * 2.5, ek(6));
+        sc.hy = lerp(sc.hy, -ty * 2.5 - mis * 0.5, ek(6));
+        return {
+          k: sc.k,
+          cx: sc.sx,
+          cy: sc.sy,
+          shx: sc.hx,
+          shy: sc.hy,
+          shK: clamp(0.35 + mis * 6, 0, 1),
+          ret: S.scopeRet === "mildot" ? 1 : S.scopeRet === "cross" ? 2 : 0,
+        };
+      }
       function setupInput() {
         Chat.init();
         document.addEventListener("pointerlockchange", () => {
@@ -22392,6 +22515,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           vb.reset();
           drawViewModel(vb, G.player, dt);
         }
+        const scFx = scopeLensFx(dt); // v5.14
         const sd = th.sunDir,
           sl = Math.hypot(...sd);
         Renderer.render({
@@ -22431,6 +22555,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           // v5.13 post-processing (Three.js only)
           real: S.post
             ? {
+                scope: scFx, // v5.14
                 look: S.rLook,
                 exposure: S.exposure,
                 contrast: S.contrast,
@@ -22447,7 +22572,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 bloomHi: !!S.bloomHi,
                 fxaa: !!S.aa,
               }
-            : null,
+            : scFx
+              ? { scope: scFx, fxaa: !!S.aa } // v5.14: scope lens works without the other effects
+              : null,
           world: W.ch
             ? { x0: 0, z0: 0, x1: W.w * CS, z1: W.h * CS, y1: 7 }
             : null,
@@ -23190,7 +23317,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             P.scoped &&
             P.boltT <= 0 &&
             (P.adsK || 0) > 0.75;
-          $("scope").style.display = scoped ? "block" : "none";
+          $("scope").style.display = scoped && !G.sclOn ? "block" : "none"; // v5.14 lens shader replaces the flat overlay
           $("scoreboard").style.display = G.keys.Tab ? "block" : "none";
           if (G.keys.Tab) {
             this.sbT = (this.sbT || 0) - dt;
@@ -24927,6 +25054,26 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           [
             "Realistic graphics (Three.js)",
             [
+              [
+                "scopeLens",
+                "Sniper scope",
+                "select",
+                [
+                  ["realistic", "Realistic lens"],
+                  ["classic", "Classic (flat)"],
+                ],
+              ],
+              [
+                "scopeRet",
+                "Scope reticle",
+                "select",
+                [
+                  ["duplex", "Duplex"],
+                  ["mildot", "Mil-dot"],
+                  ["cross", "Fine cross"],
+                ],
+              ],
+              ["scopeSway", "Scope sway & eye-relief shadow", "check"],
               ["post", "Post-processing (enables the effects below)", "check"],
               [
                 "rLook",
@@ -33475,6 +33622,17 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.14",
+          date: "2026-12-01",
+          title: "Realistic sniper scope",
+          items: [
+            "Sniper scopes now use a lens effect (Three.js): slight barrel distortion, colour fringing at the edge, coated-glass tint and a soft reflection",
+            "Eye-relief shadow: a dark crescent that lags behind when you move, jump or fire · breathing and movement sway of the scope",
+            "Sharp reticles: Duplex, Mil-dot or Fine cross — always on the real aim point · short fade-in when entering the scope",
+            "Settings → Realistic graphics: Sniper scope (Realistic lens / Classic), Scope reticle, Scope sway & eye-relief shadow · works with post-processing off",
+          ],
+        },
         {
           v: "5.13",
           date: "2026-12-01",
