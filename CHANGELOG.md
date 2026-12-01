@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.13 — Realistic graphics (2026-12-01)
+- New Settings group "Realistic graphics" (Three.js) with presets: Off, Balanced, Realistic, Cinematic, Tactical
+- Post-processing: ambient occlusion (Off / Low / High + strength), sun shafts / god rays, bloom from bright highlights, camera motion blur (Off / Low / High)
+- Color looks: Neutral, Cinematic (teal & orange), Warm, Cold, Tactical, Vivid · exposure, contrast, saturation, color temperature
+- Lens: vignette, film grain, chromatic aberration, sharpen · FXAA when post-processing and Anti-aliasing are on
+- Lighting: sunlight intensity, ambient / sky light, reflections / specular, shadow softness, atmosphere / fog density, bloom intensity
+- Off by default (identical look) · Graphics quality "Low" and the low-FPS helper turn post-processing off
+
 ## v5.10 — Game Feel (2026-11-26)
 - Responsive movement (default): steady acceleration instead of a slow ease — full speed in ~0.08 s, stop in ~0.06 s, quick counter-strafe, gradual slow-down when crouching / walking while moving · Settings → Game feel → Movement feel → "Classic" restores the old movement (bots always use Classic)
 - Enemy hit reaction: the body leans away from the bullet for ~0.14 s and the head snaps back on a headshot (visual only — hitboxes do not move) · online the shooter sees it instantly

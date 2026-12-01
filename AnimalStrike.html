@@ -5426,7 +5426,7 @@ void main(){
 precision highp float; precision highp sampler2DShadow;
 in vec3 vNor; in vec3 vWorld; in vec4 vCol; in vec3 vLocal; in vec3 vScale; in vec3 vLN;
 uniform vec3 uLight, uLightCol, uAmb, uGround, uFog, uCam; uniform float uFogD, uFlash, uBright;
-uniform float uDetail, uShadowOn, uSpec; uniform mat4 uLVP; uniform sampler2DShadow uShadow; uniform vec2 uSTex;
+uniform float uDetail, uShadowOn, uSpec, uSoft; uniform mat4 uLVP; uniform sampler2DShadow uShadow; uniform vec2 uSTex;
 uniform vec4 uPL[8]; uniform vec3 uPC[8]; uniform int uNL;
 out vec4 o;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
@@ -5441,7 +5441,7 @@ float shadowF(vec3 n, float ndl){
   vec4 lp = uLVP*vec4(wp,1.0); vec3 p = lp.xyz/lp.w*0.5 + 0.5;
   if(p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
   float z = p.z - 0.0004, s = 0.0;
-  for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s += textureLod(uShadow, vec3(p.xy + vec2(float(i),float(j))*uSTex*1.3, z), 0.0);
+  for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s += textureLod(uShadow, vec3(p.xy + vec2(float(i),float(j))*uSTex*1.3*uSoft, z), 0.0);
   return s/9.0;                                                          // 9 hardware-filtered taps = soft edges
 }
 void main(){
@@ -5535,6 +5535,178 @@ void main(){
         const COMP_FS = `
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tA, tB; uniform float uKA, uKB;
 void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0); }`;
+
+        /* ---------- v5.13 Realistic graphics: post-processing ----------
+           scene -> rt (color + depth) -> [AO half-res] -> pass A (AO, sun shafts, motion blur) -> rt2
+           -> weapon in hand drawn into rt2 -> pass B (FXAA, sharpen, chromatic aberration, color look,
+           exposure/contrast/saturation/temperature, vignette, grain) -> screen                          */
+        const DEPTH_FN = `
+float ld(vec2 uv){ float z = texture(tDep, uv).r*2.0 - 1.0; return 2.0*uN*uF/(uF + uN - z*(uF - uN)); }`;
+        const AO_FS = `
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D tDep; uniform float uN, uF, uRad, uAsp, uStr; uniform int uSamp;
+${DEPTH_FN}
+float hs(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main(){
+  float d0 = ld(vUv);
+  if(d0 > uF*0.97){ o = vec4(1.0); return; }
+  float r = uRad/d0, a0 = hs(gl_FragCoord.xy)*6.2831853, occ = 0.0;
+  for(int i=0;i<8;i++){
+    if(i >= uSamp) break;
+    float t = (float(i) + 0.5)/float(uSamp), a = a0 + float(i)*2.3999632;
+    vec2 off = vec2(cos(a)/uAsp, sin(a))*r*(0.25 + 0.75*t);
+    float d1 = ld(vUv + off), d2 = ld(vUv - off);
+    float de = 2.0/(1.0/d1 + 1.0/d2);                                   // planes are linear in 1/z -> flat floors get no AO
+    float dz = d0 - de;
+    occ += smoothstep(0.015, 0.18, dz)*(1.0 - smoothstep(0.5, 1.4, dz)); // range check: no dark halos behind objects
+  }
+  o = vec4(vec3(clamp(1.0 - occ/float(uSamp)*uStr, 0.0, 1.0)), 1.0);
+}`;
+        const POSTA_FS = `
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D tCol, tDep, tAO; uniform vec2 uTex, uAOTex; uniform float uN, uF, uAO;
+uniform mat4 uInv, uPrev; uniform float uMB; uniform vec2 uSunUV; uniform float uSunK; uniform vec3 uSunCol;
+${DEPTH_FN}
+void main(){
+  vec3 c = texture(tCol, vUv).rgb;
+  float dr = texture(tDep, vUv).r;
+  // ---- camera motion blur ----
+  if(uMB > 0.0){
+    vec4 w = uInv*vec4(vUv*2.0 - 1.0, min(dr, 0.99999)*2.0 - 1.0, 1.0); w /= w.w;
+    vec4 pp = uPrev*w; vec2 puv = pp.xy/pp.w*0.5 + 0.5;
+    vec2 vel = (vUv - puv)*uMB; float vl = length(vel);
+    if(pp.w > 0.0 && vl > 0.0005 && vl < 0.25){
+      vel *= min(1.0, 0.045/vl); vec3 acc = c;
+      for(int i=1;i<8;i++){ acc += texture(tCol, vUv - vel*(float(i)/7.0 - 0.5)).rgb; }
+      c = acc/8.0;
+    }
+  }
+  // ---- ambient occlusion (depth-aware blur of the half-res AO) ----
+  if(uAO > 0.5 && dr < 1.0){
+    float d0 = ld(vUv), s = 0.0, wt = 0.0;
+    for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++){
+      vec2 uv = vUv + vec2(float(x), float(y))*uAOTex*1.5;
+      float w = exp(-abs(ld(uv) - d0)*8.0/d0);
+      s += texture(tAO, uv).r*w; wt += w;
+    }
+    float ao = s/max(wt, 1e-4);
+    c *= mix(1.0, ao, smoothstep(0.0, 0.25, max(max(c.r, c.g), c.b)) * 0.35 + 0.65);  // keep very dark pixels from going pitch black
+  }
+  // ---- sun shafts / god rays ----
+  if(uSunK > 0.0){
+    vec2 dir = (uSunUV - vUv)/24.0; vec2 uv = vUv; float dec = 1.0, acc = 0.0;
+    for(int i=0;i<24;i++){
+      uv += dir;
+      if(uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+      float sky = step(0.99999, texture(tDep, uv).r);
+      vec3 sc = texture(tCol, uv).rgb;
+      acc += sky*smoothstep(0.55, 1.0, dot(sc, vec3(0.299, 0.587, 0.114)))*dec;
+      dec *= 0.95;
+    }
+    float fall = 1.0 - smoothstep(0.0, 0.9, length((uSunUV - vUv)*vec2(uTex.y/uTex.x, 1.0)));
+    c += uSunCol*acc/24.0*uSunK*(0.35 + fall);
+  }
+  o = vec4(c, 1.0);
+}`;
+        const POSTB_FS = `
+precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D tCol; uniform vec2 uTex; uniform float uFXAA, uSharp, uCA, uVig, uGrain, uTime;
+uniform float uExp, uCon, uSat; uniform vec3 uLift, uGain, uBal; uniform float uSplit;
+float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 fxaa(vec2 uv){
+  vec3 rgbM = texture(tCol, uv).rgb;
+  vec3 rgbNW = texture(tCol, uv + vec2(-1.0,-1.0)*uTex).rgb, rgbNE = texture(tCol, uv + vec2(1.0,-1.0)*uTex).rgb;
+  vec3 rgbSW = texture(tCol, uv + vec2(-1.0, 1.0)*uTex).rgb, rgbSE = texture(tCol, uv + vec2(1.0, 1.0)*uTex).rgb;
+  float lNW = lum(rgbNW), lNE = lum(rgbNE), lSW = lum(rgbSW), lSE = lum(rgbSE), lM = lum(rgbM);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if(lMax - lMin < max(0.0312, lMax*0.125)) return rgbM;
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+  float red = max((lNW + lNE + lSW + lSE)*0.03125, 0.0078125);
+  dir = clamp(dir/(min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0)*uTex;
+  vec3 A = 0.5*(texture(tCol, uv + dir*(1.0/3.0 - 0.5)).rgb + texture(tCol, uv + dir*(2.0/3.0 - 0.5)).rgb);
+  vec3 B = A*0.5 + 0.25*(texture(tCol, uv - dir*0.5).rgb + texture(tCol, uv + dir*0.5).rgb);
+  float lB = lum(B);
+  return (lB < lMin || lB > lMax) ? A : B;
+}
+vec3 samp(vec2 uv){ return uFXAA > 0.5 ? fxaa(uv) : texture(tCol, uv).rgb; }
+void main(){
+  vec2 cd = vUv - 0.5;
+  vec3 c;
+  if(uCA > 0.0){
+    vec2 off = cd*dot(cd, cd)*uCA*0.06;
+    c = vec3(texture(tCol, vUv + off).r, samp(vUv).g, texture(tCol, vUv - off).b);
+  } else c = samp(vUv);
+  if(uSharp > 0.0){
+    vec3 n = texture(tCol, vUv + vec2(uTex.x, 0.0)).rgb + texture(tCol, vUv - vec2(uTex.x, 0.0)).rgb
+           + texture(tCol, vUv + vec2(0.0, uTex.y)).rgb + texture(tCol, vUv - vec2(0.0, uTex.y)).rgb;
+    c = max(c + (c - n*0.25)*uSharp*0.9, 0.0);
+  }
+  // ---- grading: exposure, white balance, lift/gain look, split toning, contrast, saturation ----
+  c *= uExp*uBal;
+  c = uLift + c*(uGain - uLift);
+  float l = lum(c);
+  if(uSplit > 0.0) c += uSplit*mix(vec3(-0.02, 0.015, 0.045), vec3(0.05, 0.015, -0.035), smoothstep(0.15, 0.75, l));
+  c = (c - 0.5)*uCon + 0.5;
+  c = mix(vec3(lum(c)), c, uSat);
+  c = max(c, 0.0);
+  c = c/(1.0 + max(c - 1.0, 0.0)*0.6);                                   // gentle highlight roll-off
+  // ---- lens ----
+  c *= 1.0 - uVig*smoothstep(0.25, 0.85, length(cd*vec2(1.0, 0.85)))*0.75;
+  if(uGrain > 0.0){
+    float g = fract(sin(dot(gl_FragCoord.xy + fract(uTime)*vec2(113.1, 47.7), vec2(12.9898, 78.233)))*43758.5453) - 0.5;
+    c += g*uGrain*0.07*(1.0 - l*0.6);
+  }
+  o = vec4(c, 1.0);
+}`;
+        const LOOKS = {
+          neutral: { lift: [0, 0, 0], gain: [1, 1, 1], split: 0, sat: 1, con: 1 },
+          cinematic: { lift: [0.0, 0.012, 0.03], gain: [1.03, 1.0, 0.95], split: 1, sat: 0.95, con: 1.06 },
+          warm: { lift: [0.02, 0.008, 0.0], gain: [1.07, 1.0, 0.88], split: 0.4, sat: 1.05, con: 1.03 },
+          cold: { lift: [0.0, 0.01, 0.03], gain: [0.92, 0.99, 1.08], split: 0, sat: 0.9, con: 1.04 },
+          tactical: { lift: [0.01, 0.015, 0.01], gain: [0.98, 1.02, 0.96], split: 0, sat: 0.75, con: 1.1 },
+          vivid: { lift: [0, 0, 0], gain: [1.02, 1.02, 1.02], split: 0.3, sat: 1.25, con: 1.08 },
+        };
+        const PP = { rt: null, rt2: null, ao: null, w: 0, h: 0, prev: new THREE.Matrix4(), hasPrev: false, t: 0, on: false };
+        let matAO = null,
+          matPA = null,
+          matPB = null,
+          matBright = null;
+        function postRTs(w, h) {
+          if (PP.rt && PP.w === w && PP.h === h) return;
+          for (const k of ["rt", "rt2", "ao"]) if (PP[k]) { if (PP[k].depthTexture) PP[k].depthTexture.dispose(); PP[k].dispose(); }
+          const o = { stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+          PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ depthBuffer: true }, o));
+          PP.rt.depthTexture = new THREE.DepthTexture(w, h);
+          PP.rt.depthTexture.type = THREE.UnsignedIntType;
+          PP.rt2 = new THREE.WebGLRenderTarget(w, h, Object.assign({ depthBuffer: true }, o));
+          PP.ao = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), Object.assign({ depthBuffer: false }, o));
+          PP.w = w;
+          PP.h = h;
+          PP.hasPrev = false;
+        }
+        function postMats() {
+          if (matPA) return;
+          const fm = (fs, uniforms, extra) =>
+            new THREE.RawShaderMaterial(Object.assign({ glslVersion: THREE.GLSL3, vertexShader: FULL_VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false }, extra || {}));
+          matAO = fm(AO_FS, { tDep: { value: null }, uN: { value: 0.05 }, uF: { value: 400 }, uRad: { value: 0.5 }, uAsp: { value: 1 }, uStr: { value: 1 }, uSamp: { value: 6 } });
+          matPA = fm(POSTA_FS, {
+            tCol: { value: null }, tDep: { value: null }, tAO: { value: null },
+            uTex: { value: [1, 1] }, uAOTex: { value: [1, 1] }, uN: { value: 0.05 }, uF: { value: 400 }, uAO: { value: 0 },
+            uInv: { value: new THREE.Matrix4() }, uPrev: { value: new THREE.Matrix4() }, uMB: { value: 0 },
+            uSunUV: { value: [0.5, 0.5] }, uSunK: { value: 0 }, uSunCol: { value: [1, 1, 1] },
+          });
+          matPB = fm(POSTB_FS, {
+            tCol: { value: null }, uTex: { value: [1, 1] }, uFXAA: { value: 0 }, uSharp: { value: 0 }, uCA: { value: 0 },
+            uVig: { value: 0 }, uGrain: { value: 0 }, uTime: { value: 0 }, uExp: { value: 1 }, uCon: { value: 1 }, uSat: { value: 1 },
+            uLift: { value: [0, 0, 0] }, uGain: { value: [1, 1, 1] }, uBal: { value: [1, 1, 1] }, uSplit: { value: 0 },
+          });
+          matBright = fm(
+            `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tSrc; uniform float uTh, uK;
+void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587, 0.114)); o = vec4(c*smoothstep(uTh, 1.0, l)*uK, 1.0); }`,
+            { tSrc: { value: null }, uTh: { value: 0.72 }, uK: { value: 0.6 } },
+            { transparent: true, blending: THREE.AdditiveBlending },
+          );
+        }
         const fsScene = new THREE.Scene();
         fsScene.matrixWorldAutoUpdate = false;
         let fsMesh = null,
@@ -5596,7 +5768,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             if (staticMesh) staticMesh.visible = staticVisible;
           }
         }
-        function bloom(level, f) {
+        function bloom(level, f, outRT, brightSrc) {
           bloomRTs(width, height);
           const E = matEmit.uniforms;
           E.uVP.value.set(VP.elements);
@@ -5608,6 +5780,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           world.overrideMaterial = matEmit;
           renderer.render(world, cam);
           world.overrideMaterial = null;
+          if (brightSrc) {
+            // v5.13: bright highlights (sun-lit surfaces, sky near the sun, metal) also glow
+            matBright.uniforms.tSrc.value = brightSrc.texture;
+            pass(matBright, BL.a);
+          }
           const hw = BL.w,
             hh = BL.h,
             qw = BL.q1.width,
@@ -5627,10 +5804,10 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           C.tB.value = wide.texture;
           C.uKA.value = level === "high" ? 0.85 : 1.0;
           C.uKB.value = level === "high" ? 1.6 : 0;
-          const k = f.brightness || 1;
+          const k = (f.brightness || 1) * ((f.quality && f.quality.bloomStr) ?? 1);
           C.uKA.value *= k;
           C.uKB.value *= k;
-          pass(matComp, null);
+          pass(matComp, outRT || null);
         }
         const mkUniforms = () => ({
           uVP: { value: new Float32Array(16) },
@@ -5646,6 +5823,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           uDetail: { value: 0 },
           uShadowOn: { value: 0 },
           uSpec: { value: 0.12 },
+          uSoft: { value: 1 },
           uLVP: { value: new Float32Array(16) },
           uShadow: { value: null },
           uSTex: { value: [1 / 1024, 1 / 1024] },
@@ -6208,6 +6386,23 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             }
             matStatic.uniforms.uDetail.value = q.textures ? 1 : 0;
             matDyn.uniforms.uDetail.value = 0;
+            // v5.13 realistic lighting: specular + shadow softness
+            const specK = q.specInt ?? 1,
+              softK = q.shadowSoft ?? 1;
+            matStatic.uniforms.uSpec.value = matDyn.uniforms.uSpec.value = 0.12 * specK;
+            matStatic.uniforms.uSoft.value = matDyn.uniforms.uSoft.value = softK;
+            matVM.uniforms.uSpec.value = 0.25 * specK;
+            // v5.13 post-processing: render the scene into an offscreen target first
+            const rp = f.real;
+            PP.on = !!rp;
+            if (rp) {
+              postMats();
+              postRTs(width, height);
+              renderer.setRenderTarget(PP.rt);
+            } else {
+              renderer.setRenderTarget(null);
+              PP.hasPrev = false;
+            }
             // ---- 3. sky + world ----
             if (f.sky) {
               renderer.setClearColor(
@@ -6242,7 +6437,65 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             // ---- 3b. bloom (emissive only) ----
             lastBloom =
               q.bloom === "low" || q.bloom === "high" ? q.bloom : "off";
-            if (lastBloom !== "off") bloom(lastBloom, f);
+            if (lastBloom !== "off")
+              bloom(lastBloom, f, rp ? PP.rt : null, rp && rp.bloomHi ? PP.rt : null);
+            // ---- 3c. v5.13 post-processing pass A (AO, sun shafts, motion blur) -> rt2 ----
+            if (rp) {
+              const now = performance.now() / 1000,
+                fdt = PP.t ? Math.min(0.1, Math.max(0.001, now - PP.t)) : 1 / 60;
+              PP.t = now;
+              const texW = 1 / width,
+                texH = 1 / height;
+              const aoOn = rp.ssao === "low" || rp.ssao === "high";
+              if (aoOn) {
+                const A = matAO.uniforms;
+                A.tDep.value = PP.rt.depthTexture;
+                A.uN.value = c.near;
+                A.uF.value = c.far;
+                A.uRad.value = 0.55 * cam.projectionMatrix.elements[5] * 0.5; // 0.55 m world radius -> uv
+                A.uAsp.value = asp;
+                A.uStr.value = (rp.aoStr ?? 1) * (rp.ssao === "high" ? 1.25 : 1);
+                A.uSamp.value = rp.ssao === "high" ? 8 : 5;
+                pass(matAO, PP.ao);
+              }
+              const U = matPA.uniforms;
+              U.tCol.value = PP.rt.texture;
+              U.tDep.value = PP.rt.depthTexture;
+              U.tAO.value = PP.ao.texture;
+              U.uTex.value = [texW, texH];
+              U.uAOTex.value = [1 / PP.ao.width, 1 / PP.ao.height];
+              U.uN.value = c.near;
+              U.uF.value = c.far;
+              U.uAO.value = aoOn ? 1 : 0;
+              // camera motion blur: per-pixel reprojection with last frame's view-projection
+              const mbK = rp.motionBlur === "high" ? 1 : rp.motionBlur === "low" ? 0.5 : 0;
+              U.uMB.value = PP.hasPrev && mbK ? Math.min(2, (1 / 60 / fdt) * mbK) : 0;
+              U.uInv.value.copy(VP).invert();
+              U.uPrev.value.copy(PP.prev);
+              PP.prev.copy(VP);
+              PP.hasPrev = true;
+              // sun shafts
+              let sunK = 0;
+              if (rp.godRays && f.sky && f.sky.sun > 0) {
+                const d = L.dir,
+                  M = VP.elements,
+                  X = c.x + d[0] * 1000,
+                  Y = c.y + d[1] * 1000,
+                  Z = c.z + d[2] * 1000;
+                const cw = M[3] * X + M[7] * Y + M[11] * Z + M[15];
+                if (cw > 0) {
+                  const sx = (M[0] * X + M[4] * Y + M[8] * Z + M[12]) / cw,
+                    sy = (M[1] * X + M[5] * Y + M[9] * Z + M[13]) / cw;
+                  _v.set(0, 0, -1).applyQuaternion(cam.quaternion);
+                  const facing = Math.max(0, _v.x * d[0] + _v.y * d[1] + _v.z * d[2]);
+                  sunK = Math.pow(facing, 3) * 1.4 * (d[1] > 0 ? 1 : 0);
+                  U.uSunUV.value = [sx * 0.5 + 0.5, sy * 0.5 + 0.5];
+                }
+              }
+              U.uSunK.value = sunK;
+              U.uSunCol.value = L.color;
+              pass(matPA, PP.rt2);
+            }
             // ---- 4. weapon in hand ----
             if (f.viewmodel) {
               const V = matVM.uniforms;
@@ -6263,6 +6516,28 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               renderer.clearDepth();
               renderer.render(vmScene, vmCam);
               syncedWeapons?.draw(renderer, vmCam, true);
+            }
+            // ---- 5. v5.13 post-processing pass B (lens + color) -> screen ----
+            if (rp) {
+              const B = matPB.uniforms,
+                lk = LOOKS[rp.look] || LOOKS.neutral,
+                wm = rp.warmth || 0;
+              B.tCol.value = PP.rt2.texture;
+              B.uTex.value = [1 / width, 1 / height];
+              B.uFXAA.value = rp.fxaa ? 1 : 0;
+              B.uSharp.value = rp.sharpen || 0;
+              B.uCA.value = rp.chromAb || 0;
+              B.uVig.value = rp.vignette || 0;
+              B.uGrain.value = rp.grain || 0;
+              B.uTime.value = PP.t;
+              B.uExp.value = rp.exposure ?? 1;
+              B.uCon.value = (rp.contrast ?? 1) * lk.con;
+              B.uSat.value = (rp.saturation ?? 1) * lk.sat;
+              B.uLift.value = lk.lift;
+              B.uGain.value = lk.gain;
+              B.uSplit.value = lk.split;
+              B.uBal.value = [1 + wm * 0.08, 1 + wm * 0.01, 1 - wm * 0.1];
+              pass(matPB, null);
             }
           },
           project(x, y, z) {
@@ -6288,6 +6563,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               shadows: lastShadow,
               lights: lastLights,
               bloom: lastBloom,
+              post: PP.on, // v5.13
             };
           },
         };
@@ -6398,6 +6674,28 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
         textures: true,
         dynLights: true,
         bloom: "high",
+        // v5.13 Realistic graphics (Three.js post-processing + lighting)
+        post: false, // master switch for the post-processing stack
+        rLook: "neutral", // color look: neutral · cinematic · warm · cold · tactical · vivid
+        exposure: 1,
+        contrast: 1,
+        saturation: 1,
+        warmth: 0,
+        ssao: "off", // ambient occlusion: off · low · high
+        aoStr: 1,
+        godRays: false, // sun shafts
+        motionBlur: "off", // off · low · high (camera)
+        vignette: 0.25,
+        grain: 0,
+        chromAb: 0,
+        sharpen: 0,
+        bloomStr: 1,
+        bloomHi: false, // bloom from bright highlights (sun, sky, metal) — needs post-processing
+        sunInt: 1,
+        ambInt: 1,
+        specInt: 1,
+        shadowSoft: 1,
+        fogMul: 1,
         charModel: "smooth",
         bots: true,
         onlineBots: true,
@@ -6413,7 +6711,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.12"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.13"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -6960,6 +7258,7 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
       ]);
       const GFX_PRESETS = {
         low: {
+          post: false, // v5.13
           resScale: 0.6,
           particles: "low",
           viewDist: "near",
@@ -7007,6 +7306,16 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           dynLights: true,
           bloom: "high",
         },
+      };
+      // v5.13 Realistic graphics presets (Settings → Realistic graphics)
+      const REAL_PCT = ["exposure", "contrast", "saturation", "aoStr", "bloomStr", "vignette", "grain", "chromAb", "sharpen", "sunInt", "ambInt", "specInt", "shadowSoft", "fogMul"];
+      const REAL_BASE = { post: false, rLook: "neutral", exposure: 1, contrast: 1, saturation: 1, warmth: 0, ssao: "off", aoStr: 1, godRays: false, motionBlur: "off", vignette: 0.25, grain: 0, chromAb: 0, sharpen: 0, bloomStr: 1, bloomHi: false, sunInt: 1, ambInt: 1, specInt: 1, shadowSoft: 1, fogMul: 1 };
+      const REAL_PRESETS = {
+        off: REAL_BASE,
+        balanced: Object.assign({}, REAL_BASE, { post: true, ssao: "low", aoStr: 0.9, godRays: true, vignette: 0.2, sharpen: 0.25, bloomHi: true, bloomStr: 0.9, contrast: 1.05, specInt: 1.4, shadowSoft: 1.3 }),
+        realistic: Object.assign({}, REAL_BASE, { post: true, rLook: "neutral", ssao: "high", aoStr: 1.15, godRays: true, motionBlur: "low", vignette: 0.3, grain: 0.15, chromAb: 0.1, sharpen: 0.3, bloomHi: true, bloomStr: 1.1, exposure: 1.02, contrast: 1.1, saturation: 0.92, warmth: 0.1, sunInt: 1.2, ambInt: 0.8, specInt: 1.8, shadowSoft: 1.6, fogMul: 1.15 }),
+        cinematic: Object.assign({}, REAL_BASE, { post: true, rLook: "cinematic", ssao: "high", aoStr: 1.2, godRays: true, motionBlur: "high", vignette: 0.45, grain: 0.3, chromAb: 0.3, sharpen: 0.2, bloomHi: true, bloomStr: 1.4, contrast: 1.15, saturation: 0.95, sunInt: 1.25, ambInt: 0.75, specInt: 1.8, shadowSoft: 1.8, fogMul: 1.3 }),
+        tactical: Object.assign({}, REAL_BASE, { post: true, rLook: "tactical", ssao: "low", aoStr: 1, vignette: 0.15, sharpen: 0.45, bloomHi: false, bloomStr: 0.7, contrast: 1.08, saturation: 0.8, ambInt: 0.95, specInt: 1.2, shadowSoft: 1.2, fogMul: 0.8 }),
       };
       // settings saved before v1.8 have no shadow keys: take them from the player's chosen preset
       if (!("shadows" in SAVED_S) && GFX_PRESETS[S.gfx]) {
@@ -22100,11 +22409,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
           },
           light: {
             dir: [sd[0] / sl, sd[1] / sl, sd[2] / sl],
-            color: th.sun,
-            ambient: th.amb,
-            ground: th.ground,
+            color: th.sun.map((v) => v * (S.sunInt ?? 1)), // v5.13 realistic lighting
+            ambient: th.amb.map((v) => v * (S.ambInt ?? 1)),
+            ground: th.ground.map((v) => v * (S.ambInt ?? 1)),
           },
-          fog: { color: th.fog, density: th.fogD * VD.fog },
+          fog: { color: th.fog, density: th.fogD * VD.fog * (S.fogMul ?? 1) },
           flash: FX.flash * 0.6,
           brightness: S.brightness || 1,
           viewmodel: vmOn
@@ -22115,7 +22424,30 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             shadows: W.theme && W.theme.indoor ? 0 : S.shadows, // v4.9 indoor maps: no moon shadows through the roof
             textures: !!S.textures,
             bloom: S.bloom,
+            bloomStr: S.bloomStr ?? 1,
+            specInt: S.specInt ?? 1,
+            shadowSoft: S.shadowSoft ?? 1,
           },
+          // v5.13 post-processing (Three.js only)
+          real: S.post
+            ? {
+                look: S.rLook,
+                exposure: S.exposure,
+                contrast: S.contrast,
+                saturation: S.saturation,
+                warmth: S.warmth,
+                ssao: S.ssao,
+                aoStr: S.aoStr,
+                godRays: !!S.godRays && !(W.theme && W.theme.indoor) && th.sky2 !== "stars",
+                motionBlur: S.motionBlur,
+                vignette: S.vignette,
+                grain: S.grain,
+                chromAb: S.chromAb,
+                sharpen: S.sharpen,
+                bloomHi: !!S.bloomHi,
+                fxaa: !!S.aa,
+              }
+            : null,
           world: W.ch
             ? { x0: 0, z0: 0, x1: W.w * CS, z1: W.h * CS, y1: 7 }
             : null,
@@ -24593,6 +24925,62 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
             ],
           ],
           [
+            "Realistic graphics (Three.js)",
+            [
+              ["post", "Post-processing (enables the effects below)", "check"],
+              [
+                "rLook",
+                "Color look",
+                "select",
+                [
+                  ["neutral", "Neutral"],
+                  ["cinematic", "Cinematic (teal & orange)"],
+                  ["warm", "Warm sunset"],
+                  ["cold", "Cold morning"],
+                  ["tactical", "Tactical (muted)"],
+                  ["vivid", "Vivid"],
+                ],
+              ],
+              ["exposure", "Exposure", "range", 0.6, 1.6, 0.05],
+              ["contrast", "Contrast", "range", 0.7, 1.4, 0.05],
+              ["saturation", "Saturation", "range", 0, 1.6, 0.05],
+              ["warmth", "Color temperature (cold ↔ warm)", "range", -1, 1, 0.05],
+              [
+                "ssao",
+                "Ambient occlusion (contact shadows)",
+                "select",
+                [
+                  ["off", "Off"],
+                  ["low", "Low"],
+                  ["high", "High"],
+                ],
+              ],
+              ["aoStr", "Ambient occlusion strength", "range", 0.2, 2, 0.05],
+              ["godRays", "Sun shafts / god rays", "check"],
+              ["bloomHi", "Bloom from bright highlights (sun, sky, metal)", "check"],
+              ["bloomStr", "Bloom intensity", "range", 0, 2, 0.05],
+              [
+                "motionBlur",
+                "Camera motion blur",
+                "select",
+                [
+                  ["off", "Off"],
+                  ["low", "Low"],
+                  ["high", "High"],
+                ],
+              ],
+              ["vignette", "Vignette", "range", 0, 1, 0.05],
+              ["grain", "Film grain", "range", 0, 1, 0.05],
+              ["chromAb", "Chromatic aberration (lens)", "range", 0, 1, 0.05],
+              ["sharpen", "Sharpen", "range", 0, 1, 0.05],
+              ["sunInt", "Sunlight intensity", "range", 0.5, 1.6, 0.05],
+              ["ambInt", "Ambient / sky light", "range", 0.4, 1.4, 0.05],
+              ["specInt", "Reflections / specular", "range", 0, 3, 0.05],
+              ["shadowSoft", "Shadow softness", "range", 0.5, 3, 0.05],
+              ["fogMul", "Atmosphere / fog density", "range", 0.3, 2, 0.05],
+            ],
+          ],
+          [
             "Audio",
             [
               ["volume", "Effects volume", "range", 0, 1, 0.05],
@@ -24687,6 +25075,8 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   inp = `<select id="s_${k}">${a.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>`;
                 h += `<label class="row"><span>${label}</span><span class="ctl">${inp}</span></label>`;
               }
+              if (sec === "Realistic graphics (Three.js)")
+                h += `<div class="presets">Presets: <button data-rpre="off">Off</button><button data-rpre="balanced">Balanced</button><button data-rpre="realistic">Realistic</button><button data-rpre="cinematic">Cinematic</button><button data-rpre="tactical">Tactical</button></div>`;
               if (sec === "Touch / Mobile")
                 h += `<div class="presets tc-sbtns"><button id="sTcEdit">✥ Edit button layout</button><button id="sTcReset">↺ Reset layout</button></div>`;
               if (sec === "Gyroscope (phone)")
@@ -24741,6 +25131,17 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
                   saveSettings();
                 });
               }
+            // v5.13 Realistic graphics presets
+            document.querySelectorAll("[data-rpre]").forEach(
+              (b) =>
+                (b.onclick = () => {
+                  const P = REAL_PRESETS[b.dataset.rpre];
+                  if (!P) return;
+                  Object.assign(S, P);
+                  this.sync();
+                  saveSettings();
+                }),
+            );
             document.querySelectorAll("[data-pre]").forEach(
               (b) =>
                 (b.onclick = () => {
@@ -24817,8 +25218,11 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
               const v = $("v_" + k);
               if (v)
                 v.textContent =
-                  k === "resScale" || k === "brightness" || k === "musicVol"
+                  k === "resScale" || k === "brightness" || k === "musicVol" ||
+                  REAL_PCT.includes(k)
                     ? Math.round(S[k] * 100) + "%"
+                    : k === "warmth"
+                      ? (S[k] > 0 ? "+" : "") + (+S[k]).toFixed(2)
                     : k === "fov"
                       ? S[k] + "°"
                       : (+S[k]).toFixed(
@@ -33071,6 +33475,19 @@ void main(){ o = vec4(texture(tA, vUv).rgb*uKA + texture(tB, vUv).rgb*uKB, 1.0);
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.13",
+          date: "2026-12-01",
+          title: "Realistic graphics",
+          items: [
+            "New Settings group \"Realistic graphics\" (Three.js) with presets: Off, Balanced, Realistic, Cinematic, Tactical",
+            "Post-processing: ambient occlusion (contact shadows), sun shafts / god rays, bloom from bright highlights, camera motion blur",
+            "Color: 6 color looks (Neutral, Cinematic, Warm, Cold, Tactical, Vivid), exposure, contrast, saturation and color temperature",
+            "Lens: vignette, film grain, chromatic aberration, sharpen and FXAA anti-aliasing while post-processing is on",
+            "Lighting: sunlight intensity, ambient / sky light, reflections / specular, shadow softness, atmosphere / fog density and bloom intensity",
+            "Everything is off by default — the game looks exactly the same until you turn it on · Graphics quality \"Low\" turns post-processing off",
+          ],
+        },
         {
           v: "5.12.4",
           date: "2026-11-27",
