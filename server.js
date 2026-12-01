@@ -138,6 +138,81 @@ function sendFile(req, res, file, cache) {
     gz ? rs.pipe(zlib.createGzip({ level: 6 })).pipe(res) : rs.pipe(res);
   });
 }
+/* ---------------- v5.13 Weapon editor API (database weapon_configs) ----------------
+   GET    /api/weapons                         -> semua config (game + editor, publik)
+   GET    /api/weapons/_me                     -> cek admin (Bearer JWT Supabase)
+   PUT    /api/weapons/:id        {entry}      -> simpan 1 senjata (admin)
+   DELETE /api/weapons/:id                     -> hapus 1 senjata (admin)
+   GET    /api/weapons/:id/history             -> riwayat (admin)
+   POST   /api/weapons/:id/restore/:historyId  -> pulihkan versi (admin) */
+const W_STATUS = { jwt: 401, expired: 401, forbidden: 403, noadmin: 403, authoff: 503, invalid: 400, notfound: 404, badjson: 400, toolarge: 413 };
+function apiJson(res, code, data) {
+  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(data));
+}
+function readBody(req, limit = 65536) {
+  return new Promise((ok, no) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) {
+        no(Object.assign(new Error("Body terlalu besar."), { code: "toolarge" }));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => {
+      try {
+        ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {});
+      } catch (e) {
+        no(Object.assign(new Error("JSON tidak valid."), { code: "badjson" }));
+      }
+    });
+    req.on("error", no);
+  });
+}
+async function weaponApi(req, res, u) {
+  const parts = u.split("/").filter(Boolean).slice(2); // after "api","weapons"
+  const m = req.method;
+  const admin = () => {
+    const h = String(req.headers.authorization || "");
+    return cloud.adminFromJwt(h.startsWith("Bearer ") ? h.slice(7) : "");
+  };
+  try {
+    if (!parts.length) {
+      if (m !== "GET" && m !== "HEAD") return apiJson(res, 405, { error: "Method tidak didukung." });
+      return apiJson(res, 200, await cloud.listWeapons());
+    }
+    if (!cloud.enabled) return apiJson(res, 503, { error: "Database belum aktif di server (DATABASE_URL)." });
+    if (parts[0] === "_me" && parts.length === 1 && m === "GET")
+      return apiJson(res, 200, { email: await admin() });
+    const id = parts[0];
+    if (!/^[a-z][a-z0-9_]{0,39}$/.test(id)) return apiJson(res, 400, { error: "ID senjata tidak valid." });
+    if (parts.length === 1 && m === "PUT") {
+      const by = await admin();
+      const body = await readBody(req);
+      return apiJson(res, 200, { item: await cloud.saveWeapon(id, body.entry, by) });
+    }
+    if (parts.length === 1 && m === "DELETE") {
+      const by = await admin();
+      return apiJson(res, 200, { deleted: await cloud.deleteWeapon(id, by) });
+    }
+    if (parts.length === 2 && parts[1] === "history" && m === "GET") {
+      await admin();
+      return apiJson(res, 200, { items: await cloud.weaponHistory(id) });
+    }
+    if (parts.length === 3 && parts[1] === "restore" && m === "POST") {
+      const by = await admin();
+      if (!/^\d{1,18}$/.test(parts[2])) return apiJson(res, 400, { error: "ID riwayat tidak valid." });
+      return apiJson(res, 200, { item: await cloud.restoreWeapon(id, parts[2], by) });
+    }
+    return apiJson(res, 404, { error: "Endpoint tidak ditemukan." });
+  } catch (e) {
+    const code = W_STATUS[e.code] || 500;
+    if (code === 500) console.warn("[weapons]", m, u, e.message);
+    return apiJson(res, code, { error: code === 500 ? "Kesalahan server." : e.message });
+  }
+}
 const server = http.createServer((req, res) => {
   let u;
   try {
@@ -145,6 +220,11 @@ const server = http.createServer((req, res) => {
   } catch (e) {
     res.writeHead(400);
     return res.end("Bad request");
+  }
+  // v5.13 weapon API (harus sebelum cek GET/HEAD karena memakai PUT/DELETE/POST)
+  if (u === "/api/weapons" || u.startsWith("/api/weapons/")) {
+    weaponApi(req, res, u);
+    return;
   }
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405);
@@ -168,24 +248,6 @@ const server = http.createServer((req, res) => {
       .catch((e) => {
         res.writeHead(503, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: false, db: "error" }));
-      });
-    return;
-  }
-  if (u === "/api/weapons") {
-    // v5.13: weapon configs dari database (weapon_configs) untuk game
-    cloud
-      .listWeapons()
-      .then((d) => {
-        res.writeHead(200, {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-store",
-        });
-        res.end(JSON.stringify(d));
-      })
-      .catch((e) => {
-        console.warn("[weapons] list:", e.message);
-        res.writeHead(503, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ version: 1, items: {}, error: "db" }));
       });
     return;
   }
