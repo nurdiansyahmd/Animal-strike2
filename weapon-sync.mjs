@@ -1,5 +1,6 @@
 export const ROOT='/Assets/models/weapons/';
 export const CONFIG_URL='/Assets/config/weapons.json';
+export const DB_URL='/api/weapons';
 export const kinds=['primary','secondary','melee','grenade','smoke'];
 export const modeKeys=['pov','ads','world'];
 export const defaultPose=()=>({position:[0,0,0],rotation:[0,0,0],scale:1});
@@ -58,15 +59,19 @@ export function makeWeaponRuntime(T){
   }
   return cache.get(file).scene;
  };
- fetch(CONFIG_URL,{cache:'no-cache'})
-  .then(r=>{if(!r.ok)throw Error('weapons.json tidak ditemukan ('+r.status+') di '+CONFIG_URL);return r.json();})
-  .then(d=>{
-   config=readConfig(d);
-   console.info('[Weapon GLB] Config dimuat dari',CONFIG_URL,'→',Object.keys(config.items).join(', ')||'(kosong)');
-   // PRELOAD: semua GLB langsung dimuat saat game dibuka, tidak menunggu senjata dipegang
-   for(const e of Object.values(config.items))ready(e.file);
-  })
-  .catch(e=>console.warn('[Weapon GLB]',e));
+ // Sumber config: 1) database (/api/weapons)  2) file Assets/config/weapons.json
+ // Keduanya digabung per senjata; database menang bila id sama.
+ const getJSON=(url,label)=>fetch(url,{cache:'no-store'})
+  .then(r=>{if(!r.ok)throw Error(label+' tidak tersedia ('+r.status+')');return r.json();})
+  .then(d=>readConfig(d).items)
+  .catch(e=>{console.warn('[Weapon GLB]',label+':',e.message);return {};});
+ Promise.all([getJSON(CONFIG_URL,'weapons.json'),getJSON(DB_URL,'database')]).then(([file,db])=>{
+  const items=Object.assign(Object.create(null),file,db);
+  config={version:1,items};
+  console.info('[Weapon GLB] Config → file:',Object.keys(file).join(', ')||'-','| database:',Object.keys(db).join(', ')||'-');
+  // PRELOAD: semua GLB langsung dimuat saat game dibuka
+  for(const e of Object.values(items))ready(e.file);
+ });
  return {
   begin(){for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
   hold(base,id,isPOV,ads){

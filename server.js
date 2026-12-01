@@ -9,7 +9,6 @@
    - v5.8 Cloud Save: XP + stats in PostgreSQL (Supabase) when DATABASE_URL is set (see cloud.js)
    - v5.9 Accounts: Supabase Auth login (Email/Password) when SUPABASE_URL + SUPABASE_ANON_KEY are set
    - v5.9.1: login valid for 24 h (env SESSION_HOURS) · nickname saved with the account
-   - v5.13 Weapon editor API: /api/weapons (read: public · write: ADMIN_EMAILS only)
    - v5.9.3 anti-cheat: server decides unlocks (animals / skins / accessories), times BOT matches itself,
      only counts online matches with 2+ real players, flags suspicious host reports
    Run:  node server.js            (PORT env var to change port, default 8080)
@@ -139,78 +138,6 @@ function sendFile(req, res, file, cache) {
     gz ? rs.pipe(zlib.createGzip({ level: 6 })).pipe(res) : rs.pipe(res);
   });
 }
-
-/* ---------------- v5.13 Weapon editor API ----------------
-   GET    /api/weapons                       public  (the game reads every weapon)
-   GET    /api/weapons/_me                   admin   (editor login check)
-   GET    /api/weapons/:id/history           admin
-   PUT    /api/weapons/:id   {entry}         admin   (saves ONE weapon, others untouched)
-   POST   /api/weapons/:id/restore/:hid      admin
-   DELETE /api/weapons/:id                   admin                                   */
-function sendJson(res, code, obj) {
-  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(obj));
-}
-function readJson(req, limit) {
-  return new Promise((ok, no) => {
-    let n = 0;
-    const parts = [];
-    req.on("data", (d) => {
-      n += d.length;
-      if (n > limit) { no(Object.assign(new Error("Data terlalu besar."), { status: 413 })); req.destroy(); }
-      else parts.push(d);
-    });
-    req.on("end", () => {
-      try { ok(JSON.parse(Buffer.concat(parts).toString("utf8") || "{}")); }
-      catch (e) { no(Object.assign(new Error("JSON tidak valid."), { status: 400 })); }
-    });
-    req.on("error", no);
-  });
-}
-const apiHits = new Map();
-setInterval(() => apiHits.clear(), 60000).unref();
-const API_STATUS = { jwt: 401, expired: 401, forbidden: 403, noadmin: 503, authoff: 503, invalid: 400, notfound: 404 };
-async function weaponApi(req, res, u) {
-  const seg = u.split("/").filter(Boolean); // ["api","weapons", id?, action?, hid?]
-  const id = seg[2], act = seg[3];
-  try {
-    if (req.method === "GET" && seg.length === 2) return sendJson(res, 200, await cloud.listWeapons());
-    if (!cloud.enabled) return sendJson(res, 503, { error: "Database tidak aktif (DATABASE_URL)." });
-    const ip = req.socket.remoteAddress || "?", hits = (apiHits.get(ip) || 0) + 1;
-    apiHits.set(ip, hits);
-    if (hits > 120) return sendJson(res, 429, { error: "Terlalu banyak permintaan. Tunggu sebentar." });
-    const m = /^Bearer\s+(\S+)$/.exec(req.headers.authorization || "");
-    if (!m) return sendJson(res, 401, { error: "Login admin diperlukan." });
-    const who = await cloud.adminFromJwt(m[1]);
-    if (req.method === "GET" && id === "_me" && seg.length === 3) return sendJson(res, 200, { email: who });
-    if (!id || !/^[a-z][a-z0-9_]{0,39}$/.test(id)) return sendJson(res, 400, { error: "ID senjata tidak valid." });
-    if (req.method === "GET" && act === "history" && seg.length === 4)
-      return sendJson(res, 200, { items: await cloud.weaponHistory(id) });
-    if (req.method === "PUT" && seg.length === 3) {
-      const body = await readJson(req, 64 * 1024);
-      const item = await cloud.saveWeapon(id, body && body.entry, who);
-      console.log("[weapons] saved " + id + " by " + who);
-      return sendJson(res, 200, { ok: true, item });
-    }
-    if (req.method === "POST" && act === "restore" && seg.length === 5 && /^\d{1,18}$/.test(seg[4])) {
-      const item = await cloud.restoreWeapon(id, seg[4], who);
-      console.log("[weapons] restored " + id + " (history " + seg[4] + ") by " + who);
-      return sendJson(res, 200, { ok: true, item });
-    }
-    if (req.method === "DELETE" && seg.length === 3) {
-      const n = await cloud.deleteWeapon(id, who);
-      console.log("[weapons] deleted " + id + " by " + who);
-      return sendJson(res, n ? 200 : 404, n ? { ok: true } : { error: "Senjata belum ada di database." });
-    }
-    return sendJson(res, 405, { error: "Metode tidak didukung." });
-  } catch (e) {
-    const code = e.status || API_STATUS[e.code] || 500;
-    if (code === 500) console.warn("[weapons] api error:", e.message);
-    const msg = e.code === "jwt" || e.code === "expired" ? "Sesi login habis. Login lagi." : code === 500 ? "Kesalahan server." : e.message;
-    return sendJson(res, code, { error: msg });
-  }
-}
-
 const server = http.createServer((req, res) => {
   let u;
   try {
@@ -219,7 +146,6 @@ const server = http.createServer((req, res) => {
     res.writeHead(400);
     return res.end("Bad request");
   }
-  if (u === "/api/weapons" || u.startsWith("/api/weapons/")) return weaponApi(req, res, u); // v5.13
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405);
     return res.end();
@@ -242,6 +168,24 @@ const server = http.createServer((req, res) => {
       .catch((e) => {
         res.writeHead(503, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: false, db: "error" }));
+      });
+    return;
+  }
+  if (u === "/api/weapons") {
+    // v5.13: weapon configs dari database (weapon_configs) untuk game
+    cloud
+      .listWeapons()
+      .then((d) => {
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        });
+        res.end(JSON.stringify(d));
+      })
+      .catch((e) => {
+        console.warn("[weapons] list:", e.message);
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ version: 1, items: {}, error: "db" }));
       });
     return;
   }
@@ -1060,7 +1004,6 @@ server.listen(PORT, () => {
         ? "ON (unlocks + XP checked by the server)"
         : "OFF (needs Cloud Save)"),
   );
-  console.log("  Weapon editor:  " + (cloud.enabled ? (process.env.ADMIN_EMAILS ? "database ON (admins: " + process.env.ADMIN_EMAILS + ")" : "database ON · set ADMIN_EMAILS to allow saving") : "OFF (needs Cloud Save)"));
   console.log("  This PC:        http://localhost:" + PORT);
   for (const ip of ips)
     console.log("  Same network:   http://" + ip + ":" + PORT);
