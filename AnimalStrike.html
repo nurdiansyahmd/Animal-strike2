@@ -6772,7 +6772,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.14"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.14.1"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -15660,7 +15660,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
       }
       function eyeY(a) {
-        return a.y + (a.crouch ? EYE_CROUCH : EYE);
+        // v5.14.1: same eye height as the camera (eyeH eases between standing and crouched).
+        // Before, bullets started up to 30 cm lower than the view right after crouching,
+        // so shots aimed just over a box hit the box although the view was clear.
+        return a.y + (Number.isFinite(a.eyeH) ? a.eyeH : a.crouch ? EYE_CROUCH : EYE);
       }
 
       /* ---------- effects ---------- */
@@ -16403,7 +16406,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           for (const t of G.actors) {
             if (t === a || !t.alive || t.team === a.team || B.hits.has(t.id))
               continue;
-            if (Math.abs(t.x - x) + Math.abs(t.z - z) > ht + 3) continue;
+            // v5.14.1: real (Euclidean) distance — the old |dx|+|dz| check grew up to 41 % too large at
+            // diagonal angles and skipped enemies standing in front of a wall / box / the ground hit point
+            const ddx = t.x - x,
+              ddz = t.z - z,
+              lim = ht + (t.boss ? 3 : 1.5);
+            if (ddx * ddx + ddz * ddz > lim * lim) continue;
             const r = rayVsActor(x, y, z, dx, dy, dz, t, ht);
             if (r) {
               hit = t;
@@ -33622,6 +33630,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.14.1",
+          date: "2026-12-02",
+          title: "Hit registration fixes",
+          items: [
+            "Fixed: enemies were sometimes not hit although they were close and clearly in the crosshair — at diagonal angles an enemy standing in front of a wall, a box or where the bullet would hit the ground was skipped by the hit check",
+            "Fixed: shots aimed just over a box could hit the box — right after crouching the bullet started up to 30 cm below the camera; bullets now start exactly at the camera eye height",
+          ],
+        },
         {
           v: "5.14",
           date: "2026-12-01",
