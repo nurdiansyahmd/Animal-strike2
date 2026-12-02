@@ -44,6 +44,51 @@ export function buildModel(T,asset,length){
  unit.add(model);normalized.add(unit);facing.add(normalized);container.add(facing);
  container.userData={facing,normalized,axis:['x','y','z'].sort((a,b)=>size[b]-size[a])[0]};return container;
 }
+
+/* ---------------- v5.14.2 Pencahayaan GLB ----------------
+   Game merender dengan warna mentah (ColorManagement off, output Linear, tanpa tone mapping).
+   GLTFLoader menandai texture warna sebagai sRGB → GPU mengubahnya ke linear → tampil terlalu gelap.
+   prepareMaterials() menyamakan material GLB dengan cara game menampilkan warna:
+   - texture warna (map / emissiveMap) dibaca mentah  → warna sama seperti di Sketchfab
+   - faktor warna glTF (linear) diubah ke sRGB      → warna polos tidak ikut redup
+   - material tanpa texture metal penuh dibatasi    → tidak hitam bila environment lemah     */
+export function prepareMaterials(T,root){
+ root.traverse(o=>{
+  if(!o.isMesh)return;
+  for(const m of [].concat(o.material||[])){
+   if(!m||m.userData.asLit)continue;
+   m.userData.asLit=true;
+   for(const k of ['map','emissiveMap']){
+    const t=m[k];
+    if(t&&!t.userData.asRaw){t.colorSpace=T.NoColorSpace;t.userData.asRaw=true;t.needsUpdate=true;}
+   }
+   if(m.color?.convertLinearToSRGB)m.color.convertLinearToSRGB();
+   if(m.emissive?.convertLinearToSRGB)m.emissive.convertLinearToSRGB();
+   if('metalness' in m&&!m.metalnessMap&&m.metalness>0.9)m.metalness=0.9;
+   if('envMapIntensity' in m)m.envMapIntensity=1;
+   m.needsUpdate=true;
+  }
+ });
+ return root;
+}
+// Environment studio sederhana (langit terang, horizon abu, tanah coklat + 2 softbox) untuk pantulan metal
+function makeEnvScene(T){
+ const scene=new T.Scene();
+ const geo=new T.SphereGeometry(10,32,16), pos=geo.attributes.position, col=[];
+ const sky=new T.Color(0.80,0.86,0.95), hor=new T.Color(0.55,0.56,0.58), gnd=new T.Color(0.24,0.21,0.18), c=new T.Color();
+ for(let i=0;i<pos.count;i++){
+  const y=pos.getY(i)/10;
+  if(y>=0)c.copy(hor).lerp(sky,Math.pow(y,0.6));else c.copy(hor).lerp(gnd,Math.pow(-y,0.5));
+  col.push(c.r,c.g,c.b);
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+ scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide})));
+ const panel=(w,h,k,x,y,z)=>{const p=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(k,k,k*0.97),side:T.DoubleSide}));p.position.set(x,y,z);p.lookAt(0,0,0);scene.add(p);};
+ panel(6,3,2.6,3,7,4);    // key softbox (atas kanan, sama arah lampu utama)
+ panel(4,6,1.3,-8,2,-2);  // rim / fill kiri
+ return scene;
+}
+
 // Gabungan config: file Assets/config/weapons.json + database. Database menang bila id sama.
 // Dipakai oleh game (makeWeaponRuntime) dan weapon-editor.html.
 async function fetchItems(url,label){
@@ -58,7 +103,43 @@ export async function loadAllConfigs(){
 }
 export function makeWeaponRuntime(T){
  const world=new T.Scene(), vm=new T.Scene();
- for(const scene of [world,vm]){scene.add(new T.HemisphereLight(0xeaf3ff,0x777067,1.8));const light=new T.DirectionalLight(0xfff1dc,2);light.position.set(1,3,2);scene.add(light);}
+ // Lampu per scene. Three.js r155+ tidak lagi mengalikan lampu dengan π,
+ // jadi intensitas di bawah memakai skala π agar 1.0 = terang penuh seperti shader game.
+ const PI=Math.PI, rig=[];
+ for(const scene of [world,vm]){
+  const hemi=new T.HemisphereLight(0xffffff,0xffffff,1);
+  const sun=new T.DirectionalLight(0xffffff,1);
+  sun.position.set(1,3,2);
+  scene.add(hemi,sun,sun.target);
+  rig.push({hemi,sun,pov:scene===vm});
+ }
+ const L={dir:[0.33,0.8,0.5],sun:[1,0.96,0.88],amb:[0.55,0.58,0.62],gnd:[0.42,0.38,0.33],bright:1};
+ const applyLights=()=>{
+  for(const r of rig){
+   const k=L.bright*PI;
+   r.hemi.color.setRGB(L.amb[0],L.amb[1],L.amb[2]);
+   r.hemi.groundColor.setRGB(L.gnd[0],L.gnd[1],L.gnd[2]);
+   r.hemi.intensity=k*1.05;
+   r.sun.color.setRGB(L.sun[0],L.sun[1],L.sun[2]);
+   r.sun.intensity=k*1.1;
+   // POV: arah lampu relatif ke kamera (senjata di tangan selalu tersorot dari atas-depan)
+   if(r.pov)r.sun.position.set(0.35,0.75,0.55);else r.sun.position.set(L.dir[0],L.dir[1],L.dir[2]);
+  }
+ };
+ applyLights();
+ let envTex=null,envTried=false;
+ const ensureEnv=(renderer)=>{
+  if(envTried)return;envTried=true;
+  try{
+   const pm=new T.PMREMGenerator(renderer);
+   const es=makeEnvScene(T);
+   envTex=pm.fromScene(es,0.04).texture;
+   pm.dispose();
+   es.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+   world.environment=vm.environment=envTex;
+   if('environmentIntensity' in world)world.environmentIntensity=vm.environmentIntensity=0.9;
+  }catch(e){console.warn('[Weapon GLB] Environment map gagal dibuat:',e);}
+ };
  let config={items:{}},loader=null;
  const cache=new Map(),used=[0,0],pool=[[],[]];
  // Memuat GLB sekali, hasil disimpan di cache
@@ -67,7 +148,7 @@ export function makeWeaponRuntime(T){
    const state={scene:null};cache.set(file,state);
    loader??=import('/vendor/feedworks/GLTFLoader.js').then(m=>new m.GLTFLoader());
    loader.then(l=>l.loadAsync(assetURL(file)))
-    .then(g=>{buildModel(T,g.scene,1);state.scene=g.scene;console.info('[Weapon GLB] Model dimuat:',file);})
+    .then(g=>{prepareMaterials(T,g.scene);buildModel(T,g.scene,1);state.scene=g.scene;console.info('[Weapon GLB] Model dimuat:',file);})
     .catch(e=>console.warn('[Weapon GLB] Fallback:',file,e));
   }
   return cache.get(file).scene;
@@ -97,6 +178,24 @@ export function makeWeaponRuntime(T){
    if(isPOV&&e.poses.ads&&ads>0){const t=Math.min(1,ads),b=e.poses.ads,lerp=(x,y)=>x+(y-x)*t;p={position:p.position.map((n,j)=>lerp(n,b.position[j])),rotation:p.rotation.map((n,j)=>n+(((b.rotation[j]-n+540)%360+360)%360-180)*t),scale:lerp(p.scale,b.scale)};}
    applyPose(T,slot.model,e,p);slot.root.matrix.fromArray(base);slot.root.matrixWorldNeedsUpdate=true;slot.root.visible=true;used[k]++;return true;
   },
-  draw(renderer,camera,pov){if(!used[pov?1:0])return;const old=renderer.autoClear;renderer.autoClear=false;try{renderer.render(pov?vm:world,camera);}finally{renderer.autoClear=old;}}
+  /* Opsional: ikuti lampu map. light = frame.light dari game { dir, color, ambient, ground }.
+     Tanpa dipanggil, senjata memakai lampu netral siang hari.                                  */
+  setLighting(light,brightness){
+   if(light){
+    const ok=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+    if(ok(light.dir))L.dir=light.dir;
+    if(ok(light.color))L.sun=light.color;
+    if(ok(light.ambient))L.amb=light.ambient;
+    if(ok(light.ground))L.gnd=light.ground;
+   }
+   if(Number.isFinite(brightness))L.bright=Math.min(2,Math.max(0.3,brightness));
+   applyLights();
+  },
+  draw(renderer,camera,pov){
+   if(!used[pov?1:0])return;
+   ensureEnv(renderer);
+   const old=renderer.autoClear;renderer.autoClear=false;
+   try{renderer.render(pov?vm:world,camera);}finally{renderer.autoClear=old;}
+  }
  };
 }
