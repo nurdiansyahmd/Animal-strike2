@@ -5321,6 +5321,124 @@ void main(){
           externalModel = null,
           externalLoading = null;
         let externalFailed = false;
+        /* ---------- v5.15 Blender lighting on GLB maps ----------
+           1) Colour: the game renders raw colours (no colour management), GLTFLoader marks colour
+              textures as sRGB → they were shown too dark. Colour textures are now read raw and
+              glTF colour factors are converted to sRGB, so the map matches Blender.
+           2) Baked lighting: materials that are unlit (KHR_materials_unlit / "Shadeless"), or whose
+              material / object name contains "bake", "baked" or "lightmap", or that have the custom
+              property baked = true, are drawn WITHOUT game lights → the Cycles bake looks exactly
+              like in Blender (no double lighting).
+           3) Blender lights (Point / Spot / Sun, export with Include → Punctual Lights) are kept:
+              max 8 point/spot lights (strongest first), a Sun replaces the built-in map sun.
+              Settings → Realistic graphics → "Blender map lights" + "Blender light intensity".   */
+        const BAKE_NAME = /bake|lightmap/i;
+        let extLights = [],
+          extHasSun = false,
+          extLightK = -1,
+          extLightsOn = null;
+        function prepareExternalMap(root) {
+          const isBaked = (o, m) =>
+            m.isMeshBasicMaterial ||
+            BAKE_NAME.test(m.name || "") ||
+            BAKE_NAME.test(o.name || "") ||
+            m.userData?.baked === true ||
+            m.userData?.baked === 1 ||
+            o.userData?.baked === true ||
+            o.userData?.baked === 1;
+          let baked = 0,
+            lit = 0;
+          root.traverse((o) => {
+            if (!o.isMesh) return;
+            const list = Array.isArray(o.material) ? o.material : [o.material];
+            const out = list.map((m) => {
+              if (!m) return m;
+              for (const k of ["map", "emissiveMap"]) {
+                const t = m[k];
+                if (t && !t.userData.asRaw) {
+                  t.colorSpace = THREE.NoColorSpace;
+                  t.userData.asRaw = true;
+                  t.needsUpdate = true;
+                }
+              }
+              if (!m.userData.asLin) {
+                m.userData.asLin = true;
+                m.color?.convertLinearToSRGB?.();
+                m.emissive?.convertLinearToSRGB?.();
+              }
+              if (isBaked(o, m)) {
+                baked++;
+                if (m.isMeshBasicMaterial) return m;
+                // lighting already inside the texture: draw it as-is, no game lights
+                const b = new THREE.MeshBasicMaterial({
+                  name: m.name,
+                  map: m.map || null,
+                  color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
+                  transparent: m.transparent,
+                  opacity: m.opacity,
+                  alphaTest: m.alphaTest,
+                  side: m.side,
+                  vertexColors: m.vertexColors,
+                  fog: true,
+                });
+                // emission baked on top (neon): add it to the colour
+                if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.01 && !m.map)
+                  b.color.add(m.emissive.clone().multiplyScalar(m.emissiveIntensity ?? 1));
+                m.dispose();
+                return b;
+              }
+              lit++;
+              return m;
+            });
+            o.material = Array.isArray(o.material) ? out : out[0];
+          });
+          // Blender lights
+          extLights = [];
+          extHasSun = false;
+          const punct = [];
+          root.traverse((o) => {
+            if (!o.isLight) return;
+            o.userData.baseI = o.intensity;
+            o.castShadow = false;
+            if (o.isDirectionalLight) {
+              if (!extHasSun) {
+                extHasSun = true;
+                extLights.push(o);
+              } else o.visible = false;
+            } else if (o.isPointLight || o.isSpotLight) punct.push(o);
+            else o.visible = false; // ambient / hemisphere / area are not supported
+          });
+          punct.sort((a, b) => b.intensity - a.intensity);
+          punct.forEach((l, i) => {
+            if (i < 8) extLights.push(l);
+            else l.visible = false;
+          });
+          extLightK = -1;
+          extLightsOn = null;
+          console.info(
+            `[Feedworks] Materials: ${baked} baked (unlit) · ${lit} lit · Blender lights: ${extLights.length}` +
+              (punct.length > 8 ? ` (${punct.length - 8} extra point/spot lights ignored, max 8)` : "") +
+              (extHasSun ? " · Sun from Blender replaces the built-in sun" : ""),
+          );
+        }
+        function applyExternalLights(q) {
+          const on = q ? q.mapLights !== false : true,
+            k = q && Number.isFinite(q.mapLightK) ? q.mapLightK : 1;
+          if (on === extLightsOn && k === extLightK) return;
+          extLightsOn = on;
+          extLightK = k;
+          for (const l of extLights) {
+            l.visible = on;
+            // three r155+: glTF intensities are physical (candela / lux); the game's lights use a
+            // brighter, non-physical scale → point/spot are scaled up, the sun is matched to 1.65
+            const base = l.userData.baseI || 0;
+            l.intensity = l.isDirectionalLight
+              ? Math.min(6, Math.max(0.2, base / 2)) * k
+              : base * 0.08 * k;
+          }
+          // a Blender Sun replaces the built-in sun (the sky light stays as ambient fill)
+          extSun.visible = !(on && extHasSun);
+        }
         function selectExternalMap(url, w, h) {
           if (externalWanted === url) return;
           externalWanted = url;
@@ -5331,9 +5449,10 @@ void main(){
             .then((gltf) => {
               if (!gltf.scene)
                 throw new Error("Feedworks GLB has no default scene");
+              // v5.15: Blender lights are kept (cameras are still removed), see prepareExternalMap()
               const excluded = [];
               gltf.scene.traverse((o) => {
-                if (o.isLight || o.isCamera) excluded.push(o);
+                if (o.isCamera) excluded.push(o);
               });
               excluded.forEach((o) => o.removeFromParent());
               const b = new THREE.Box3().setFromObject(gltf.scene);
@@ -5368,6 +5487,7 @@ void main(){
                   m.depthWrite = true;
                 }
               });
+              prepareExternalMap(gltf.scene);
               externalModel = gltf.scene;
               externalWorld.add(externalModel);
             })
@@ -5803,6 +5923,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           externalFog.color.setRGB(...f.fog.color);
           externalFog.density = f.fog.density;
+          applyExternalLights(f.quality); // v5.15
           const staticMesh = layers.static.mesh;
           const staticVisible = staticMesh?.visible;
           const oldAutoClear = renderer.autoClear;
@@ -6757,6 +6878,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         specInt: 1,
         shadowSoft: 1,
         fogMul: 1,
+        mapLights: true, // v5.15 Blender lights on GLB maps (Feedworks)
+        mapLightK: 1,
         charModel: "smooth",
         bots: true,
         onlineBots: true,
@@ -6772,7 +6895,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.14.1"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.15"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -7369,7 +7492,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
       };
       // v5.13 Realistic graphics presets (Settings → Realistic graphics)
-      const REAL_PCT = ["exposure", "contrast", "saturation", "aoStr", "bloomStr", "vignette", "grain", "chromAb", "sharpen", "sunInt", "ambInt", "specInt", "shadowSoft", "fogMul"];
+      const REAL_PCT = ["mapLightK", "exposure", "contrast", "saturation", "aoStr", "bloomStr", "vignette", "grain", "chromAb", "sharpen", "sunInt", "ambInt", "specInt", "shadowSoft", "fogMul"];
       const REAL_BASE = { post: false, rLook: "neutral", exposure: 1, contrast: 1, saturation: 1, warmth: 0, ssao: "off", aoStr: 1, godRays: false, motionBlur: "off", vignette: 0.25, grain: 0, chromAb: 0, sharpen: 0, bloomStr: 1, bloomHi: false, sunInt: 1, ambInt: 1, specInt: 1, shadowSoft: 1, fogMul: 1 };
       const REAL_PRESETS = {
         off: REAL_BASE,
@@ -22558,6 +22681,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             bloom: S.bloom,
             bloomStr: S.bloomStr ?? 1,
             specInt: S.specInt ?? 1,
+            mapLights: S.mapLights !== false, // v5.15 Blender lights on GLB maps
+            mapLightK: S.mapLightK ?? 1,
             shadowSoft: S.shadowSoft ?? 1,
           },
           // v5.13 post-processing (Three.js only)
@@ -25129,6 +25254,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ["chromAb", "Chromatic aberration (lens)", "range", 0, 1, 0.05],
               ["sharpen", "Sharpen", "range", 0, 1, 0.05],
               ["sunInt", "Sunlight intensity", "range", 0.5, 1.6, 0.05],
+              ["mapLights", "Blender map lights (GLB maps)", "check"],
+              ["mapLightK", "Blender light intensity", "range", 0, 4, 0.05],
               ["ambInt", "Ambient / sky light", "range", 0.4, 1.4, 0.05],
               ["specInt", "Reflections / specular", "range", 0, 3, 0.05],
               ["shadowSoft", "Shadow softness", "range", 0.5, 3, 0.05],
@@ -33630,6 +33757,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.15",
+          date: "2026-12-03",
+          title: "Blender lighting on GLB maps",
+          items: [
+            "GLB maps (Feedworks) now show the lighting made in Blender",
+            "Baked lighting: materials named \"Baked\" / \"Lightmap\" (or unlit / custom property baked = true) are drawn without game lights, so the Cycles bake looks exactly like in Blender",
+            "Blender Point, Spot and Sun lights are kept (export with Include → Punctual Lights) · max 8 point/spot lights · a Blender Sun replaces the built-in sun",
+            "Map textures are no longer shown too dark (colour textures read the same way as in Blender)",
+            "Settings → Realistic graphics: Blender map lights on/off and Blender light intensity",
+          ],
+        },
         {
           v: "5.14.1",
           date: "2026-12-02",
