@@ -45,18 +45,54 @@ export function buildModel(T,asset,length){
  container.userData={facing,normalized,axis:['x','y','z'].sort((a,b)=>size[b]-size[a])[0]};return container;
 }
 
+/* ---------------- v5.14.3 Kaca / glass ----------------
+   Kaca dari Sketchfab biasanya memakai KHR_materials_transmission (+ volume). Three.js membuat efek itu
+   dari objek di SCENE YANG SAMA, sedangkan senjata digambar di scene terpisah → kaca tampil buram/solid.
+   makeGlass() mengubahnya menjadi kaca transparan biasa: map di belakang tetap terlihat, permukaan
+   tetap memantulkan environment map, warna tint dari attenuationColor dipertahankan.               */
+const GLASS_NAME=/glass|lens|kaca|visor|window|scope_?glass|optic/i;
+function makeGlass(T,m,o,kind){
+ const tr=Math.min(1,Math.max(0,m.transmission||0));
+ // seberapa tembus: transmission 1 → opacity 0.22 · kaca alpha biasa tetap memakai opacity aslinya
+ const op=kind==='transmission'?Math.max(0.15,1-tr*0.78):kind==='name'?0.35:Math.max(0.12,m.opacity??1);
+ // tint warna dari volume (mis. kaca scope kehijauan / kebiruan)
+ if(kind==='transmission'&&m.attenuationColor&&m.color){
+  const a=m.attenuationColor.clone();
+  if(a.convertLinearToSRGB)a.convertLinearToSRGB();
+  m.color.multiply(a);
+ }
+ if('transmission' in m)m.transmission=0;           // matikan transmission (butuh scene yang sama)
+ if('thickness' in m)m.thickness=0;
+ if(m.transmissionMap)m.transmissionMap=null;
+ if(m.thicknessMap)m.thicknessMap=null;
+ m.transparent=true;
+ m.opacity=Math.min(op,0.85);
+ m.depthWrite=false;                                // bagian di belakang kaca tetap tergambar
+ m.alphaTest=0;
+ if('metalness' in m)m.metalness=0;
+ if('roughness' in m&&!m.roughnessMap)m.roughness=Math.min(m.roughness??0.05,0.12); // pantulan tajam
+ if('envMapIntensity' in m)m.envMapIntensity=1.6;   // kilau kaca lebih jelas dari environment map
+ if('ior' in m&&!(m.ior>1))m.ior=1.5;
+ m.side=T.DoubleSide;                               // kaca tipis 1 sisi tetap terlihat dari dua arah
+ o.renderOrder=Math.max(o.renderOrder||0,2);        // digambar setelah bagian solid senjata
+ m.userData.asGlass=kind;
+}
+
 /* ---------------- v5.14.2 Pencahayaan GLB ----------------
    Game merender dengan warna mentah (ColorManagement off, output Linear, tanpa tone mapping).
    GLTFLoader menandai texture warna sebagai sRGB → GPU mengubahnya ke linear → tampil terlalu gelap.
    prepareMaterials() menyamakan material GLB dengan cara game menampilkan warna:
    - texture warna (map / emissiveMap) dibaca mentah  → warna sama seperti di Sketchfab
    - faktor warna glTF (linear) diubah ke sRGB      → warna polos tidak ikut redup
-   - material tanpa texture metal penuh dibatasi    → tidak hitam bila environment lemah     */
+   - material tanpa texture metal penuh dibatasi    → tidak hitam bila environment lemah
+   - v5.14.3: kaca (transmission / alpha blend / nama material kaca) → kaca transparan       */
 export function prepareMaterials(T,root){
+ const glass=[];
  root.traverse(o=>{
   if(!o.isMesh)return;
   for(const m of [].concat(o.material||[])){
-   if(!m||m.userData.asLit)continue;
+   if(!m)continue;
+   if(m.userData.asLit){if(m.userData.asGlass)o.renderOrder=Math.max(o.renderOrder||0,2);continue;}
    m.userData.asLit=true;
    for(const k of ['map','emissiveMap']){
     const t=m[k];
@@ -64,14 +100,24 @@ export function prepareMaterials(T,root){
    }
    if(m.color?.convertLinearToSRGB)m.color.convertLinearToSRGB();
    if(m.emissive?.convertLinearToSRGB)m.emissive.convertLinearToSRGB();
-   if('metalness' in m&&!m.metalnessMap&&m.metalness>0.9)m.metalness=0.9;
-   if('envMapIntensity' in m)m.envMapIntensity=1;
+   // ---- deteksi kaca ----
+   const name=(m.name||'')+' '+(o.name||'');
+   let kind=null;
+   if((m.transmission||0)>0.01)kind='transmission';
+   else if(m.transparent&&(m.opacity??1)<0.98)kind='blend';
+   else if(GLASS_NAME.test(name)&&!m.map)kind='name';  // kaca disimpan sebagai material solid bernama "Glass"
+   if(kind){makeGlass(T,m,o,kind);glass.push((m.name||o.name||'?')+' ('+kind+')');}
+   else{
+    if('metalness' in m&&!m.metalnessMap&&m.metalness>0.9)m.metalness=0.9;
+    if('envMapIntensity' in m)m.envMapIntensity=1;
+   }
    m.needsUpdate=true;
   }
  });
+ if(glass.length)console.info('[Weapon GLB] Kaca:',glass.join(', '));
  return root;
 }
-// Environment studio sederhana (langit terang, horizon abu, tanah coklat + 2 softbox) untuk pantulan metal
+// Environment studio sederhana (langit terang, horizon abu, tanah coklat + 2 softbox) untuk pantulan metal & kaca
 function makeEnvScene(T){
  const scene=new T.Scene();
  const geo=new T.SphereGeometry(10,32,16), pos=geo.attributes.position, col=[];
@@ -194,8 +240,10 @@ export function makeWeaponRuntime(T){
   draw(renderer,camera,pov){
    if(!used[pov?1:0])return;
    ensureEnv(renderer);
-   const old=renderer.autoClear;renderer.autoClear=false;
-   try{renderer.render(pov?vm:world,camera);}finally{renderer.autoClear=old;}
+   const old=renderer.autoClear,oldSort=renderer.sortObjects;
+   renderer.autoClear=false;
+   renderer.sortObjects=true;   // v5.14.3: game mematikan sorting; kaca butuh urutan (solid dulu, lalu kaca)
+   try{renderer.render(pov?vm:world,camera);}finally{renderer.autoClear=old;renderer.sortObjects=oldSort;}
   }
  };
 }
