@@ -5350,6 +5350,11 @@ void main(){
             lit = 0;
           root.traverse((o) => {
             if (!o.isMesh) return;
+            // v5.16: Blender collision boxes are invisible
+            if (/^col_/i.test(o.name || "") || o.userData?.colOnly) {
+              o.visible = false;
+              return;
+            }
             const list = Array.isArray(o.material) ? o.material : [o.material];
             const out = list.map((m) => {
               if (!m) return m;
@@ -5439,68 +5444,96 @@ void main(){
           // a Blender Sun replaces the built-in sun (the sky light stays as ambient fill)
           extSun.visible = !(on && extHasSun);
         }
-        function selectExternalMap(url, w, h) {
-          if (externalWanted === url) return;
-          externalWanted = url;
+        /* v5.16: one cached model per GLB url (Feedworks + Blender maps can be switched),
+           a Blender map hands over its already parsed scene (no second download)          */
+        const extCache = new Map();
+        function activateExternal(url) {
+          if (externalModel) externalWorld.remove(externalModel);
+          externalModel = null;
           externalFailed = false;
-          if (!url || externalModel || externalLoading) return;
-          externalLoading = import("./vendor/feedworks/GLTFLoader.js")
-            .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(url))
-            .then((gltf) => {
-              if (!gltf.scene)
-                throw new Error("Feedworks GLB has no default scene");
-              // v5.15: Blender lights are kept (cameras are still removed), see prepareExternalMap()
-              const excluded = [];
-              gltf.scene.traverse((o) => {
-                if (o.isCamera) excluded.push(o);
-              });
-              excluded.forEach((o) => o.removeFromParent());
-              const b = new THREE.Box3().setFromObject(gltf.scene);
-              const pairs = [
-                [b.min.x, 0],
-                [b.min.z, 0],
-                [b.max.x, w],
-                [b.max.z, h],
-                [b.max.y, 5],
-              ];
-              if (
-                b.isEmpty() ||
-                pairs.some(
-                  ([a, e]) => !Number.isFinite(a) || Math.abs(a - e) > 0.3,
-                ) ||
-                b.min.y < -0.65 ||
-                b.min.y > 0.05
-              ) {
-                throw new Error(
-                  "Feedworks GLB bounds do not match the grid (56 x 44 m, +Y Up)",
+          extSun.visible = true;
+          const e = url && extCache.get(url);
+          if (e && e.scene) {
+            externalModel = e.scene;
+            externalWorld.add(externalModel);
+            extLights = e.scene.userData.asLights || [];
+            extHasSun = !!e.scene.userData.asHasSun;
+            extLightK = -1;
+            extLightsOn = null;
+          } else if (e && e.failed) externalFailed = true;
+        }
+        function selectExternalMap(url, w, h, opts) {
+          opts = opts || {};
+          if (externalWanted === url && (externalModel || !url)) return;
+          externalWanted = url;
+          if (!url) {
+            activateExternal(null);
+            return;
+          }
+          let e = extCache.get(url);
+          if (!e) {
+            e = { scene: null, failed: false };
+            extCache.set(url, e);
+            const src = opts.scene
+              ? Promise.resolve({ scene: opts.scene })
+              : import("./vendor/feedworks/GLTFLoader.js").then(({ GLTFLoader }) =>
+                  new GLTFLoader().loadAsync(url),
                 );
-              }
-              // Solid and alpha-cutout surfaces occlude actors. Leave blended glass alone.
-              gltf.scene.traverse((o) => {
-                if (!o.isMesh) return;
-                const materials = Array.isArray(o.material)
-                  ? o.material
-                  : [o.material];
-                for (const m of materials) {
-                  if (!m || m.transparent || m.transmission > 0) continue;
-                  m.depthTest = true;
-                  m.depthWrite = true;
+            src
+              .then((gltf) => {
+                if (!gltf.scene) throw new Error("GLB map has no default scene");
+                // v5.15: Blender lights are kept (cameras are still removed), see prepareExternalMap()
+                const excluded = [];
+                gltf.scene.traverse((o) => {
+                  if (o.isCamera) excluded.push(o);
+                });
+                excluded.forEach((o) => o.removeFromParent());
+                if (!opts.auto) {
+                  // hand-made grid maps (Feedworks): the GLB must match the grid exactly
+                  const b = new THREE.Box3().setFromObject(gltf.scene);
+                  const pairs = [
+                    [b.min.x, 0],
+                    [b.min.z, 0],
+                    [b.max.x, w],
+                    [b.max.z, h],
+                    [b.max.y, 5],
+                  ];
+                  if (
+                    b.isEmpty() ||
+                    pairs.some(([a, e]) => !Number.isFinite(a) || Math.abs(a - e) > 0.3) ||
+                    b.min.y < -0.65 ||
+                    b.min.y > 0.05
+                  ) {
+                    throw new Error(
+                      "Feedworks GLB bounds do not match the grid (56 x 44 m, +Y Up)",
+                    );
+                  }
                 }
+                // Solid and alpha-cutout surfaces occlude actors. Leave blended glass alone.
+                gltf.scene.traverse((o) => {
+                  if (!o.isMesh) return;
+                  const materials = Array.isArray(o.material) ? o.material : [o.material];
+                  for (const m of materials) {
+                    if (!m || m.transparent || m.transmission > 0) continue;
+                    m.depthTest = true;
+                    m.depthWrite = true;
+                  }
+                });
+                prepareExternalMap(gltf.scene);
+                gltf.scene.userData.asLights = extLights;
+                gltf.scene.userData.asHasSun = extHasSun;
+                if (opts.offset) gltf.scene.position.set(opts.offset[0], 0, opts.offset[1]);
+                gltf.scene.updateMatrixWorld(true);
+                e.scene = gltf.scene;
+                if (externalWanted === url) activateExternal(url);
+              })
+              .catch((error) => {
+                e.failed = true;
+                if (externalWanted === url) externalFailed = true;
+                console.warn("[GLB map] Using grid visuals; GLB unavailable or invalid:", error);
               });
-              prepareExternalMap(gltf.scene);
-              externalModel = gltf.scene;
-              externalWorld.add(externalModel);
-            })
-            .catch((error) => {
-              externalFailed = true;
-              console.warn(
-                "[Feedworks] Using grid visuals; GLB unavailable or invalid:",
-                error,
-              );
-            })
-            .finally(() => {
-              externalLoading = null;
-            });
+          }
+          activateExternal(url);
         }
         const world = new THREE.Scene(),
           ghostScene = new THREE.Scene(), // v5.0 see-through ghosts (no sun shadow, no bloom)
@@ -6895,7 +6928,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.15"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.16"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -8891,6 +8924,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       const mapModeOk = (i, mode) =>
         Number.isInteger(i) &&
         !!MAPS[i] &&
+        !!MAPS[i].grid && // v5.16: Blender maps are usable once loaded
         (!MAPS[i].onlyMode || MAPS[i].onlyMode === mode) &&
         (mode !== "type" || !MAPS[i].large);
       function randomModeMap(mode, avoid = -1) {
@@ -8903,6 +8937,326 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ? avoid
             : 0;
       }
+      /* =====================================================================
+         v5.16 BLENDER MAPS — the map, collision, spawns, sites, items, settings and
+         lighting all come from one GLB exported from Blender.
+         · /Assets/Maps/maps.json  { "maps": [ { "file": "arena01.glb", "name": "Arena 01" } ] }
+           (same order for everyone → same map numbers online)
+         · COL_*  mesh  (or custom property collider = 1)  → collision box (hidden)
+           custom properties on a collider: walkable = 0 (always solid), stairs = 1
+         · Empty SPAWN_T* / SPAWN_CT*  → spawns · Empty SITE_A* / SITE_B* (scaled cube) → bomb sites
+         · Empty ITEM_MEDKIT* / ITEM_ARMOR* / ITEM_HELMET*  → item pickups
+         · Scene custom properties: name, theme, modes (e.g. "tdm")
+         The grid is generated in the browser (a few ms); loading = download + parse of the GLB.
+         ===================================================================== */
+      const BlenderMaps = {
+        manifestUrl: "/Assets/Maps/maps.json",
+        root: "/Assets/Maps/",
+        manifest: null,
+        three: null,
+        loader: null,
+        waits: new Map(),
+        init() {
+          this.manifest = fetch(this.manifestUrl, { cache: "no-cache" })
+            .then((r) => (r.ok ? r.json() : { maps: [] }))
+            .catch(() => ({ maps: [] }))
+            .then((m) => {
+              const list = Array.isArray(m && m.maps) ? m.maps.slice(0, 32) : [];
+              for (const e of list) {
+                const file = typeof e === "string" ? e : e && e.file;
+                if (typeof file !== "string" || !/^[a-z0-9][a-z0-9_. -]{0,100}\.glb$/i.test(file))
+                  continue;
+                const def = {
+                  name: (e && e.name) || file.replace(/\.glb$/i, ""),
+                  theme: e && THEMES[e.theme] ? e.theme : "feedworks",
+                  desc: (e && e.desc) || "Blender map",
+                  blender: this.root + encodeURIComponent(file),
+                  onlyMode: e && typeof e.modes === "string" && !e.modes.includes(",") ? e.modes : undefined,
+                  grid: null,
+                  status: "loading",
+                  progress: 0,
+                  fixed: e && typeof e === "object" ? e : {},
+                };
+                const idx = MAPS.push(def) - 1;
+                this.load(idx); // preload in the background (lobby / room)
+              }
+              if (list.length) {
+                console.info("[Blender maps]", list.length, "map(s) in maps.json");
+                this.refreshUI();
+              }
+            });
+        },
+        async libs() {
+          if (!this.three) {
+            this.three = await import("./vendor/three.module.js");
+            const { GLTFLoader } = await import("./vendor/feedworks/GLTFLoader.js");
+            this.loader = new GLTFLoader();
+          }
+          return this.three;
+        },
+        load(idx) {
+          const def = MAPS[idx];
+          if (!def || !def.blender) return Promise.resolve(false);
+          if (def.grid) return Promise.resolve(true);
+          if (def.promise) return def.promise;
+          const t0 = performance.now();
+          def.promise = this.libs()
+            .then(() =>
+              this.loader.loadAsync(def.blender, (ev) => {
+                if (ev && ev.total) {
+                  def.progress = ev.loaded / ev.total;
+                  this.overlayUpdate(def);
+                }
+              }),
+            )
+            .then((gltf) => {
+              const t1 = performance.now();
+              this.build(def, gltf.scene);
+              def.status = "ready";
+              def.progress = 1;
+              console.info(
+                `[Blender maps] ${def.name}: ${def.grid[0].length}×${def.grid.length} cells · download+parse ${Math.round(t1 - t0)} ms · grid ${def.buildMs.toFixed(1)} ms · ${def.info}`,
+              );
+              this.refreshUI();
+              return true;
+            })
+            .catch((e) => {
+              def.status = "error";
+              def.error = e && e.message ? e.message : String(e);
+              console.warn("[Blender maps] " + def.name + ":", e);
+              this.refreshUI();
+              return false;
+            });
+          return def.promise;
+        },
+        build(def, scene) {
+          const T = this.three,
+            t0 = performance.now();
+          scene.updateMatrixWorld(true);
+          const props = scene.userData || {};
+          const fx = def.fixed || {};
+          if (!fx.name && typeof props.name === "string") def.name = props.name.slice(0, 40);
+          if (!fx.theme && THEMES[props.theme]) def.theme = props.theme;
+          if (!fx.modes && typeof props.modes === "string" && !props.modes.includes(","))
+            def.onlyMode = props.modes.trim();
+          // ---- sort objects ----
+          const isCol = (o) =>
+            /^col_/i.test(o.name || "") || o.userData.collider === 1 || o.userData.collider === true;
+          const cols = [],
+            visual = [],
+            marks = [];
+          scene.traverse((o) => {
+            const nm = (o.name || "").toUpperCase();
+            if (o.isMesh) {
+              if (isCol(o)) cols.push(o);
+              else visual.push(o);
+              if (/^COL_/.test(nm)) o.userData.colOnly = true;
+            } else if (/^(SPAWN_(T|CT)|SITE_(A|B)|ITEM_(MEDKIT|ARMOR|HELMET))/.test(nm)) marks.push(o);
+          });
+          const box = new T.Box3();
+          for (const o of [...visual, ...cols]) box.expandByObject(o);
+          if (box.isEmpty()) throw new Error("GLB berisi tidak ada mesh");
+          const span = box.getSize(new T.Vector3());
+          if (span.x > 400 || span.z > 400) throw new Error("Map terlalu besar (maks 400 × 400 m)");
+          // 1 cell border ring (always solid) + map
+          const w = Math.ceil(span.x / CS - 1e-4) + 2,
+            h = Math.ceil(span.z / CS - 1e-4) + 2;
+          const ox = CS - box.min.x,
+            oz = CS - box.min.z; // world = blender + offset
+          const H = new Float32Array(w * h),
+            solid = new Uint8Array(w * h),
+            stair = new Uint8Array(w * h);
+          const auto = !cols.length;
+          const src = auto ? visual : cols;
+          const bb = new T.Box3();
+          let used = 0;
+          for (const o of src) {
+            bb.setFromObject(o, true);
+            if (bb.isEmpty()) continue;
+            const ht = bb.max.y,
+              lo = bb.min.y;
+            if (lo > 1.9) continue; // overhead (lintel, roof, lamp) → walk under
+            if (auto && ht - lo < 0.25) continue; // floor plates when there are no COL_ boxes
+            const x0 = bb.min.x + ox,
+              x1 = bb.max.x + ox,
+              z0 = bb.min.z + oz,
+              z1 = bb.max.z + oz;
+            let c0x = Math.max(1, Math.round(x0 / CS)),
+              c1x = Math.min(w - 2, Math.round(x1 / CS) - 1),
+              c0z = Math.max(1, Math.round(z0 / CS)),
+              c1z = Math.min(h - 2, Math.round(z1 / CS) - 1);
+            // thinner than a cell → the cell that holds its centre
+            if (c1x < c0x) c0x = c1x = Math.min(w - 2, Math.max(1, Math.floor((x0 + x1) / 2 / CS)));
+            if (c1z < c0z) c0z = c1z = Math.min(h - 2, Math.max(1, Math.floor((z0 + z1) / 2 / CS)));
+            const ud = o.userData || {};
+            for (let cz = c0z; cz <= c1z; cz++)
+              for (let cx = c0x; cx <= c1x; cx++) {
+                const i = cz * w + cx;
+                H[i] = Math.max(H[i], ht);
+                if (ud.walkable === 0 || ud.walkable === false) solid[i] = 1;
+                if (ud.stairs === 1 || ud.stairs === true) stair[i] = 1;
+              }
+            used++;
+          }
+          // ---- cells → grid characters ----
+          const rows = [];
+          for (let z = 0; z < h; z++) {
+            const r = new Array(w).fill(".");
+            for (let x = 0; x < w; x++) {
+              const i = z * w + x,
+                y = H[i];
+              if (x === 0 || z === 0 || x === w - 1 || z === h - 1) r[x] = "#";
+              else if (solid[i]) r[x] = "#";
+              else if (y < 0.25) r[x] = ".";
+              else if (stair[i]) r[x] = String(Math.min(6, Math.max(1, Math.round(y / 0.5))));
+              else if (y <= 1.35) r[x] = "x";
+              else if (y <= 2.6) r[x] = "X";
+              else r[x] = "#";
+            }
+            rows.push(r);
+          }
+          // ---- markers ----
+          const cellAt = (p) => [
+            Math.floor((p.x + ox) / CS),
+            Math.floor((p.z + oz) / CS),
+          ];
+          const n = { T: 0, C: 0, A: 0, B: 0, items: 0 };
+          const put = (cx, cz, ch) => {
+            if (cx < 1 || cz < 1 || cx > w - 2 || cz > h - 2) return false;
+            if (rows[cz][cx] !== "." && !"TCABhae".includes(rows[cz][cx])) return false;
+            rows[cz][cx] = ch;
+            return true;
+          };
+          const v = new T.Vector3(),
+            sc = new T.Vector3();
+          for (const o of marks) {
+            const nm = o.name.toUpperCase();
+            o.getWorldPosition(v);
+            if (nm.startsWith("SITE_")) {
+              o.getWorldScale(sc);
+              const ch = nm[5] === "A" ? "A" : "B";
+              const ex = Math.max(Math.abs(sc.x), CS / 2),
+                ez = Math.max(Math.abs(sc.z), CS / 2);
+              const [ax, az] = cellAt({ x: v.x - ex, z: v.z - ez }),
+                [bx, bz] = cellAt({ x: v.x + ex, z: v.z + ez });
+              for (let cz = az; cz <= bz; cz++)
+                for (let cx = ax; cx <= bx; cx++) if (put(cx, cz, ch)) n[ch]++;
+            } else {
+              const ch = nm.startsWith("SPAWN_CT")
+                ? "C"
+                : nm.startsWith("SPAWN_T")
+                  ? "T"
+                  : nm.startsWith("ITEM_MEDKIT")
+                    ? "h"
+                    : nm.startsWith("ITEM_ARMOR")
+                      ? "a"
+                      : "e";
+              let [cx, cz] = cellAt(v);
+              // inside a collider / on a cell edge → nearest free cell (max 2 cells away)
+              if (!put(cx, cz, ch)) {
+                let best = null;
+                for (let r = 1; r <= 2 && !best; r++)
+                  for (let dz = -r; dz <= r && !best; dz++)
+                    for (let dx = -r; dx <= r && !best; dx++)
+                      if (Math.max(Math.abs(dx), Math.abs(dz)) === r && put(cx + dx, cz + dz, ch))
+                        best = [cx + dx, cz + dz];
+                if (best) [cx, cz] = best;
+                else cx = -1;
+              }
+              if (cx >= 0) {
+                if (ch === "T" || ch === "C") n[ch]++;
+                else n.items++;
+              } else console.warn(`[Blender maps] ${o.name} berada di dalam collider/di luar map → diabaikan`);
+            }
+          }
+          // spawns are required — fall back to two opposite corners when missing
+          const corner = (ch, fromEnd) => {
+            for (let k = 0; k < w * h; k++) {
+              const i = fromEnd ? w * h - 1 - k : k,
+                x = i % w,
+                z = (i / w) | 0;
+              if (rows[z][x] === ".") {
+                rows[z][x] = ch;
+                return;
+              }
+            }
+            throw new Error("Tidak ada area kosong untuk spawn");
+          };
+          if (!n.T) {
+            corner("T", false);
+            console.warn("[Blender maps] Tidak ada SPAWN_T → spawn T di pojok");
+          }
+          if (!n.C) {
+            corner("C", true);
+            console.warn("[Blender maps] Tidak ada SPAWN_CT → spawn CT di pojok");
+          }
+          def.grid = rows.map((r) => r.join(""));
+          def.cellH = H;
+          def.offset = [ox, oz];
+          def.scene = scene;
+          def.large = w * h > 1600;
+          def.buildMs = performance.now() - t0;
+          def.info =
+            (auto
+              ? `collision dari ${used} mesh (tidak ada COL_ → kotak tiap mesh, kasar)`
+              : `${used} COL_ box`) +
+            ` · spawn T ${n.T} / CT ${n.C} · site A ${n.A} / B ${n.B} sel · item ${n.items}`;
+        },
+        // ---- waiting screen (only when a match needs a map that is still loading) ----
+        overlay: null,
+        overlayShow(def) {
+          let o = this.overlay;
+          if (!o) {
+            o = this.overlay = document.createElement("div");
+            o.style.cssText =
+              "position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(8,12,16,.92);color:#e8f0f6;font:600 18px system-ui,sans-serif";
+            o.innerHTML =
+              '<div id="bmT"></div><div style="width:min(420px,70vw);height:10px;border-radius:6px;background:#22303a;overflow:hidden"><div id="bmP" style="height:100%;width:0;background:#7dff9a;transition:width .15s"></div></div><div id="bmS" style="font-size:13px;opacity:.7"></div>';
+            document.body.appendChild(o);
+          }
+          o.style.display = "flex";
+          this.overlayDef = def;
+          this.overlayUpdate(def);
+        },
+        overlayUpdate(def) {
+          if (!this.overlay || this.overlayDef !== def) return;
+          this.overlay.querySelector("#bmT").textContent = "Memuat map " + def.name + "…";
+          this.overlay.querySelector("#bmP").style.width = Math.round((def.progress || 0) * 100) + "%";
+          this.overlay.querySelector("#bmS").textContent =
+            def.status === "error" ? "Gagal: " + (def.error || "") : Math.round((def.progress || 0) * 100) + "%";
+        },
+        overlayHide() {
+          if (this.overlay) this.overlay.style.display = "none";
+          this.overlayDef = null;
+        },
+        // resolves when MAPS[idx] can be played (waits for maps.json first)
+        async ensure(idx) {
+          await this.manifest;
+          const def = MAPS[idx];
+          if (!def) return false;
+          if (def.grid) return true;
+          if (!def.blender) return false;
+          this.overlayShow(def);
+          const ok = await this.load(idx);
+          if (ok) this.overlayHide();
+          else setTimeout(() => this.overlayHide(), 2500);
+          return ok;
+        },
+        refreshUI() {
+          try {
+            const sel = $("lMap");
+            if (sel && sel.options.length !== MAPS.length) {
+              const v = sel.value;
+              sel.innerHTML = MAPS.map((m, i) => `<option value="${i}">${m.name}</option>`).join("");
+              sel.value = v;
+            }
+            for (const id of ["lMap", "dMap"]) {
+              const el = $(id);
+              if (el) refreshModeMapOptions(el, G.mode);
+            }
+          } catch (e) {}
+        },
+      };
       function refreshModeMapOptions(select, mode) {
         for (const op of select.options) {
           const map = MAPS[+op.value];
@@ -8911,7 +9265,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           op.textContent =
             map.name +
             (op.disabled
-              ? map.onlyMode
+              ? map.blender && !map.grid
+                ? map.status === "error"
+                  ? " (gagal dimuat)"
+                  : ` (memuat… ${Math.round((map.progress || 0) * 100)}%)`
+                : map.onlyMode
                 ? " (TDM only)"
                 : " (not for Counter Type)"
               : "");
@@ -8962,15 +9320,23 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
 
       function loadMap(idx) {
+        // v5.16: a Blender map that is not loaded yet falls back to the first map
+        if (!MAPS[idx] || !MAPS[idx].grid) {
+          idx = 0;
+          G.mapIdx = 0;
+        }
         const def = MAPS[idx];
         const th = THEMES[def.theme];
         W.theme = th;
         W.themeKey = def.theme; // v5.10: surface materials
         W.mapName = def.name;
         Renderer.selectExternalMap?.(
-          def.visualGLB || null,
+          def.visualGLB || def.blender || null,
           def.grid[0].length * CS,
           def.grid.length * CS,
+          def.blender
+            ? { auto: true, scene: def.scene, offset: def.offset } // v5.16 Blender map
+            : undefined,
         );
         let rows = def.grid.slice();
         const h = rows.length,
@@ -9318,6 +9684,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 W.walk[i] = 1;
                 if (seen[i]) W.reachList.push([x, z]);
             }
+            // v5.16 Blender map: exact collider height from the COL_ boxes
+            if (def.cellH && def.cellH[i] > 0 && "xX#".includes(c))
+              W.hm[i] = W.hr[i] = def.cellH[i];
             const cc = cellCenter(x, z);
             if (c === "T") W.spawnT.push(cc);
             if (c === "C") W.spawnC.push(cc);
@@ -26748,6 +27117,17 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
 
         /* ================= CLIENT ================= */
         startClient(d) {
+          // v5.16: wait until a Blender map is downloaded + its grid is built, then start
+          if (d.ver === GAME_VERSION && Number.isInteger(d.map) && (!MAPS[d.map] || !MAPS[d.map].grid)) {
+            if (this._mapWait === d) return;
+            this._mapWait = d;
+            BlenderMaps.ensure(d.map).then(() => {
+              if (this._mapWait !== d) return;
+              this._mapWait = null;
+              this.startClient(d);
+            });
+            return;
+          }
           if (d.ver !== GAME_VERSION) {
             this.leave();
             UI.showScreen("online");
@@ -28610,7 +28990,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const L = this.local;
           const bots = Net.botsOn();
           // live 3D backdrop follows the room's map
-          if (G.state === "menu" && this.bgMap !== r.map && MAPS[r.map]) {
+          if (G.state === "menu" && this.bgMap !== r.map && MAPS[r.map] && MAPS[r.map].grid) {
             this.bgMap = r.map;
             if (G.mapIdx !== r.map || !W.ch) {
               G.mapIdx = r.map;
@@ -33758,6 +34138,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.16",
+          date: "2026-12-04",
+          title: "Maps made in Blender",
+          items: [
+            "New: maps can be made completely in Blender — list the GLB in Assets/Maps/maps.json and it appears in the map list",
+            "Collision from Blender: boxes named COL_… (hidden in game) · custom properties walkable = 0 and stairs = 1",
+            "Empties SPAWN_T / SPAWN_CT, SITE_A / SITE_B (scaled cube) and ITEM_MEDKIT / ITEM_ARMOR / ITEM_HELMET",
+            "Scene custom properties: name, theme, modes · lighting and baked lighting from v5.15 also work on these maps",
+            "Maps are preloaded in the lobby; if a match starts before the map is ready a short loading screen is shown",
+          ],
+        },
+        {
           v: "5.15",
           date: "2026-12-03",
           title: "Blender lighting on GLB maps",
@@ -37783,6 +38175,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           () => S.gyroOn && !TC.gy.on && TC.gyroApply(true),
           true,
         );
+        BlenderMaps.init(); // v5.16
         loadMap(G.mapIdx);
         UI.showScreen("online"); // v3.0: the lobby is the first page
         OnlineUI.ensure(true);

@@ -1,0 +1,5 @@
+{
+  "maps": [
+    { "file": "arena01.glb", "name": "Arena 01", "theme": "feedworks", "modes": "tdm" }
+  ]
+}
