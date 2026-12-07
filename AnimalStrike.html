@@ -21072,11 +21072,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // Apply fresh server decisions only; otherwise preserve the original bot logic.
         const hybridAction = HybridBot.action(b);
         if (hybridAction === "RETREAT" && ai.target && ai.target.alive) {
-          const dx = b.x - ai.target.x, dz = b.z - ai.target.z;
-          const len = Math.hypot(dx, dz) || 1;
-          b.wishX = dx / len; b.wishZ = dz / len;
-          faceDir(b, Math.atan2(-b.wishX, -b.wishZ), 0, 6, dt);
-          return;
+          if (TacticalV13.retreat(b, ai.target, dt)) return;
         }
         if (hybridAction === "RELOAD" && ws.res > 0 && wd.type !== "melee") {
           startReload(b);
@@ -21163,6 +21159,75 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           err: Math.abs(angDiff(b.yaw, yaw)) + Math.abs(b.pitch - pitch),
         };
       }
+      // Hybrid AI v1.3: tactical motion, executed only for online host bots.
+      // Legacy navigation/combat remains authoritative for movement and shooting.
+      const TacticalV13 = {
+        state: new WeakMap(),
+        active(b) { return HybridBot.enabled() && !b.zombie && b.alive && !G.freeze; },
+        motion(b, t, dt, dist) {
+          if (!this.active(b) || !t || !t.alive || b.planting > 0 || b.defusing > 0) return;
+          const ai = b.ai;
+          let st = this.state.get(b);
+          if (!st) { st = { timer: 0, side: Math.random() < 0.5 ? -1 : 1, phase: 0, flank: 0, pathTimer: 0, flankVec: null }; this.state.set(b, st); }
+          st.timer -= dt;
+          if (st.timer <= 0) {
+            st.timer = 0.75 + Math.random() * 1.25;
+            st.side = Math.random() < 0.5 ? -1 : 1;
+            st.phase = Math.random() * Math.PI * 2;
+            st.flank = Math.random() < 0.28 ? 2.5 : 0;
+          }
+          if (b.scoped || dist < 2.5) return;
+          const dx = t.x - b.x, dz = t.z - b.z;
+          const d = Math.hypot(dx, dz) || 1;
+          const sx = -dz / d * st.side, sz = dx / d * st.side;
+          // Smooth lateral blend with the existing combat wish vector.
+          const blend = Math.min(0.42, dt * 3.5);
+          const pulse = 0.45 + 0.15 * Math.sin(G.time * 2.5 + st.phase);
+          b.wishX = b.wishX * (1 - blend) + sx * pulse * blend;
+          b.wishZ = b.wishZ * (1 - blend) + sz * pulse * blend;
+          // Occasional flanking while the enemy is at medium range; use existing pathfinder.
+          if (st.flank > 0 && dist > 9 && dist < 32) {
+            st.flank -= dt;
+            const gx = t.x + sx * 7 - dx / d * 7;
+            const gz = t.z + sz * 7 - dz / d * 7;
+            // Only use a route if the nav mesh can find a path.
+            st.pathTimer -= dt;
+            if (st.pathTimer <= 0) {
+              st.pathTimer = 0.65;
+              const path = findPath(b.x, b.z, gx, gz);
+              st.flankVec = null;
+              if (path && path.length) {
+                const n = path[Math.min(1, path.length - 1)];
+                const px = Array.isArray(n) ? n[0] : n.x;
+                const pz = Array.isArray(n) ? n[1] : n.z;
+                if (Number.isFinite(px) && Number.isFinite(pz)) st.flankVec = [px, pz];
+              }
+            }
+            if (st.flankVec) {
+              const nx = st.flankVec[0] - b.x, nz = st.flankVec[1] - b.z;
+              const nd = Math.hypot(nx, nz);
+              if (nd > 0.2) {
+                b.wishX = b.wishX * 0.55 + nx / nd * 0.45;
+                b.wishZ = b.wishZ * 0.55 + nz / nd * 0.45;
+              }
+            }
+          }
+          const len = Math.hypot(b.wishX, b.wishZ);
+          if (len > 1) { b.wishX /= len; b.wishZ /= len; }
+        },
+        retreat(b, t, dt) {
+          if (!this.active(b) || !t || !t.alive) return false;
+          const dx = b.x - t.x, dz = b.z - t.z;
+          const len = Math.hypot(dx, dz) || 1;
+          // Route toward a point away from the enemy using the existing nav system.
+          const gx = b.x + dx / len * 9, gz = b.z + dz / len * 9;
+          const path = findPath(b.x, b.z, gx, gz);
+          if (path && path.length) navigateTo(b, gx, gz, dt);
+          else { b.wishX = dx / len; b.wishZ = dz / len; }
+          faceDir(b, Math.atan2(-b.wishX, -b.wishZ), 0, 6, dt);
+          return true;
+        }
+      };
       function combat(b, dt, D) {
         const ai = b.ai,
           t = ai.target;
@@ -21241,6 +21306,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           b.wishZ = rz * ai.strafe;
           if (ai.burstPause <= 0 && w.type === "auto") b.walk = true;
         }
+        TacticalV13.motion(b, t, dt, dist);
       }
       function zombieThink(b, dt) {
         const ai = b.ai;
