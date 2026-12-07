@@ -19761,7 +19761,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           rx = Math.cos(yaw),
           rz = -Math.sin(yaw); // actor's right (= the viewer's left when facing it)
         const bs = a.boss ? 1.8 : 1,
-          hy = a.y + 1.66 * (a.crouch ? CROUCH_K : 1) * bs + 0.06, // v5.9.2: follows the crouched head
+          hy = a.y + 1.66 * lerp(1, CROUCH_K, a.crK == null ? (a.crouch ? 1 : 0) : a.crK) * bs + 0.06, // v5.9.2: follows the crouched head
           off = 0.33 * bs;
         const at = (lx, v, lz) => [
           a.x + fx * (off + lz) + rx * lx,
@@ -19860,11 +19860,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           yaw = a.yaw,
           sink = 0;
         if (!a.alive) {
-          tilt = -Math.min(1, a.deadT * 3) * 1.45;
+          const dk = Math.min(1, a.deadT * 2.6); // v5.17: eased fall (accelerates, then settles)
+          tilt = -(dk < 1 ? dk * dk * (3 - 2 * dk) : 1) * 1.45;
           yaw = a.deathYaw ?? a.yaw;
           sink = Math.max(0, a.deadT - 3) * 0.3;
         }
-        const cr = a.crouch ? 0.82 : 1,
+        const cr = lerp(1, 0.82, a.crK == null ? (a.crouch ? 1 : 0) : a.crK), // v5.17 smooth crouch
           bs = a.boss ? 1.8 : 1;
         const fl = gfFlinchK(a); // v5.10 hit reaction
         mTRS(
@@ -20399,6 +20400,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         );
         vm.ads = a.adsK || 0;
         vm.low = lerp(vm.low || 0, a.low || a.raiseT > 0 ? 1 : 0, ek(12));
+        vm.cr = lerp(vm.cr || 0, a.crouch ? 1 : 0, ek(12)); // v5.17 smooth crouch offset
         const ak = vm.ads;
         const bobK = (S.viewBob ? clamp(hs, 0, 1) : 0) * (1 - 0.8 * ak);
         let x = 0.17,
@@ -20444,15 +20446,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           vm.swayY * (1 - 0.6 * ak) +
           vm.land;
         if (a.throwT > 0) {
-          const d = Math.sin((1 - a.throwT) * Math.PI);
+          const st = Math.sin(clamp(1 - a.throwT, 0, 1) * Math.PI),
+            d = st * (0.35 + 0.65 * st); // v5.17 softer throw wind-up
           z -= d * 0.3;
           y += d * 0.12;
           pitch -= d * 1.0;
         }
-        if (a.crouch) {
-          x -= 0.02;
-          y += 0.01;
-          roll += 0.05;
+        if (vm.cr > 0.001) {
+          x -= 0.02 * vm.cr;
+          y += 0.01 * vm.cr;
+          roll += 0.05 * vm.cr;
         }
         const kc = a.kick * a.kick * (3 - 2 * a.kick);
         z +=
@@ -20465,20 +20468,23 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         pitch += kc * (WEAPONS[a.cur].shoulder ? 0.06 : 0.11);
         roll += kc * 0.02 * Math.sin(a.recoilIdx * 1.7);
         if (a.switchT > 0) {
-          const k = clamp(a.switchT / (a.switchDur || 0.45), 0, 1);
+          const k0 = clamp(a.switchT / (a.switchDur || 0.45), 0, 1),
+            k = k0 * k0 * (3 - 2 * k0); // v5.17 eased weapon switch
           y -= k * 0.3;
           pitch -= k * 0.8;
         }
         if (a.reloadT > 0) {
           const p = 1 - a.reloadT / a.reloadDur,
-            d = Math.sin(p * Math.PI);
+            sp = Math.sin(clamp(p, 0, 1) * Math.PI),
+            d = sp * sp; // v5.17: reload starts/ends with zero speed (no jerk)
           y -= d * 0.1;
           roll += d * 0.55;
           pitch += d * 0.25;
         }
         if (a.boltT > 0 && (w.type === "bolt" || w.type === "pump")) {
           const p = clamp(a.boltT / ((w.st && w.st.bolt) || 60 / w.rpm), 0, 1),
-            d = Math.sin((1 - p) * Math.PI);
+            sb = Math.sin((1 - p) * Math.PI),
+            d = sb * sb; // v5.17 smoother bolt/pump cycle
           roll += d * 0.3;
           y -= d * 0.04;
         }
@@ -22672,6 +22678,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.py = a.y;
         a.pz = a.z;
         a.peh = a.eyeH;
+        a.pyaw = a.yaw; // v5.17 smooth anim: rotation + walk cycle are interpolated too
+        a.ppitch = a.pitch;
+        a.pph = a.phase;
       }
       function simStep() {
         for (const a of G.actors) snapPrev(a);
@@ -22811,7 +22820,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         } else {
           const k =
             P.lastAttacker && P.lastAttacker !== P ? P.lastAttacker : null;
-          const t = Math.min(1, P.deadT * 2);
+          const t0 = Math.min(1, P.deadT * 2),
+            t = t0 * t0 * (3 - 2 * t0); // v5.17 eased death camera
           x = P.x;
           y = P.y + lerp(EYE, 2.6, t);
           z = P.z;
@@ -22834,14 +22844,20 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         G.camPitch = pitch;
         return [x, y, z, yaw, pitch, roll];
       }
-      function lerpActors(on) {
+      function lerpActors(on, dt) {
         const t = G.alpha == null ? 1 : G.alpha;
+        const ck = 1 - Math.exp(-(dt || 0.016) * 16); // v5.17 crouch blend ~0.15 s
         for (const a of G.actors) {
           if (on) {
             a._rx = a.x;
             a._ry = a.y;
             a._rz = a.z;
             a._re = a.eyeH;
+            a._ryaw = a.yaw;
+            a._rpi = a.pitch;
+            a._rph = a.phase;
+            // v5.17: visual crouch blends instead of snapping (hitboxes still use a.crouch)
+            a.crK = a.crK == null ? (a.crouch ? 1 : 0) : lerp(a.crK, a.crouch ? 1 : 0, ck);
             if (
               a.px === undefined ||
               Math.abs(a.x - a.px) + Math.abs(a.z - a.pz) > 3
@@ -22851,18 +22867,29 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             a.y = lerp(a.py, a.y, t);
             a.z = lerp(a.pz, a.z, t);
             a.eyeH = lerp(a.peh, a.eyeH, t);
+            // v5.17: bots / remote players turn smoothly on 120-240 Hz screens.
+            // The local player is skipped so mouse look stays instant.
+            if (a !== G.player && Number.isFinite(a.pyaw) && Number.isFinite(a.yaw)) {
+              a.yaw = a.pyaw + angDiff(a.pyaw, a.yaw) * t;
+              if (Number.isFinite(a.ppitch)) a.pitch = lerp(a.ppitch, a.pitch, t);
+            }
+            if (Number.isFinite(a.pph) && Number.isFinite(a.phase) && Math.abs(a.phase - a.pph) < 2)
+              a.phase = lerp(a.pph, a.phase, t);
           } else if (a._rx !== undefined) {
             a.x = a._rx;
             a.y = a._ry;
             a.z = a._rz;
             a.eyeH = a._re;
+            a.yaw = a._ryaw;
+            a.pitch = a._rpi;
+            a.phase = a._rph;
           }
         }
       }
       function render(dt) {
         if (!Renderer.ready) return;
         const interp = G.state === "play" || G.state === "over";
-        if (interp) lerpActors(true);
+        if (interp) lerpActors(true, dt);
         try {
           renderScene(dt);
         } finally {
@@ -26092,7 +26119,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.eyeH = lerp(
           a.eyeH,
           a.crouch ? EYE_CROUCH : EYE,
-          Math.min(1, dt * 14),
+          1 - Math.exp(-dt * 14), // v5.17 frame-rate independent
         );
       }
 
