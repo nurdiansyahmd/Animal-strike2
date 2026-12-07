@@ -20,6 +20,17 @@ const http = require("http"),
   crypto = require("crypto"),
   os = require("os");
 const cloud = require("./cloud"); // v5.8 Cloud Save
+// Hybrid AI v1.1: optional decision service. Off unless explicitly enabled.
+const AI_ENABLED = process.env.ANIMALSTRIKE_AI === "1";
+let hybridAI = null;
+if (AI_ENABLED) {
+  import("./ai/hybridAI.mjs")
+    .then(({ HybridAI }) => HybridAI.fromFiles(
+      path.join(__dirname, "ai/ai_config.json"),
+      path.join(__dirname, "ai/ai_model.json")))
+    .then(ai => { hybridAI = ai; console.log("[hybrid-ai] ready"); })
+    .catch(err => console.error("[hybrid-ai] disabled:", err.message));
+}
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, "AnimalStrike.html");
@@ -274,7 +285,7 @@ const server = http.createServer((req, res) => {
   if (
     rel.startsWith("..") ||
     path.isAbsolute(rel) ||
-    parts.some((p) => p.startsWith(".") || p === "node_modules") ||
+    parts.some((p) => p.startsWith(".") || p === "node_modules" || p === "ai") ||
     BLOCKED.has(rel.toLowerCase()) ||
     !MIME[path.extname(file).toLowerCase()]
   ) {
@@ -579,6 +590,7 @@ function joinRoom(c, r) {
 function leaveRoom(c) {
   const r = c.room && rooms.get(c.room);
   c.room = null;
+  c.aiTick = null;
   if (!r) return;
   r.players.delete(c.id);
   if (!r.players.size) {
@@ -683,6 +695,26 @@ function handle(c, m) {
   switch (m.t) {
     case "relay":
       return relay(c, m.to, m.d);
+    // Optional AI decisions: only room host can query during active matches.
+    // NOTE: host supplies sensor data; this does NOT make bot simulation server-authoritative.
+    case "bot_ai_decide": {
+      if (!AI_ENABLED || !hybridAI || !r || r.state !== "playing" ||
+          r.hostId !== c.id || r.bots === false) return;
+      const botId = m.botId;
+      if (!(typeof botId === "string" || Number.isSafeInteger(botId)) ||
+          String(botId).length > 32 || !/^[a-zA-Z0-9_-]+$/.test(String(botId))) return;
+      if (!m.state || typeof m.state !== "object" || Array.isArray(m.state)) return;
+      // Per-host/per-bot throttle and bounded cache (max 64 bot IDs per match).
+      if (!c.aiTick) c.aiTick = new Map();
+      if (!c.aiTick.has(String(botId)) && c.aiTick.size >= 64) return;
+      const now = Date.now();
+      if (now - (c.aiTick.get(String(botId)) || 0) < 200) return;
+      c.aiTick.set(String(botId), now);
+      try {
+        const decision = hybridAI.decide(m.state);
+        return send(c, { t: "bot_ai_result", botId, ...decision });
+      } catch (_) { return; } // Ignore malformed bot state; do not disrupt room.
+    }
     case "ping":
       return send(c, { t: "pong", c: m.c });
     case "chat": {

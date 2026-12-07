@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { HybridAI } from './ai/hybridAI.mjs';
+const ai = await HybridAI.fromFiles(new URL('./ai/ai_config.json', import.meta.url), new URL('./ai/ai_model.json', import.meta.url));
+const base = {hp:80, enemy_distance:20, enemy_visible:1, cover_available:1, ammo:15, under_fire:0, grenade_near:0};
+assert.equal(ai.decide(base).action, 'ATTACK');
+assert.equal(ai.decide({...base, hp:15}).action, 'RETREAT');
+assert.equal(ai.decide({...base, grenade_near:1}).action, 'RETREAT');
+assert.equal(ai.decide({...base, ammo:0}).action, 'RELOAD');
+assert.equal(ai.decide({...base, ammo:0, under_fire:1}).action, 'COVER');
+assert.throws(() => ai.decide({...base, hp:undefined}), /Missing or invalid/);
+console.log('All Node.js smoke tests passed.');

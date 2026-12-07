@@ -1,0 +1,27 @@
+{
+  "version": "1.0",
+  "model_type": "multinomial_logistic_regression",
+  "features_in_order": [
+    "hp",
+    "enemy_distance",
+    "enemy_visible",
+    "cover_available",
+    "ammo",
+    "under_fire",
+    "grenade_near"
+  ],
+  "actions": [
+    "ATTACK",
+    "COVER",
+    "RELOAD",
+    "RETREAT",
+    "SEARCH"
+  ],
+  "hard_rules": {
+    "retreat_hp_below": 25,
+    "retreat_if_grenade_near": true,
+    "reload_when_ammo_zero": true
+  },
+  "data_source": "synthetic_rule_labels",
+  "deployment": "prototype_only"
+}
