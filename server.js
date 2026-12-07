@@ -31,6 +31,71 @@ if (AI_ENABLED) {
     .then(ai => { hybridAI = ai; console.log("[hybrid-ai] ready"); })
     .catch(err => console.error("[hybrid-ai] disabled:", err.message));
 }
+/* Hybrid AI v2.0 data logger: records bot transitions (state -> action -> next state)
+   for retraining in Google Colab. Off unless ANIMALSTRIKE_AI_LOG=1.
+   - Stores ONLY bot sensor data, mode and map. No player names, IDs or IPs.
+   - In-memory ring buffer (Render disk is ephemeral): download data after each session.
+   - Download: GET /ai-data with header "Authorization: Bearer <ANIMALSTRIKE_AI_LOG_TOKEN>". */
+const AI_LOG = {
+  enabled: AI_ENABLED && process.env.ANIMALSTRIKE_AI_LOG === "1",
+  token: String(process.env.ANIMALSTRIKE_AI_LOG_TOKEN || ""),
+  MAX: 20000,          // max records kept (~5 MB)
+  LINK_MS: 3000,       // next state must arrive within 3 s to be a valid transition
+  records: [],
+  pending: new Map(),  // "room|bot" -> { s, a, src, at, mode, map }
+  dropped: 0,
+  r2: (v) => Math.round(v * 100) / 100,
+  clean(st) {
+    return {
+      hp: this.r2(+st.hp), enemy_distance: this.r2(+st.enemy_distance),
+      enemy_visible: +st.enemy_visible, cover_available: +st.cover_available,
+      ammo: Math.round(+st.ammo), under_fire: +st.under_fire, grenade_near: +st.grenade_near,
+    };
+  },
+  push(rec) {
+    this.records.push(rec);
+    if (this.records.length > this.MAX) { this.records.shift(); this.dropped++; }
+  },
+  // Called after a VALID decision. Links the previous decision of this bot to its outcome.
+  observe(r, botId, state, decision) {
+    if (!this.enabled) return;
+    const key = r.code + "|" + botId, now = Date.now();
+    const st = this.clean(state), prev = this.pending.get(key);
+    if (prev) {
+      const dt = now - prev.at;
+      if (dt <= this.LINK_MS)
+        this.push({ v: 1, ts: prev.at, mode: prev.mode, map: prev.map, s: prev.s,
+          a: prev.a, src: prev.src, ns: st, dt_ms: dt, end: 0 });
+      else this.expire(prev); // gap too long: outcome unknown (died / round ended)
+    }
+    this.pending.set(key, { s: st, a: decision.action, src: decision.source, at: now,
+      mode: r.mode, map: r.map });
+  },
+  // A decision with no follow-up: bot probably died, or round/match ended.
+  expire(prev) {
+    this.push({ v: 1, ts: prev.at, mode: prev.mode, map: prev.map, s: prev.s,
+      a: prev.a, src: prev.src, ns: null, dt_ms: null, end: 1 });
+  },
+  flushRoom(code) {
+    if (!this.enabled) return;
+    for (const [k, prev] of this.pending)
+      if (k.startsWith(code + "|")) { this.expire(prev); this.pending.delete(k); }
+  },
+  sweep() {
+    if (!this.enabled) return;
+    const now = Date.now();
+    for (const [k, prev] of this.pending)
+      if (now - prev.at > this.LINK_MS) { this.expire(prev); this.pending.delete(k); }
+  },
+  authorized(req) {
+    if (this.token.length < 16) return false;
+    const h = String(req.headers.authorization || "");
+    const got = Buffer.from(h.startsWith("Bearer ") ? h.slice(7) : "");
+    const want = Buffer.from(this.token);
+    return got.length === want.length && crypto.timingSafeEqual(got, want);
+  },
+};
+if (AI_LOG.enabled) setInterval(() => AI_LOG.sweep(), 5000).unref();
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, "AnimalStrike.html");
@@ -243,6 +308,25 @@ const server = http.createServer((req, res) => {
   }
   if (u === "/" || u === "/index.html" || u === "/AnimalStrike.html")
     return sendFile(req, res, HTML, "no-cache");
+  // Hybrid AI v2.0: training data download (token protected, hidden when disabled)
+  if (u === "/ai-data" || u === "/ai-data/stats") {
+    if (!AI_LOG.enabled || !AI_LOG.authorized(req)) {
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      return res.end("Not found");
+    }
+    if (u === "/ai-data/stats") {
+      const byAction = {};
+      for (const x of AI_LOG.records) byAction[x.a] = (byAction[x.a] || 0) + 1;
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      return res.end(JSON.stringify({ records: AI_LOG.records.length, max: AI_LOG.MAX,
+        dropped: AI_LOG.dropped, pending: AI_LOG.pending.size, byAction,
+        uptime_s: Math.round(process.uptime()) }));
+    }
+    res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store",
+      "Content-Disposition": 'attachment; filename="animalstrike_ai_data.jsonl"' });
+    if (req.method === "HEAD") return res.end();
+    return res.end(AI_LOG.records.map((x) => JSON.stringify(x)).join("\n") + "\n");
+  }
   if (u === "/health") {
     // v5.8: keep-alive for UptimeRobot / GitHub Actions (also keeps Supabase from pausing)
     cloud
@@ -582,6 +666,7 @@ function joinRoom(c, r) {
   leaveRoom(c);
   r.players.add(c.id);
   c.room = r.code;
+  c.aiTick = null;
   c.team = null;
   c.ready = false;
   c.joinedAt = Date.now();
@@ -594,6 +679,7 @@ function leaveRoom(c) {
   if (!r) return;
   r.players.delete(c.id);
   if (!r.players.size) {
+    AI_LOG.flushRoom(r.code);
     rooms.delete(r.code);
     return;
   }
@@ -712,6 +798,7 @@ function handle(c, m) {
       c.aiTick.set(String(botId), now);
       try {
         const decision = hybridAI.decide(m.state);
+        AI_LOG.observe(r, String(botId), m.state, decision); // v2.0: only valid states are logged
         return send(c, { t: "bot_ai_result", botId, ...decision });
       } catch (_) { return; } // Ignore malformed bot state; do not disrupt room.
     }
@@ -1021,6 +1108,8 @@ function handle(c, m) {
         return;
       if (r.state !== m.state) {
         r.state = m.state;
+        for (const id of r.players) clients.get(id).aiTick = null;
+        AI_LOG.flushRoom(r.code); // v2.0: match start/end closes open transitions
         if (m.state === "playing") {
           for (const id of r.players) clients.get(id).ready = false; // back to "not ready" for the next match
           r.startedAt = Date.now();
@@ -1092,6 +1181,8 @@ server.listen(PORT, () => {
   console.log("\n  🐮 ANIMAL STRIKE server running\n");
   console.log("  Cloud Save:     " + cloud.status());
   console.log("  Login:          " + cloud.authStatus());
+  console.log("  Hybrid AI:      " + (AI_ENABLED ? "ON" : "OFF") +
+    " · Data log: " + (AI_LOG.enabled ? (AI_LOG.token.length >= 16 ? "ON" : "ON (download disabled: token < 16 chars)") : "OFF"));
   console.log(
     "  Anti-cheat:     " +
       (cloud.enabled
