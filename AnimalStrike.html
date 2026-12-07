@@ -20943,6 +20943,50 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (k && b.inv[k] && (b.inv[k].mag > 0 || b.inv[k].res > 0)) return k;
         return pick(["knife", "bat"]);
       }
+      // Hybrid AI v1.2: host-only server decision bridge; legacy bot AI is fallback.
+      const HybridBot = {
+        decisions: new Map(), lastSent: new Map(),
+        enabled() {
+          return Net.connected && Net.online && Net.isHost && Net.inMatch &&
+            Net.room && Net.room.state === "playing" && Net.room.bots !== false &&
+            Net.ws && Net.ws.readyState === 1 && G.state === "play";
+        },
+        request(b) {
+          if (!this.enabled() || !b.alive || b.zombie) return;
+          const id = String(b.id);
+          if (!/^[a-zA-Z0-9_-]{1,32}$/.test(id)) return;
+          const now = performance.now();
+          if (now - (this.lastSent.get(id) || 0) < 450) return;
+          this.lastSent.set(id, now);
+          const t = b.ai.target;
+          const s = b.inv && b.inv[b.cur];
+          const distance = t && t.alive ? Math.hypot(t.x - b.x, t.z - b.z) : 120;
+          // Conservative sensors: cover and grenade are NOT yet wired to map physics.
+          const state = {
+            hp: Math.max(0, Math.min(100, 100 * b.hp / Math.max(1, b.maxHp || 100))),
+            enemy_distance: Math.max(0, distance),
+            enemy_visible: t && t.alive ? 1 : 0,
+            cover_available: 0,
+            ammo: Math.max(0, s ? s.mag : 0),
+            under_fire: 0,
+            grenade_near: 0
+          };
+          Net.send({ t: "bot_ai_decide", botId: id, state });
+        },
+        receive(m) {
+          if (!this.enabled()) return;
+          if (!m || !["ATTACK", "RETREAT", "COVER", "RELOAD", "SEARCH"].includes(m.action)) return;
+          const id = String(m.botId);
+          if (!this.lastSent.has(id)) return;
+          this.decisions.set(id, { action: m.action, time: performance.now() });
+        },
+        action(b) {
+          if (!this.enabled()) return null;
+          const d = this.decisions.get(String(b.id));
+          return d && performance.now() - d.time < 1300 ? d.action : null;
+        },
+        clear() { this.decisions.clear(); this.lastSent.clear(); }
+      };
       function botUpdate(b, dt) {
         const ai = b.ai,
           D = DIFF[S.difficulty];
@@ -20993,6 +21037,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             }
           }
         }
+        HybridBot.request(b);
         if (G.freeze) {
           if (ai.target) aimAt(b, ai.target, dt, D);
           return;
@@ -21024,6 +21069,20 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           !ai.target
         )
           switchWeapon(b, b.primary);
+        // Apply fresh server decisions only; otherwise preserve the original bot logic.
+        const hybridAction = HybridBot.action(b);
+        if (hybridAction === "RETREAT" && ai.target && ai.target.alive) {
+          const dx = b.x - ai.target.x, dz = b.z - ai.target.z;
+          const len = Math.hypot(dx, dz) || 1;
+          b.wishX = dx / len; b.wishZ = dz / len;
+          faceDir(b, Math.atan2(-b.wishX, -b.wishZ), 0, 6, dt);
+          return;
+        }
+        if (hybridAction === "RELOAD" && ws.res > 0 && wd.type !== "melee") {
+          startReload(b);
+          // Original movement/navigation continues while reloading.
+        }
+        // COVER is currently a safe fallback to legacy movement, not real cover seeking.
         if (ai.target && ai.target.alive) return combat(b, dt, D);
         ai.target = null;
         if (wd.type !== "melee" && ws.mag < wd.mag * 0.4 && ws.res > 0)
@@ -26231,6 +26290,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             } catch (e) {}
           }
           this.connected = false;
+          HybridBot.clear();
           this.online = false;
           this.isHost = false;
           this.room = null;
@@ -26244,6 +26304,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return;
           }
           const inGame = this.online;
+          HybridBot.clear();
           this.online = false;
           this.isHost = false;
           this.room = null;
@@ -26275,6 +26336,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         leave() {
           if (OnlineUI.local) return OnlineUI.exitLocal(true);
           this.send({ t: "leave" });
+          HybridBot.clear();
           this.online = false;
           this.isHost = false;
           this.room = null;
@@ -26288,6 +26350,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         onMsg(m) {
           if (m.t === "cloud" || m.t === "cloudErr") return Cloud.onMsg(m); // v5.8
           switch (m.t) {
+            case "bot_ai_result":
+              HybridBot.receive(m);
+              return;
             case "chat":
               if (G.state === "play" || G.state === "over") Chat.recv(m);
               LChat.recv(m);
@@ -26317,6 +26382,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         onRoom(room, ev) {
           const wasHost = this.isHost,
             first = !this.room || this.room.code !== room.code;
+          if (!this.room || this.room.code !== room.code || this.room.state !== room.state ||
+              this.room.hostId !== room.hostId) HybridBot.clear();
           this.room = room;
           this.online = true;
           this.isHost = room.hostId === this.myId;
