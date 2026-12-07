@@ -34,7 +34,7 @@ if (AI_ENABLED) {
 /* Hybrid AI v2.0 data logger: records bot transitions (state -> action -> next state)
    for retraining in Google Colab. Off unless ANIMALSTRIKE_AI_LOG=1.
    - Stores ONLY bot sensor data, mode and map. No player names, IDs or IPs.
-   - In-memory ring buffer (Render disk is ephemeral): download data after each session.
+   - In-memory ring buffer + v2.1: saved permanently in Supabase (cloud.js, table ai_transitions).
    - Download: GET /ai-data with header "Authorization: Bearer <ANIMALSTRIKE_AI_LOG_TOKEN>". */
 const AI_LOG = {
   enabled: AI_ENABLED && process.env.ANIMALSTRIKE_AI_LOG === "1",
@@ -55,6 +55,7 @@ const AI_LOG = {
   push(rec) {
     this.records.push(rec);
     if (this.records.length > this.MAX) { this.records.shift(); this.dropped++; }
+    cloud.aiSave(rec); // v2.1: also stored permanently in Supabase
   },
   // Called after a VALID decision. Links the previous decision of this bot to its outcome.
   observe(r, botId, state, decision) {
@@ -308,22 +309,49 @@ const server = http.createServer((req, res) => {
   }
   if (u === "/" || u === "/index.html" || u === "/AnimalStrike.html")
     return sendFile(req, res, HTML, "no-cache");
-  // Hybrid AI v2.0: training data download (token protected, hidden when disabled)
+  // Hybrid AI v2.1: training data download (token protected, hidden when disabled)
+  // With Cloud Save ON the data comes from Supabase (permanent), otherwise from memory.
   if (u === "/ai-data" || u === "/ai-data/stats") {
     if (!AI_LOG.enabled || !AI_LOG.authorized(req)) {
       res.writeHead(404, { "Content-Type": "text/plain" });
       return res.end("Not found");
     }
+    const q = new URL(req.url, "http://x").searchParams;
+    const fail = (e) => {
+      console.warn("[ai-data]", e.message);
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "database" }));
+    };
     if (u === "/ai-data/stats") {
+      const mem = { pending: AI_LOG.pending.size, uptime_s: Math.round(process.uptime()) };
+      if (cloud.enabled) {
+        cloud.aiStats()
+          .then((s) => {
+            res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+            res.end(JSON.stringify(Object.assign({ storage: "supabase" }, s, mem)));
+          })
+          .catch(fail);
+        return;
+      }
       const byAction = {};
       for (const x of AI_LOG.records) byAction[x.a] = (byAction[x.a] || 0) + 1;
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-      return res.end(JSON.stringify({ records: AI_LOG.records.length, max: AI_LOG.MAX,
-        dropped: AI_LOG.dropped, pending: AI_LOG.pending.size, byAction,
-        uptime_s: Math.round(process.uptime()) }));
+      return res.end(JSON.stringify(Object.assign({ storage: "memory",
+        records: AI_LOG.records.length, max: AI_LOG.MAX, dropped: AI_LOG.dropped, byAction }, mem)));
     }
-    res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store",
-      "Content-Disposition": 'attachment; filename="animalstrike_ai_data.jsonl"' });
+    const head = { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store",
+      "Content-Disposition": 'attachment; filename="animalstrike_ai_data.jsonl"' };
+    if (cloud.enabled) {
+      cloud.aiExport(q.get("after") || "0", q.get("limit") || 5000)
+        .then((rows) => {
+          res.writeHead(200, head);
+          if (req.method === "HEAD") return res.end();
+          res.end(rows.map((x) => JSON.stringify(x)).join("\n") + (rows.length ? "\n" : ""));
+        })
+        .catch(fail);
+      return;
+    }
+    res.writeHead(200, head);
     if (req.method === "HEAD") return res.end();
     return res.end(AI_LOG.records.map((x) => JSON.stringify(x)).join("\n") + "\n");
   }

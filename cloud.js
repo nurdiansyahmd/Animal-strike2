@@ -442,8 +442,93 @@ async function adminFromJwt(jwt) {
   return email;
 }
 
+/* ---------------- Hybrid AI v2.1: persistent training data ----------------
+   Bot transitions from server.js (AI_LOG) are batched and stored in Supabase,
+   so they survive Render sleep / restart / redeploy.
+   Table ai_transitions: id, created_at, rec (JSONB). RLS on (server-only access). */
+const AI_BATCH_MAX = 500;      // rows per INSERT
+const AI_BUFFER_MAX = 20000;   // memory cap while the database is unreachable
+const AI_FLUSH_MS = 10000;
+const aiBuf = [];
+let aiMigrated = null, aiFlushing = false, aiDropped = 0;
+function aiMigrate() {
+  if (!enabled) return Promise.resolve();
+  if (!aiMigrated)
+    aiMigrated = pool.query(
+      `CREATE TABLE IF NOT EXISTS ai_transitions (
+         id BIGSERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), rec JSONB NOT NULL);
+       CREATE INDEX IF NOT EXISTS ai_transitions_created ON ai_transitions (created_at);
+       ALTER TABLE ai_transitions ENABLE ROW LEVEL SECURITY;`)
+      .catch(e => { aiMigrated = null; console.warn('[cloud] ai table:', e.message); throw e; });
+  return aiMigrated;
+}
+// called by server.js for every logged transition (non-blocking)
+function aiSave(rec) {
+  if (!enabled || !rec || typeof rec !== 'object') return;
+  aiBuf.push(rec);
+  if (aiBuf.length > AI_BUFFER_MAX) { aiBuf.shift(); aiDropped++; }
+}
+async function aiFlush() {
+  if (!enabled || aiFlushing || !aiBuf.length) return;
+  aiFlushing = true;
+  try {
+    await aiMigrate();
+    while (aiBuf.length) {
+      const batch = aiBuf.slice(0, AI_BATCH_MAX);
+      await pool.query(
+        'INSERT INTO ai_transitions (rec) SELECT x FROM jsonb_array_elements($1::jsonb) AS x',
+        [JSON.stringify(batch)]);
+      aiBuf.splice(0, batch.length); // remove only after a successful insert
+    }
+  } catch (e) {
+    console.warn('[cloud] ai flush failed, will retry:', e.message);
+  } finally {
+    aiFlushing = false;
+  }
+}
+async function aiStats() {
+  await aiMigrate();
+  const r = await pool.query(
+    `SELECT rec->>'a' AS a, count(*)::int AS n, max(id)::text AS last FROM ai_transitions GROUP BY 1`);
+  const byAction = {};
+  let records = 0, lastId = '0';
+  for (const x of r.rows) {
+    byAction[x.a] = x.n; records += x.n;
+    if (BigInt(x.last) > BigInt(lastId)) lastId = x.last;
+  }
+  return { records, byAction, lastId, buffered: aiBuf.length, droppedInMemory: aiDropped };
+}
+// paged export: rows with id > after, oldest first
+async function aiExport(after, limit) {
+  await aiMigrate();
+  const a = /^\d{1,18}$/.test(String(after)) ? String(after) : '0';
+  const n = Math.max(1, Math.min(10000, Math.floor(+limit) || 5000));
+  const r = await pool.query(
+    'SELECT id::text AS id, rec FROM ai_transitions WHERE id > $1::bigint ORDER BY id LIMIT $2', [a, n]);
+  return r.rows.map(x => Object.assign({ id: x.id }, x.rec));
+}
+if (enabled) {
+  aiMigrate().catch(() => {});
+  setInterval(() => { aiFlush(); }, AI_FLUSH_MS).unref();
+  // Render sends SIGTERM before sleep / redeploy: save the buffer, then exit.
+  let stopping = false;
+  const stop = sig => {
+    if (stopping) return;
+    stopping = true;
+    const left = aiBuf.length;
+    const t = setTimeout(() => process.exit(0), 8000);
+    aiFlush().finally(() => {
+      if (left) console.log('[cloud] ai data saved before ' + sig + ' (' + (left - aiBuf.length) + ' rows)');
+      clearTimeout(t);
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', () => stop('SIGTERM'));
+  process.once('SIGINT', () => stop('SIGINT'));
+}
 if (enabled) migrate().catch(() => {});
 if (enabled) wMigrate().catch(() => {});
 module.exports = { listWeapons, saveWeapon, weaponHistory, restoreWeapon, deleteWeapon, adminFromJwt, cleanWeapon,
   levelOf, skinOk, accOk, animalOk, cleanEqCode, SKIN_KEYS, ACC_KEYS,
-  enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int };
+  enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int,
+  aiSave, aiFlush, aiStats, aiExport };
