@@ -21071,8 +21071,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           switchWeapon(b, b.primary);
         // Apply fresh server decisions only; otherwise preserve the original bot logic.
         const hybridAction = HybridBot.action(b);
-        if (hybridAction === "RETREAT" && ai.target && ai.target.alive) {
-          if (TacticalV13.retreat(b, ai.target, dt)) return;
+        // v1.3.1: continue an active retreat even if the target is briefly lost.
+        if ((hybridAction === "RETREAT" && ai.target && ai.target.alive) ||
+            (ai.v13r && G.time < ai.v13r.until)) {
+          if (TacticalV13.retreat(b, ai.target, dt, D)) return;
         }
         if (hybridAction === "RELOAD" && ws.res > 0 && wd.type !== "melee") {
           startReload(b);
@@ -21215,16 +21217,50 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const len = Math.hypot(b.wishX, b.wishZ);
           if (len > 1) { b.wishX /= len; b.wishZ /= len; }
         },
-        retreat(b, t, dt) {
-          if (!this.active(b) || !t || !t.alive) return false;
-          const dx = b.x - t.x, dz = b.z - t.z;
-          const len = Math.hypot(dx, dz) || 1;
-          // Route toward a point away from the enemy using the existing nav system.
-          const gx = b.x + dx / len * 9, gz = b.z + dz / len * 9;
-          const path = findPath(b.x, b.z, gx, gz);
-          if (path && path.length) navigateTo(b, gx, gz, dt);
-          else { b.wishX = dx / len; b.wishZ = dz / len; }
-          faceDir(b, Math.atan2(-b.wishX, -b.wishZ), 0, 6, dt);
+        // v1.3.1: committed retreat. Bot backpedals while FACING the threat,
+        // so it never loses the target from its FOV (fixes spinning / "confused" bots).
+        retreat(b, t, dt, D) {
+          if (!this.active(b)) return false;
+          const ai = b.ai;
+          let r = ai.v13r;
+          const now = G.time;
+          const threat = t && t.alive ? t : (r && r.threat && r.threat.alive ? r.threat : null);
+          if (!threat) { ai.v13r = null; return false; }
+          // Choose an escape point ONCE, then commit to it (no per-frame goal changes).
+          if (!r || r.threat !== threat || now > r.until) {
+            if (r && now < r.cooldown) return false;
+            const ax = b.x - threat.x, az = b.z - threat.z;
+            const base = Math.atan2(ax, az);
+            let best = null, bestScore = -1e9;
+            for (const off of [0, 0.6, -0.6, 1.2, -1.2]) {
+              const ang = base + off;
+              const gx = b.x + Math.sin(ang) * 8, gz = b.z + Math.cos(ang) * 8;
+              const path = findPath(b.x, b.z, gx, gz);
+              if (!path || !path.length) continue;
+              // Prefer points that break line of sight from the enemy (simple cover).
+              const hidden = !clearLine(threat.x, threat.z, gx, gz);
+              const score = (hidden ? 10 : 0) - Math.abs(off) * 2 - path.length * 0.05;
+              if (score > bestScore) { bestScore = score; best = [gx, gz]; }
+            }
+            if (!best) { ai.v13r = null; return false; }
+            r = ai.v13r = { gx: best[0], gz: best[1], threat,
+              until: now + 2.2 + Math.random() * 1.2, cooldown: 0 };
+          }
+          const reached = navigateTo(b, r.gx, r.gz, dt);
+          if (reached) { r.until = now; r.cooldown = now + 2.5; }
+          // Face the threat (smooth), keep it in FOV, and fire back when aligned.
+          if (t && t.alive) {
+            const { dist, err } = aimAt(b, t, dt, D);
+            const w = WEAPONS[b.cur], s = b.inv[b.cur];
+            ai.react -= dt;
+            if (w.type !== "melee" && s.mag > 0 && ai.react <= 0 && canFire(b) &&
+                err < 0.06 + 0.5 / Math.max(dist, 1) && dist < w.range * 0.9 &&
+                Math.random() < 0.55) doFire(b, false);
+            else if (w.type !== "melee" && s.mag === 0 && s.res > 0) startReload(b);
+          } else {
+            faceDir(b, Math.atan2(-(threat.x - b.x), -(threat.z - b.z)), 0, 4, dt);
+          }
+          b.walk = false;
           return true;
         }
       };
