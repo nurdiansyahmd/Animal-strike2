@@ -22976,6 +22976,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           lastFrameAt = now - (el > iv * 2 ? 0 : el % iv);
         }
         const pt0 = performance.now();
+        Diag5161.begin(now);
         let dt = (now - lastT) / 1000;
         lastT = now;
         if (dt > 0.1) dt = 0.1;
@@ -23015,6 +23016,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (G.state === "play" && G.player) UI.hud(dt);
         BigMap.tick(); // v4.7
         perfMs = lerp(perfMs, performance.now() - pt0, 0.1);
+        Diag5161.end(performance.now() - pt0);
       }
 
       /* ---------------- Rendering ---------------- */
@@ -38508,7 +38510,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;width:min(340px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE | DEV v5.16</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide diagnostics. Read-only.</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE | DEV v5.16.1</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide diagnostics. Read-only.</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -38544,19 +38546,19 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           try {
             last = collect();
             const d = last;
-            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}`;
+            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
           } catch (e) { msg.textContent = 'Diagnostics unavailable: ' + e.message; }
         }
         panel.querySelector('#as-dev-close').addEventListener('click', () => toggle(false));
         panel.querySelector('#as-dev-perf').addEventListener('click', () => { S.perf = !S.perf; msg.textContent = 'Legacy performance overlay: ' + (S.perf ? 'ON' : 'OFF'); });
         panel.querySelector('#as-dev-copy').addEventListener('click', async () => {
-          try { await navigator.clipboard.writeText(JSON.stringify(collect(), null, 2)); msg.textContent = 'Report copied.'; }
+          try { await navigator.clipboard.writeText(JSON.stringify(Diag5161.report(), null, 2)); msg.textContent = 'Report copied.'; }
           catch (e) { msg.textContent = 'Clipboard blocked; use Save JSON.'; }
         });
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
-          const blob = new Blob([JSON.stringify(collect(), null, 2)], { type: 'application/json' });
+          const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.16-debug.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.16.1-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -38566,6 +38568,93 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         setInterval(update, 500);
         toggle(visible);
         return { toggle, collect };
+      })();
+
+      /* v5.16.1 - passive freeze/audio telemetry. No changes to gameplay timing. */
+      const Diag5161 = (() => {
+        const events = [], maxEvents = 100;
+        let prev = 0, start = 0, gap = 0, work = 0, peakGap = 0, peakWork = 0;
+        let spikes = 0, freezes = 0, lastAudio = 'not initialized';
+        let lastWarn = 0, lastMem = null;
+        const safe = (f, fallback = null) => { try { return f(); } catch (_) { return fallback; } };
+        const audio = () => safe(() => Snd.ctx ? Snd.ctx.state : 'not initialized', 'unknown');
+        const snapshot = () => {
+          const rs = safe(() => Renderer.stats(), {}) || {};
+          const heap = safe(() => performance.memory && performance.memory.usedJSHeapSize, null);
+          return {
+            timestamp: new Date().toISOString(),
+            state: G.state, mode: G.mode, online: !!safe(() => Net.online, false),
+            map: W.mapName || 'unknown', fps: G.fps || 0,
+            gapMs: Math.round(gap), workMs: Math.round(work),
+            drawCalls: rs.calls ?? null, triangles: rs.triangles ?? null,
+            objects: rs.objects ?? null, particles: safe(() => FX.parts.length),
+            actors: safe(() => G.actors.length), audioState: audio(),
+            heapMB: heap === null ? null : +(heap / 1048576).toFixed(1),
+            tabVisible: !document.hidden
+          };
+        };
+        function log(type, ms) {
+          const e = { type, durationMs: Math.round(ms), ...snapshot() };
+          events.push(e);
+          if (events.length > maxEvents) events.shift();
+          if (type === 'freeze') freezes++;
+          if (type === 'frame-spike') spikes++;
+          if (performance.now() - lastWarn > 5000) {
+            console.warn('[AnimalStrike v5.16.1]', type, e);
+            lastWarn = performance.now();
+          }
+        }
+        function begin(now) {
+          start = performance.now();
+          gap = prev ? now - prev : 0;
+          prev = now;
+          // Background-tab throttling is not a gameplay freeze.
+          if (document.hidden || G.state !== 'play') return;
+          if (gap > peakGap) peakGap = gap;
+          if (gap >= 1000) log('freeze', gap);
+          else if (gap >= 100) log('frame-spike', gap);
+        }
+        function end(ms) {
+          work = ms;
+          if (!document.hidden && G.state === 'play') {
+            if (ms > peakWork) peakWork = ms;
+            // A long in-frame task is independently useful even if RAF gap is not yet observed.
+            if (ms >= 100) log('long-frame-work', ms);
+          }
+        }
+        function checkAudio() {
+          const a = audio();
+          if (a !== lastAudio) {
+            if (lastAudio !== 'not initialized') {
+              events.push({ type: 'audio-state-change', from: lastAudio, to: a, ...snapshot() });
+              if (events.length > maxEvents) events.shift();
+            }
+            lastAudio = a;
+          }
+        }
+        // AudioContext.resume() requires user activation on some browsers.
+        // Do not auto-resume on a background timer; attempt only after an explicit gesture.
+        function resumeOnGesture() {
+          const ctx = safe(() => Snd.ctx);
+          if (!ctx || ctx.state !== 'suspended' || G.state !== 'play') return;
+          Promise.resolve(ctx.resume()).catch(() => {});
+        }
+        window.addEventListener('pointerdown', resumeOnGesture, { passive: true });
+        window.addEventListener('keydown', resumeOnGesture, { passive: true });
+        setInterval(() => {
+          checkAudio();
+          lastMem = safe(() => performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null);
+        }, 1000);
+        function summary() {
+          return `Frame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
+        }
+        function report() {
+          return { schema: 'animalstrike-diagnostics-5.16.1', generatedAt: new Date().toISOString(),
+            note: 'Frame gaps include scheduling, GC and GPU waits; this report does not establish root cause.',
+            current: snapshot(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
+            frameSpikes: spikes, freezes, events: events.slice() };
+        }
+        return { begin, end, summary, report };
       })();
     </script>
   </body>
