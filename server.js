@@ -105,9 +105,11 @@ const MAX_PLAYERS = 10,
   MODES = ["tdm", "bomb", "zombie", "type", "ffa", "prophunt", "ghost"], // v4.1: + Prop Hunt · v5.0: + Ghost Mode
   MAP_COUNT = 11;
 const FEEDWORKS_MAP = 9;
+const OCEANLINER_MAP = 10;
 const TYPE_BANNED = new Set([5]);
 const mapModeOk = (map, mode) => Number.isInteger(map) && map >= 0 && map < MAP_COUNT &&
-  (map !== FEEDWORKS_MAP || mode === "tdm") && (mode !== "type" || !TYPE_BANNED.has(map));
+  (map !== FEEDWORKS_MAP || mode === "tdm") &&
+  (map !== OCEANLINER_MAP || mode === "tdm" || mode === "ffa") && (mode !== "type" || !TYPE_BANNED.has(map));
 const randomModeMap = (mode) => {
   const ok = Array.from({length: MAP_COUNT}, (_, i) => i).filter(i => mapModeOk(i, mode));
   return ok[(Math.random() * ok.length) | 0];

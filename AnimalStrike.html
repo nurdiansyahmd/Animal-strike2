@@ -5308,6 +5308,20 @@ void main(){
         import("./weapon-sync.mjs")
           .then(m => { syncedWeapons = m.makeWeaponRuntime(THREE); })
           .catch(e => console.warn("[Weapon GLB] Legacy visuals retained:", e));
+        // Oceanliner procedural scene is separate from the static grid renderer.
+        let oceanScene = null, oceanUpdate = null, oceanRequested = false;
+        function selectOceanliner(enabled) {
+          oceanRequested = !!enabled;
+          if (!enabled || oceanScene) return;
+          import("./src/maps/oceanliner/OceanlinerMap.js")
+            .then(m => {
+              const result = m.createOceanliner(THREE);
+              oceanScene = result.scene;
+              oceanUpdate = result.update;
+              console.info("[Oceanliner] Procedural yacht and Gerstner ocean ready");
+            })
+            .catch(e => console.warn("[Oceanliner] Procedural renderer unavailable; using grid:",e));
+        }
         const externalScene = new THREE.Scene();
         const externalWorld = new THREE.Group();
         externalScene.add(externalWorld);
@@ -5950,6 +5964,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // Hide the grid only in this colour pass; its mismatched surfaces must not
         // hide players in visually open lanes. Collision and shadow passes are unchanged.
         function renderMainWorld(f) {
+          if (oceanRequested && oceanScene) {
+            oceanUpdate?.(performance.now() * 0.001, f);
+            const mesh = layers.static.mesh, visible = mesh?.visible;
+            try {
+              renderer.render(oceanScene, cam);
+              if (mesh) mesh.visible = false;
+              renderer.render(world, cam);
+            } finally { if (mesh) mesh.visible = visible; }
+            return;
+          }
           if (!externalWanted || !externalModel || externalFailed) {
             renderer.render(world, cam);
             return;
@@ -6492,6 +6516,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return true;
           },
           selectExternalMap,
+          selectOceanliner,
           beginWeaponVisuals() { syncedWeapons?.begin(); },
           holdWeaponVisual(batch, matrix, id, ads) {
             if (!syncedWeapons || (batch !== layers.dynamic && batch !== layers.viewmodel)) return false;
@@ -6929,7 +6954,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.16"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.16-oceanliner"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -8912,7 +8937,40 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             "############################",
           ],
         },
+        {
+          name: "Oceanliner",
+          theme: "oceanliner",
+          onlyModes: ["tdm", "ffa"],
+          oceanliner: true,
+          desc: "Modern luxury yacht · TDM / FFA · sunny ocean",
+          grid: [
+          "####################################################",
+          "#..................................................#",
+          "#..................................................#",
+          "#..........................................x.......#",
+          "#.........x......XXX.XXXXXX.XXXXX.X................#",
+          "#....T...........X................X..x........C....#",
+          "#.....x............................................#",
+          "#......T.......x.X.XXX.XXXXXX.XXX.X.........C......#",
+          "#................X.....xxxxxx.....X................#",
+          "#.......x..........x...xxxxxx...x.....x........x...#",
+          "#....T...........X.....xxxxxx.....X...........C....#",
+          "#...........x....XXX.XXXXXX.XXXXX.X.....x..........#",
+          "#.......T.....x.....................x......C.......#",
+          "#..................................................#",
+          "#..................................................#",
+          "####################################################"
+],
+        },
       ];
+      THEMES.oceanliner = {
+        ...THEMES.docks,
+        floor: [0.69, 0.64, 0.52], wall: [0.91, 0.93, 0.96],
+        ground: [0.08, 0.27, 0.36], crate: [0.56, 0.48, 0.34],
+        sky: [0.48, 0.72, 0.95], fog: [0.58, 0.77, 0.89],
+        sun: [1, 0.96, 0.86], sunDir: [0.4, 0.8, 0.25], fogD: 0.003,
+        top: null,
+      };
       THEMES.feedworks = {
         ...THEMES.mart,
         floor: [0.33, 0.36, 0.38],
@@ -8927,6 +8985,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         !!MAPS[i] &&
         !!MAPS[i].grid && // v5.16: Blender maps are usable once loaded
         (!MAPS[i].onlyMode || MAPS[i].onlyMode === mode) &&
+        (!MAPS[i].onlyModes || MAPS[i].onlyModes.includes(mode)) &&
         (mode !== "type" || !MAPS[i].large);
       function randomModeMap(mode, avoid = -1) {
         const ok = MAPS.map((_, i) => i).filter(
@@ -9331,6 +9390,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         W.theme = th;
         W.themeKey = def.theme; // v5.10: surface materials
         W.mapName = def.name;
+        Renderer.selectOceanliner?.(!!def.oceanliner);
         Renderer.selectExternalMap?.(
           def.visualGLB || def.blender || null,
           def.grid[0].length * CS,
