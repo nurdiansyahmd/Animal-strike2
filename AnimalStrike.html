@@ -4815,7 +4815,6 @@
       </div>
     </div>
 
-    <script src="map-ship.js"></script>
     <script>
       "use strict";
       /* =====================================================================
@@ -5547,10 +5546,6 @@ void main(){
         world.matrixWorldAutoUpdate = false;
         vmScene.matrixWorldAutoUpdate = false;
         skyScene.matrixWorldAutoUpdate = false;
-        const oceanScene = new THREE.Scene();
-        oceanScene.matrixWorldAutoUpdate = false;
-        let matOcean = null, oceanMesh = null, oceanOn = false, oceanLevel = 1.2, oceanAmp = 1.0, oceanSpd = 1.0;
-        const oceanShip = [4, 4, 88, 44];
         const VP = new THREE.Matrix4(),
           LVP = new THREE.Matrix4(),
           INV = new THREE.Matrix4(),
@@ -6393,25 +6388,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             const sky = new THREE.Mesh(sg, matSky);
             sky.frustumCulled = false;
             skyScene.add(sky);
-            if (window.ShipMap) {
-              const osh = ShipMap.oceanShaders(TONE);
-              matOcean = new THREE.RawShaderMaterial({
-                glslVersion: THREE.GLSL3, vertexShader: osh.vs, fragmentShader: osh.fs,
-                uniforms: {
-                  uVP: { value: new Float32Array(16) }, uTime: { value: 0 }, uLevel: { value: 1.2 },
-                  uAmp: { value: 1.0 }, uSpd: { value: 1.0 }, uCenter: { value: [46, 24] },
-                  uCam: { value: [0, 0, 0] }, uLight: { value: [0, 1, 0] }, uLightCol: { value: [1, 1, 1] },
-                  uHor: { value: [0.74, 0.86, 0.95] }, uZen: { value: [0.46, 0.74, 0.97] },
-                  uFog: { value: [0.74, 0.86, 0.95] }, uFogD: { value: 0.0042 }, uBright: { value: 1 },
-                  uShipBox: { value: [4, 4, 88, 44] },
-                },
-              });
-              const og = new THREE.PlaneGeometry(1600, 1600, 140, 140);
-              og.rotateX(-Math.PI / 2);
-              oceanMesh = new THREE.Mesh(og, matOcean);
-              oceanMesh.frustumCulled = false;
-              oceanScene.add(oceanMesh);
-            }
             matEmit = new THREE.RawShaderMaterial({
               glslVersion: THREE.GLSL3,
               vertexShader: VS,
@@ -6490,7 +6466,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             renderer.compile(world, cam);
             renderer.compile(vmScene, vmCam);
             renderer.compile(skyScene, cam);
-            if (oceanMesh) renderer.compile(oceanScene, cam);
             world.overrideMaterial = matDepth;
             renderer.compile(world, sunCam);
             world.overrideMaterial = matEmit;
@@ -6517,13 +6492,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return true;
           },
           selectExternalMap,
-          setOcean(cfg) {
-            oceanOn = !!(cfg && cfg.on);
-            if (cfg && cfg.shipBox) for (let i = 0; i < 4; i++) oceanShip[i] = cfg.shipBox[i];
-            if (cfg && cfg.level !== undefined) oceanLevel = cfg.level;
-            if (cfg && cfg.amp !== undefined) oceanAmp = cfg.amp;
-            if (cfg && cfg.spd !== undefined) oceanSpd = cfg.spd;
-          },
           beginWeaponVisuals() { syncedWeapons?.begin(); },
           holdWeaponVisual(batch, matrix, id, ads) {
             if (!syncedWeapons || (batch !== layers.dynamic && batch !== layers.viewmodel)) return false;
@@ -6666,25 +6634,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               renderer.clear(true, true, false);
             }
             renderMainWorld(f);
-            if (oceanOn && matOcean) {
-              const O = matOcean.uniforms;
-              O.uVP.value.set(VP.elements);
-              O.uTime.value = performance.now() * 0.001;
-              O.uLevel.value = oceanLevel;
-              O.uAmp.value = oceanAmp;
-              O.uSpd.value = oceanSpd;
-              O.uCenter.value = [(oceanShip[0] + oceanShip[2]) * 0.5, (oceanShip[1] + oceanShip[3]) * 0.5];
-              O.uCam.value = [c.x, c.y, c.z];
-              O.uLight.value = L.dir;
-              O.uLightCol.value = L.color;
-              O.uHor.value = f.sky ? f.sky.horizon : f.fog.color;
-              O.uZen.value = f.sky ? f.sky.zenith : f.clear;
-              O.uFog.value = f.fog.color;
-              O.uFogD.value = f.fog.density;
-              O.uBright.value = f.brightness || 1;
-              O.uShipBox.value = oceanShip;
-              renderer.render(oceanScene, cam);
-            }
             syncedWeapons?.draw(renderer, cam, false);
             if (ghostN) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
             // ---- 3b. bloom (emissive only) ----
@@ -8973,7 +8922,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         ground: [0.31, 0.33, 0.35],
         crate: [0.63, 0.48, 0.31],
       };
-      if (window.ShipMap) ShipMap.register(THEMES, MAPS);
       const mapModeOk = (i, mode) =>
         Number.isInteger(i) &&
         !!MAPS[i] &&
@@ -9383,13 +9331,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         W.theme = th;
         W.themeKey = def.theme; // v5.10: surface materials
         W.mapName = def.name;
-        W.cellBoxes = null; W.roofLim = 0; W.shadowY = 7; W.shipBox = null; W.stormFlash = 0;
-        if (def.shipMap && window.ShipMap) {
-          Renderer.selectExternalMap?.(null);
-          ShipMap.load(W, def, th, CS, Renderer, buildStatic, buildRadar);
-          return;
-        }
-        Renderer.setOcean?.({ on: false });
         Renderer.selectExternalMap?.(
           def.visualGLB || def.blender || null,
           def.grid[0].length * CS,
@@ -9912,20 +9853,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             for (let cx = x0; cx <= x1; cx++) {
               const ib = inB(cx, cz),
                 i = ib ? cellIdx(cx, cz) : -1;
-              if (ib && W.cellBoxes) {
-                const boxes = W.cellBoxes[i];
-                if (boxes) {
-                  const mx = cx * CS + CS / 2, mz = cz * CS + CS / 2, top = feet + (a.crouch ? 1.4 : 1.85);
-                  const tol = Math.max(0.14, a.vy < 0 ? -a.vy * STEP + 0.14 : 0.14);
-                  const stUp = Math.max(STEP_UP, 0.62);
-                  for (const bx of boxes) {
-                    if (bx[6] && bx[2] >= feet + 0.45) continue;
-                    if (bx[3] > feet + tol && bx[2] < top && !(bx[4] && bx[3] <= feet + stUp && a.vy <= 4.0))
-                      pushOutRect(a, mx - bx[0], mx + bx[0], mz - bx[1], mz + bx[1], r);
-                  }
-                }
-                continue;
-              }
               if (ib && W.rails && W.rails[i]) {
                 // v5.9.2: thin balcony / tower rails (you can hop over them on purpose)
                 const rtop = feet + (a.crouch ? 1.4 : 1.85);
@@ -9992,22 +9919,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           for (let cx = x0; cx <= x1; cx++) {
             if (!inB(cx, cz)) continue;
             const i = cellIdx(cx, cz);
-            if (W.cellBoxes) {
-              const boxes = W.cellBoxes[i];
-              if (boxes) {
-                const mx = cx * CS + CS / 2, mz = cz * CS + CS / 2, rlim = W.roofLim || ROOF_LIM;
-                for (const bx of boxes) {
-                  const h2 = bx[3];
-                  const stUp = Math.max(STEP_UP, 0.62);
-                  const allow = Math.max(bx[4] && a.vy <= 4.0 ? stUp : 0.12, a.vy < 0 ? -a.vy * STEP + 0.12 : 0);
-                  if (h2 > rlim && h2 < 20) continue;
-                  if (h2 > 20 || h2 > a.y + allow) continue;
-                  const px = clamp(a.x, mx - bx[0], mx + bx[0]), pz = clamp(a.z, mz - bx[1], mz + bx[1]);
-                  if ((a.x - px) ** 2 + (a.z - pz) ** 2 < r * r && h2 > g) g = h2;
-                }
-              }
-              continue;
-            }
             let hgt = W.hm[i];
             // v5.3: when falling fast the feet can pass a box top in one physics step → also accept tops
             // the feet were above on the previous step (fixes sinking into crates after a double jump)
@@ -10048,18 +9959,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           for (let cx = x0; cx <= x1; cx++) {
             if (!inB(cx, cz)) continue;
             const i = cellIdx(cx, cz);
-            if (W.cellBoxes) {
-              const boxes = W.cellBoxes[i];
-              if (boxes) {
-                const mx = cx * CS + CS / 2, mz = cz * CS + CS / 2;
-                for (const bx of boxes) {
-                  const px = clamp(a.x, mx - bx[0], mx + bx[0]), pz = clamp(a.z, mz - bx[1], mz + bx[1]);
-                  if ((a.x - px) ** 2 + (a.z - pz) ** 2 >= r * r) continue;
-                  if (bx[2] >= a.y + 0.6 && bx[2] < c) c = bx[2];
-                }
-              }
-              continue;
-            }
             const mx = cx * CS + CS / 2,
               mz = cz * CS + CS / 2;
             const px = clamp(a.x, mx - W.hex[i], mx + W.hex[i]),
@@ -10331,15 +10230,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 bc = i;
                 hitCell = true;
               }
-            }
-            if (hitCell) break;
-          } else if (W.cellBoxes && W.cellBoxes[i]) {
-            const mx = cx * CS + CS / 2, mz = cz * CS + CS / 2;
-            let hitCell = false;
-            for (const bx of W.cellBoxes[i]) {
-              if (!bx[5]) continue;
-              const th = rayAABB(ox, oy, oz, dx, dy, dz, mx - bx[0], bx[2], mz - bx[1], mx + bx[0], bx[3], mz + bx[1]);
-              if (th >= 0 && th < best) { best = th; bn = [RH.nx, RH.ny, RH.nz]; bc = i; hitCell = true; }
             }
             if (hitCell) break;
           } else if (hgt > 0) {
@@ -11445,19 +11335,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const th = W.theme;
         const w = W.w,
           h = W.h;
-        const LT = (W.lights = []);
-        if (W.themeKey === "ship" && window.ShipMap) {
-          ShipMap.buildStatic(W, b, LT, CS, Renderer === RendererGL);
-          if (S.skyDecor && th.sky2 === "clouds") {
-            const cxm = (w * CS) / 2, czm = (h * CS) / 2;
-            for (let k = 0; k < 16; k++) {
-              const a = (k / 16) * TAU + rand(-0.2, 0.2), d = rand(40, 90) * 1.4;
-              b.box(cxm + Math.cos(a) * d, rand(30, 45), czm + Math.sin(a) * d, rand(8, 18), rand(1.5, 3), rand(6, 12), [0.97, 0.97, 0.97], 4);
-            }
-          }
-          Renderer.commitStatic();
-          return;
-        } // point-light candidates (neon, lit windows, headlights, site signs)
+        const LT = (W.lights = []); // point-light candidates (neon, lit windows, headlights, site signs)
         for (let z = 0; z < h; z++) {
           let start = -1;
           for (let x = 0; x <= w; x++) {
@@ -12084,11 +11962,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const x = c.getContext("2d");
         if (!x || !x.fillRect) {
           W.radarImg = null;
-          return;
-        }
-        if (W.themeKey === "ship" && window.ShipMap) {
-          ShipMap.drawRadar(W, x, CS);
-          W.radarImg = c;
           return;
         }
         for (let z = 0; z < W.h; z++)
@@ -16464,9 +16337,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         valley: ["dirt", "stone"],
         mart: ["stone", "stone"],
         feedworks: ["stone", "stone"],
-        ship: ["metal", "metal"],
       };
-      if (window.ShipMap) ShipMap.registerMaterials(GF_MAT_TILE);
       function gfThemeMat(i) {
         const t = GF_MAT_THEME[W.themeKey];
         return t ? t[i] : i ? "stone" : "dirt";
@@ -20954,9 +20825,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const reg = up
             ? W.upReg[cellIdx(cellOf(gx), cellOf(gz))]
             : W.upReg[ci];
-          let cand = W.cellBoxes
-            ? W.ramps.filter((q) => (up ? Math.abs((q.botY || 0) - b.y) < 1.2 : Math.abs(q.topY - b.y) < 1.2))
-            : W.ramps.filter((q) => reg >= 0 && q.reg === reg);
+          let cand = W.ramps.filter((q) => reg >= 0 && q.reg === reg);
           if (!cand.length) cand = W.ramps;
           let bd = 1e9;
           for (const q of cand) {
@@ -20975,7 +20844,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           ai.rampT = 4;
         }
         if (up) {
-          if (Math.abs(b.y - (r.botY || 0)) < 0.6 && Math.hypot(b.x - r.bx, b.z - r.bz) < 1.1)
+          if (b.y < 0.6 && Math.hypot(b.x - r.bx, b.z - r.bz) < 1.1)
             return { x: r.tx, z: r.tz, direct: true, via: [r.sx, r.sz] };
           return { x: r.bx, z: r.bz, direct: false };
         }
@@ -23479,7 +23348,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ground: th.ground.map((v) => v * (S.ambInt ?? 1)),
           },
           fog: { color: th.fog, density: th.fogD * VD.fog * (S.fogMul ?? 1) },
-          flash: FX.flash * 0.6 + (W.stormFlash || 0),
+          flash: FX.flash * 0.6,
           brightness: S.brightness || 1,
           viewmodel: vmOn
             ? { vfov: (68 * Math.PI) / 180, lightDir: [0.35, 0.75, 0.55] }
@@ -23519,7 +23388,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ? { scope: scFx, fxaa: !!S.aa } // v5.14: scope lens works without the other effects
               : null,
           world: W.ch
-            ? { x0: 0, z0: 0, x1: W.w * CS, z1: W.h * CS, y1: (W.shadowY || 7) }
+            ? { x0: 0, z0: 0, x1: W.w * CS, z1: W.h * CS, y1: 7 }
             : null,
           sky: {
             horizon: th.fog,
@@ -23843,7 +23712,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
           }
         }
-        if (W.themeKey === "ship" && window.ShipMap) ShipMap.drawWeather(b, dt, cam, W, S.weather);
         if (S.weather && W.theme.snowfall) {
           if (!SNOW.length)
             for (let i = 0; i < 260; i++)
