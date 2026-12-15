@@ -103,7 +103,7 @@ const HTML = path.join(__dirname, "AnimalStrike.html");
 const MAX_PLAYERS = 10,
   MAX_MSG = 256 * 1024,
   MODES = ["tdm", "bomb", "zombie", "type", "ffa", "prophunt", "ghost"], // v4.1: + Prop Hunt · v5.0: + Ghost Mode
-  MAP_COUNT = 10;
+  MAP_COUNT = 11;
 const FEEDWORKS_MAP = 9;
 const TYPE_BANNED = new Set([5]);
 const mapModeOk = (map, mode) => Number.isInteger(map) && map >= 0 && map < MAP_COUNT &&
