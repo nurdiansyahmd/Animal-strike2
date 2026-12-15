@@ -9916,9 +9916,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 const boxes = W.cellBoxes[i];
                 if (boxes) {
                   const mx = cx * CS + CS / 2, mz = cz * CS + CS / 2, top = feet + (a.crouch ? 1.4 : 1.85);
-                  for (const bx of boxes)
-                    if (bx[3] > feet + 0.05 && bx[2] < top && !(bx[4] && bx[3] <= feet + STEP_UP && a.vy <= 0.5))
+                  const tol = Math.max(0.14, a.vy < 0 ? -a.vy * STEP + 0.14 : 0.14);
+                  const stUp = Math.max(STEP_UP, 0.62);
+                  for (const bx of boxes) {
+                    if (bx[6] && bx[2] >= feet + 0.45) continue;
+                    if (bx[3] > feet + tol && bx[2] < top && !(bx[4] && bx[3] <= feet + stUp && a.vy <= 4.0))
                       pushOutRect(a, mx - bx[0], mx + bx[0], mz - bx[1], mz + bx[1], r);
+                  }
                 }
                 continue;
               }
@@ -9994,7 +9998,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 const mx = cx * CS + CS / 2, mz = cz * CS + CS / 2, rlim = W.roofLim || ROOF_LIM;
                 for (const bx of boxes) {
                   const h2 = bx[3];
-                  const allow = Math.max(bx[4] && a.vy <= 0.5 ? STEP_UP : 0.06, a.vy < 0 ? -a.vy * STEP + 0.06 : 0);
+                  const stUp = Math.max(STEP_UP, 0.62);
+                  const allow = Math.max(bx[4] && a.vy <= 4.0 ? stUp : 0.12, a.vy < 0 ? -a.vy * STEP + 0.12 : 0);
                   if (h2 > rlim && h2 < 20) continue;
                   if (h2 > 20 || h2 > a.y + allow) continue;
                   const px = clamp(a.x, mx - bx[0], mx + bx[0]), pz = clamp(a.z, mz - bx[1], mz + bx[1]);
@@ -10050,7 +10055,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 for (const bx of boxes) {
                   const px = clamp(a.x, mx - bx[0], mx + bx[0]), pz = clamp(a.z, mz - bx[1], mz + bx[1]);
                   if ((a.x - px) ** 2 + (a.z - pz) ** 2 >= r * r) continue;
-                  if (bx[2] >= a.y + 0.3 && bx[2] < c) c = bx[2];
+                  if (bx[2] >= a.y + 0.6 && bx[2] < c) c = bx[2];
                 }
               }
               continue;
