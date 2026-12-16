@@ -160,6 +160,7 @@ const MIME = {
 // never serve server code / config / hidden files
 const BLOCKED = new Set([
   "server.js",
+  "net518.cjs",
   "cloud.js",
   "package.json",
   "package-lock.json",
@@ -531,7 +532,7 @@ class Sock {
   }
   frame(op, payload) {
     if (!this.open) return;
-    if (this.s.writableLength > 4 * 1024 * 1024) return this.close(1008); // too slow, drop
+    if (op !== 8 && this.s.writableLength > 4 * 1024 * 1024) return this.close(1008); // too slow, drop
     const len = payload.length;
     let h;
     if (len < 126) h = Buffer.from([0x80 | op, len]);
@@ -608,6 +609,10 @@ const clean = (s) =>
     .trim()
     .slice(0, 16) || "Player";
 const send = (c, o) => c.ws.send(JSON.stringify(o));
+const links = require("./net518.cjs").network({
+  clients, rooms, send, broadcast:broadcastRoom, leave:leaveRoom
+});
+setInterval(links.tick, 500).unref();
 function newCode() {
   const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let c;
@@ -641,8 +646,8 @@ function roomInfo(r) {
     mode: r.mode,
     map: r.map,
     public: r.public,
-    hostId: r.hostId,
-    state: r.state,
+    hostId: r.hostId, ownerId:r.ownerId, epoch:r.epoch,
+    state: r.state, ended:!!r.ended,
     players: [...r.players].map((id) => {
       const c = clients.get(id);
       return {
@@ -650,7 +655,7 @@ function roomInfo(r) {
         name: c.name,
         animal: c.animal,
         team: c.team,
-        ready: !!c.ready,
+        ready: !!c.ready, away:!!c.away, afk:!!c.afk,
       };
     }),
   };
@@ -662,8 +667,8 @@ function broadcastRoom(r, ev) {
     t: "room",
     room: Object.assign({}, info, { pw: r.pw || "" }),
     ev: ev || {},
-  }); // only the host sees the password
-  for (const id of r.players) clients.get(id).ws.send(id === r.hostId ? sh : s);
+  }); // only the room owner sees the password
+  for (const id of r.players) clients.get(id).ws.send(id === r.ownerId ? sh : s);
 }
 function roomList() {
   return [...rooms.values()]
@@ -700,7 +705,7 @@ function createRoom(c, mode, map, pub, name, pw, bots, m) {
   const no = nextNo;
   nextNo = nextNo >= 999 ? 1 : nextNo + 1;
   const r = {
-    code: newCode(),
+    code: newCode(), v518: !!c.v518,
     no,
     name: cleanRoom(name) || (c.name + "'s room").slice(0, 24),
     pw: cleanPw(pw),
@@ -712,7 +717,7 @@ function createRoom(c, mode, map, pub, name, pw, bots, m) {
     map:
       mapModeOk(map, MODES.includes(mode) ? mode : "tdm") ? map : randomModeMap(MODES.includes(mode) ? mode : "tdm"),
     public: !!pub,
-    hostId: c.id,
+    hostId: c.id, ownerId:c.id, epoch:0,
     state: "lobby",
     players: new Set(),
     created: Date.now(),
@@ -729,6 +734,7 @@ function joinRoom(c, r) {
   c.team = null;
   c.ready = false;
   c.joinedAt = Date.now();
+  links.join(c);
   broadcastRoom(r, { joined: c.id });
 }
 function leaveRoom(c) {
@@ -737,16 +743,13 @@ function leaveRoom(c) {
   c.aiTick = null;
   if (!r) return;
   r.players.delete(c.id);
+  links.forget(c);
   if (!r.players.size) {
     AI_LOG.flushRoom(r.code);
     rooms.delete(r.code);
     return;
   }
-  let hostChanged = false;
-  if (r.hostId === c.id) {
-    r.hostId = r.players.values().next().value;
-    hostChanged = true;
-  }
+  const hostChanged = links.replace(r,c.id);
   broadcastRoom(r, { left: c.id, leftName: c.name, hostChanged });
 }
 
@@ -826,19 +829,57 @@ function relay(c, to, d) {
   d = cleanRelay(c, d); // v5.9.3
   const r = c.room && rooms.get(c.room);
   if (!r) return;
-  const s = JSON.stringify({ t: "msg", from: c.id, d });
+  if (!d || typeof d.k!=="string") return;
+  const snap = d.k === "s";
+  if (["s","init","meta","lcfg","echo518"].includes(d.k) && r.hostId !== c.id) return;
+  if (snap && c.v518) {
+    if (to !== "all" || r.state !== "playing" || r.ended || !Number.isSafeInteger(d.seq) ||
+        !Array.isArray(d.e) || (!Array.isArray(d.a) && !Array.isArray(d.ch))) return;
+    r.lastFrame = Date.now();
+    if (d.a) r.hasFrame=true;
+    if (d.e.some(e => e?.[0] === "end")) {
+      r.ended = true;
+      r.endedAt = Date.now();
+      // Retain only the final scoreboard state for peers resuming during results.
+      if (d.a) r.finalState = {...d,e:d.e.filter(e=>e?.[0]==="end")};
+    }
+  }
+  const s = JSON.stringify({ t: "msg", from: c.id, epoch:r.epoch, d });
+  const deliver = id => {
+    const peer = clients.get(id);
+    if (!links.connected(peer)) return;
+    const backlogged = peer.ws.s.writableLength > 192 * 1024;
+    if (d.k === "st" && backlogged) return;
+    if (snap && c.v518) {
+      // Never append stale poses to a congested connection. Events are ordered
+      // separately until the next full frame restores the per-peer baseline.
+      if ((backlogged && !r.ended) || (peer.needsFull && !d.a)) {
+        peer.needsFull = true;
+        if (d.e.length) send(peer,{t:"msg",from:c.id,epoch:r.epoch,d:{k:"ev518",seq:d.seq,e:d.e}});
+        return;
+      }
+      if (d.a) peer.needsFull = false;
+    }
+    peer.ws.send(s);
+  };
   if (to === "all") {
-    for (const id of r.players) if (id !== c.id) clients.get(id).ws.send(s);
+    for (const id of r.players) if (id !== c.id) deliver(id);
   } else {
     const id = to === "host" ? r.hostId : to;
-    if (id !== c.id && r.players.has(id)) clients.get(id).ws.send(s);
+    if (id !== c.id && r.players.has(id)) deliver(id);
   }
 }
 
 function handle(c, m) {
   const r = c.room && rooms.get(c.room);
   switch (m.t) {
+    case "begin518":
+      if (c.v518) links.start(c,r);
+      return;
+    case "metrics518":
+      return links.metrics(c,r,m);
     case "relay":
+      if (c.v518 && (!r || m.epoch !== r.epoch)) return;
       return relay(c, m.to, m.d);
     // Optional AI decisions: only room host can query during active matches.
     // NOTE: host supplies sensor data; this does NOT make bot simulation server-authoritative.
@@ -911,6 +952,7 @@ function handle(c, m) {
       return;
     }
     case "hello":
+      if (!c.room && m.protocol === 518) c.v518 = true;
       c.name = clean(m.name);
       c.named = true;
       if (ANIMALS.includes(m.animal)) applyAnimal(c, m.animal); // v5.9.3
@@ -922,14 +964,14 @@ function handle(c, m) {
         t: "rooms",
         list: roomList(),
         lobby: lobbyUsers(),
-        online: clients.size,
+        online: Array.from(clients.values()).filter(links.connected).length,
       });
     case "quick": {
       const mode = MODES.includes(m.mode) ? m.mode : "tdm";
       const cand = [...rooms.values()]
         .filter(
           (x) =>
-            x.public &&
+            x.public && !!x.v518 === !!c.v518 && !x.ended && !x.launching &&
             !x.pw &&
             x.mode === mode &&
             x.players.size < MAX_PLAYERS &&
@@ -953,6 +995,9 @@ function handle(c, m) {
           .trim(),
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
+      if (!!c.v518 !== !!t.v518)
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.18."});
+      if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
       if (t.pw && c.room !== t.code && String(m.pw || "") !== t.pw)
@@ -980,14 +1025,14 @@ function handle(c, m) {
       if (r) broadcastRoom(r, {});
       return;
     case "kick": {
-      if (!r || r.hostId !== c.id) return;
+      if (!r || r.ownerId !== c.id || r.state !== "lobby" || r.launching > Date.now()) return;
       const v = clients.get(+m.id);
       if (!v || v === c || v.room !== r.code) return;
       leaveRoom(v);
       return send(v, { t: "kicked", room: r.code, name: r.name });
     }
     case "cfg":
-      if (!r || r.hostId !== c.id) return;
+      if (!r || r.ownerId !== c.id || r.state !== "lobby" || r.launching > Date.now()) return;
       if (MODES.includes(m.mode)) r.mode = m.mode;
       if (mapModeOk(m.map, r.mode)) r.map = m.map;
       if (!mapModeOk(r.map, r.mode)) r.map = randomModeMap(r.mode);
@@ -1045,6 +1090,7 @@ function handle(c, m) {
         !r ||
         r.hostId !== c.id ||
         !r.startedAt ||
+        (c.v518 && m.epoch!==r.epoch) ||
         r.reported
       )
         return;
@@ -1165,8 +1211,10 @@ function handle(c, m) {
     case "state":
       if (!r || r.hostId !== c.id || !["lobby", "playing"].includes(m.state))
         return;
+      if (c.v518 && (m.epoch !== r.epoch || (m.state === "playing" && !r.launching))) return;
       if (r.state !== m.state) {
         r.state = m.state;
+        links.state(r);
         for (const id of r.players) clients.get(id).aiTick = null;
         AI_LOG.flushRoom(r.code); // v2.0: match start/end closes open transitions
         if (m.state === "playing") {
@@ -1181,7 +1229,7 @@ function handle(c, m) {
 }
 
 function onConnect(ws) {
-  const c = {
+  let c = {
     id: nextId++,
     ws,
     name: "Player",
@@ -1195,6 +1243,7 @@ function onConnect(ws) {
   };
   clients.set(c.id, c);
   ws.onmsg = (s) => {
+    if (c.ws !== ws || !ws.open) return;
     const now = Date.now();
     if (now - c.win > 1000) {
       c.win = now;
@@ -1211,18 +1260,22 @@ function onConnect(ws) {
     } catch (e) {
       return;
     }
+    if (m?.t === "resume518") {
+      c = links.resume(c,ws,m);
+      return;
+    }
     if (m && typeof m.t === "string") handle(c, m);
   };
   ws.onclose = () => {
-    leaveRoom(c);
-    clients.delete(c.id);
+    if (c.ws === ws) links.drop(c);
   };
-  send(c, { t: "welcome", id: c.id, version: 1 });
+  send(c, { t: "welcome", id: c.id, version: 1, protocol:518 });
 }
 
 // keep-alive: drop dead connections
 setInterval(() => {
   for (const c of clients.values()) {
+    if (c.away) continue;
     if (!c.ws.alive) {
       c.ws.close(1001);
       continue;

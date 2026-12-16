@@ -9,6 +9,7 @@ const between=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i+a.length);if(i<
 const down=between('canvas.addEventListener("mousedown", (e) => {','window.addEventListener("mouseup", (e) => {');
 const up=html.slice(html.indexOf('window.addEventListener("mouseup", (e) => {')).split('\n        });')[0]+'\n        });';
 const pieces=[down,up,
+between('const Link518 = {','// End of the v5.18 link controller.'),
 between('const PART_Q = {','const VIEW_D = {'),
 between('function visualPool(list)', 'function burst(x, y, z,'),
 between('function tracer(x0, y0, z0,','function decal('),

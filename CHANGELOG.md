@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.18 — Multiplayer & reconnect (2026-12-16)
+
+- The room owner controls the lobby. The server selects a simulation host when the match starts.
+- A temporary disconnect reserves your slot for up to 30 seconds in the same tab while the room is available.
+- New host health checks, automatic handoff and idle status. The crown identifies the owner.
+- Adaptive interpolation, 10–20 Hz snapshots, actor deltas, queue limits and periodic full updates.
+- The HUD shows connection quality. F8 and Shift+F8 include network timing, recovery and host changes.
+
 ## v5.17 — Performance & stability (2026-12-16)
 
 - FPS now uses actual time between frames. The 60 Hz simulation stays unchanged.

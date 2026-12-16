@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.17</title>
+    <title>Animal Strike · v5.18</title>
     <style>
       * {
         box-sizing: border-box;
@@ -1233,6 +1233,11 @@
         }
       }
       #fps {
+        width: max-content;
+        max-width: 94vw;
+        text-align: center;
+        line-height: 1.35;
+        text-shadow: 0 1px 3px #08121c;
         position: absolute;
         bottom: 4px;
         left: 50%;
@@ -6957,7 +6962,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.17"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.18"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -22760,7 +22765,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         $("rnext").textContent = "";
       }
       function tickOver() {
-        if (G.state !== "over" || !G.nextAt || !Net.room) return;
+        if (Link518.retry || G.state !== "over" || !G.nextAt || !Net.room) return;
         const left = (G.nextAt - performance.now()) / 1000;
         $("rnext").textContent =
           left > 0 ? "Back to the room in " + Math.ceil(left) + "s" : "";
@@ -22779,13 +22784,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (Net.isHost) Net.send({ t: "state", state: "lobby" });
           else Net.send({ t: "set", ready: false });
           const me = Net.room.players.find((p) => p.id === Net.myId);
-          if (me && !Net.isHost) me.ready = false;
+          if (me && !Net.isOwner) me.ready = false;
         }
         OnlineUI.bgMap = -1;
         OnlineUI.showLobby();
         LChat.info(
           "— Back in the room · " +
-            (Net.isHost
+            (Net.isOwner
               ? "press START for the next match"
               : "press READY when you are set") +
             " —",
@@ -23178,6 +23183,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       function update(dt) {
         if (!G.player) return;
+        if (Net.online && (Link518.retry || Link518.syncWait)) return;
         G.time += dt;
         if (Net.client) return clientUpdate(dt);
         const P = G.player;
@@ -23243,6 +23249,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         Perf517.resetClock();
         Diag5161.resetGap();
         ShotTiming.lastSnapshot = null;
+        Link518.lastAt=0;
+        Link518.receivedAt=performance.now();
         lastFrameAt = 0;
         // A hidden host is driven by bgTick. Do not discard its accumulated simulation time.
         if (!document.hidden && !(Net.online && Net.isHost)) lastT = performance.now();
@@ -24264,7 +24272,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             info = "";
           const on =
             Net.online && Net.room
-              ? `🌐 ${Net.room.code} · ${Net.room.players.length} online · `
+              ? `🌐 ${Net.room.code} · ${Net.room.players.filter(p=>!p.away).length} online · `
               : "";
           if (G.mode === "ffa") {
             const tl = Math.max(0, G.timeLeft || 0),
@@ -24396,7 +24404,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   "PING " +
                   Net.ping +
                   " ms" +
-                  (Net.isHost ? " · HOST" : "")
+                  (Net.isHost ? " · HOST" : "") + " · " + Link518.hud()
                 : ""),
           );
           const scoped =
@@ -26501,8 +26509,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
    Model: the room HOST's browser runs the authoritative simulation (bots, game mode,
    damage, items, rockets). Every player moves their own animal locally (zero input lag)
    and reports position ~30x/s. Shots are detected on the shooter's screen and the host
-   validates & applies damage. The host broadcasts snapshots 20x/s; other players are
-   rendered 100 ms in the past with interpolation so movement looks smooth.
+   validates & applies damage. The host broadcasts snapshots; other players are
+   rendered with an adaptive interpolation buffer. Snapshots target 10–20 Hz.
 =================================================================================== */
       // v4.5: match settings stored in the room → used by whoever hosts
       function roomCfgToS(r) {
@@ -26660,7 +26668,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               a.px = a.x;
               a.pz = a.z;
               a.py = a.y;
-            } else bufInterp(a, a.hb, performance.now() / 1000 - 0.07);
+            } else bufInterp(a, a.hb, performance.now() / 1000 - clamp(.06+2*(a.poseJitter||0),.06,.2));
           } else if (n) {
             a.x = n.x;
             a.y = n.y;
@@ -26689,7 +26697,514 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         );
       }
 
+      // v5.18. Delta records address an existing row by its index. A change in
+      // roster/order forces a keyframe. Mode data and events are always complete.
+      const Link518 = {
+        tx: null, rx: null, seq: 0, received: 0, eventSeq: 0, force: true,
+        hz: 20, rate: 0, buffer: 100, variation: 0, pingJitter: 0, lastPing: 0,
+        lastAt: 0, lastTime: 0, lastFull: 0, lastRepair: -Infinity,
+        hostRTT: null, hostFPS: null, silence: 0, probeAt: null,
+        reconnects: 0, migrations: 0, spikes: 0, deltas: 0, full: 0, repairs: 0,
+        trims: 0, skips: 0, ticket: null, leaseRoom: null, activity: 0, warnings: 0,
+        action: [], slowAt: 0, receivedAt: 0, pauses: [], warningAt: -Infinity,
+        sampleCount: 0, rateStart: 0, syncWait: false, syncStart: 0,
+        clearFrames() {
+          this.tx = this.rx = null;
+          this.force = true;
+          this.seq = this.received = this.eventSeq = this.lastAt = this.lastTime = 0;
+          this.variation = this.rate = this.sampleCount = this.rateStart = this.silence = 0;
+          this.hz = 20;
+          this.buffer = 100;
+          this.hostRTT = this.hostFPS = this.probeAt = null;
+          this.lastRepair = -Infinity;
+          this.syncWait = false;
+          this.slowAt = 0;
+        },
+        reset() {
+          this.clearFrames();
+          this.action = [];
+          this.pauses = [];
+          this.activity = performance.now();
+          this.spikes = this.deltas = this.full = this.repairs = this.skips = this.trims = 0;
+          this.reconnects = this.migrations = this.warnings = 0;
+          this.warningAt = -Infinity;
+        },
+        note(kind, detail) {
+          this.action.push({ time:new Date().toISOString(), kind, detail });
+          if (this.action.length > 32) this.action.shift();
+        },
+        pingSample(ms) {
+          if (this.lastPing) this.pingJitter += (Math.abs(ms-this.lastPing)-this.pingJitter)*0.24;
+          this.lastPing = ms;
+        },
+        // Ignore the oldest timing sample when a tab wakes or the host changes.
+        arrival(time) {
+          const now = performance.now();
+          if (this.lastAt) {
+            const gap = now - this.lastAt;
+            const target = clamp((time-this.lastTime)*1000, 15, 125);
+            if (gap > 200) this.spikes++;
+            const diff = Math.min(180,Math.abs(gap-target));
+            this.variation += (diff-this.variation)*(diff>this.variation ? 0.22 : 0.06);
+            const desired = clamp(target+18+this.variation*2.6,60,200);
+            // A single packet never shifts the display clock by more than 9 ms.
+            this.buffer += clamp(desired-this.buffer,-1.5,9);
+          }
+          this.lastAt = now;
+          this.lastTime = time;
+          this.sample(now);
+        },
+        sample(now) {
+          if (!this.rateStart) { this.rateStart = now; this.sampleCount = 0; return; }
+          this.sampleCount++;
+          if (now-this.rateStart >= 1000) {
+            this.rate = Math.round(this.sampleCount*10000/(now-this.rateStart))/10;
+            this.rateStart = now;
+            this.sampleCount = 0;
+          }
+        },
+        interval(queue) {
+          const now = performance.now();
+          const wanted = queue > 131072 || Net.ping > 350 || this.pingJitter > 100 ? 10 :
+            queue > 32768 || Net.ping > 180 || this.pingJitter > 50 ? 15 : 20;
+          if (wanted < this.hz || wanted === this.hz) {
+            if (wanted !== this.hz) this.force = true;
+            this.hz = wanted;
+            this.slowAt = now;
+          } else if (now-this.slowAt >= 2500) {
+            this.hz += 5;
+            this.slowAt = now;
+          }
+          return 1/this.hz;
+        },
+        encode(s) {
+          const now = performance.now(), a = s.a, prev = this.tx;
+          let key = this.force || !prev || now-this.lastFull >= 1000 || prev.length !== a.length;
+          const ch = [];
+          if (!key) {
+            for (let i=0;i<a.length;i++) {
+              const old=prev[i], row=a[i];
+              if (row[0]!==old[0] || row.length!==old.length || old[10]!==row[10]) {
+                key=true; break;
+              }
+              let diff;
+              for (let k=1;k<row.length;k++) if (old[k]!==row[k]) {
+                if (!diff) { diff=[i]; ch.push(diff); }
+                diff.push(k,row[k]);
+              }
+              if (diff && diff.length>=row.length) ch[ch.length-1]=[i,0,row];
+            }
+          }
+          const seq = ++this.seq;
+          this.tx = a;
+          s.seq = seq;
+          this.force = false;
+          if (key) { this.lastFull=now; this.full++; }
+          else { delete s.a; s.ch=ch; s.base=seq-1; this.deltas++; }
+          this.sample(now);
+          return s;
+        },
+        repair() {
+          const now = performance.now();
+          if (now-this.lastRepair < 350) return;
+          this.lastRepair=now;
+          this.repairs++;
+          Net.relay("host",{ k:"sync518", init:!Net.inMatch });
+        },
+        events(s) {
+          if (!Array.isArray(s.e) || s.seq<=this.eventSeq || !Net.inMatch) return;
+          this.eventSeq=s.seq;
+          for(const event of s.e) if(Array.isArray(event)) Net.applyEvent(event);
+        },
+        decode(s) {
+          if (!Number.isSafeInteger(s.seq) || s.seq<=this.received || !Number.isFinite(s.t) ||
+              !Array.isArray(s.e) || !s.m || !Array.isArray(s.m.sc) || !Array.isArray(s.rk)) return null;
+          const fail = () => { this.events(s); this.repair(); return null; };
+          let a;
+          if (Array.isArray(s.a)) {
+            if (s.a.length>1024 || s.a.some(row=>!Array.isArray(row)||row.length<20)) return fail();
+            a = s.a;
+            this.full++;
+          } else {
+            if (!this.rx || s.base!==this.received || !Array.isArray(s.ch)) return fail();
+            a=this.rx.slice();
+            for (const ch of s.ch) {
+              if (!Array.isArray(ch) || ch.length%2!==1 || !Number.isInteger(ch[0]) || !a[ch[0]]) return fail();
+              const row=a[ch[0]];
+              if (ch[1]===0) {
+                if (!Array.isArray(ch[2]) || ch[2].length!==row.length || ch[2][0]!==row[0]) return fail();
+                a[ch[0]]=ch[2];
+              } else {
+                const copy=row.slice();
+                for (let j=1;j<ch.length;j+=2) {
+                  const k=ch[j];
+                  if (!Number.isInteger(k) || k<1 || k>=copy.length) return fail();
+                  copy[k]=ch[j+1];
+                }
+                a[ch[0]]=copy;
+              }
+            }
+            this.deltas++;
+          }
+          this.rx=a;
+          this.received=s.seq;
+          this.arrival(s.t);
+          if (s.seq<=this.eventSeq) s.e=[];
+          this.eventSeq=Math.max(this.eventSeq,s.seq);
+          s.a=a;
+          return s;
+        },
+        quality() {
+          if (this.retry || this.syncWait) return "Reconnecting";
+          if (!Net.online || !Net.ping) return "Measuring";
+          const delay=Math.max(Net.ping,this.hostRTT||0);
+          const jitter=Math.max(this.pingJitter,this.variation);
+          const gap=Net.inMatch && G.state==="play" ? (Net.isHost ? this.silence :
+            this.lastAt ? performance.now()-this.lastAt : 0) : 0;
+          const queued=Net.ws?.bufferedAmount||0;
+          return delay>350 || jitter>90 || queued>262144 || gap>800 ? "Poor" :
+            delay>180 || jitter>35 || queued>65536 || gap>280 ? "Unstable" :
+            delay>90 || jitter>14 ? "Good" : "Excellent";
+        },
+        hud() {
+          const q=this.quality();
+          const color={ Excellent:"#6cedab", Good:"#ffda67", Unstable:"#ff9d52",
+            Poor:"#ff6969", Reconnecting:"#fcfcfc", Measuring:"#bfc9e8" }[q];
+          return '<span style="color:'+color+'">● '+q+'</span>';
+        },
+        report() {
+          return {
+            status: Net.online ? this.quality() : "Offline", serverPingMs:Net.ping||null,
+            hostRTTMs:Net.isHost ? null : this.hostRTT, hostFPS:Net.isHost ? G.fps : this.hostFPS,
+            pingJitterMs:Math.round(this.pingJitter), arrivalJitterMs:Math.round(this.variation),
+            interpolationMs:Net.client ? Math.round(this.buffer) : null, snapshotsPerSecond:this.rate,
+            targetHz:Net.isHost ? this.hz : null, queuedBytes:Net.ws?.bufferedAmount||0,
+            reconnects:this.reconnects, migrations:this.migrations, spikes:this.spikes,
+            keyframes:this.full, deltas:this.deltas, resyncs:this.repairs, skipped:this.skips,
+            trimmedEffects:this.trims, warnings:this.warnings,
+            idle:Net.online && performance.now()-this.activity>90000,
+            owner:!!(Net.online && Net.isOwner)
+          };
+        },
+        summary() {
+          if (!Net.online) return "Network     Offline";
+          const r=this.report();
+          return [
+            "Network     "+r.status+(Net.isHost?" · HOST":"")+(r.owner?" · OWNER":""),
+            "Server RTT  "+(r.serverPingMs??"—")+" ms · jitter "+r.pingJitterMs+" ms",
+            "Host RTT    "+(Net.isHost?"local":(r.hostRTTMs??"—")+" ms")+" · "+(r.hostFPS??"—")+" FPS",
+            "Snapshots   "+r.snapshotsPerSecond+"/s · "+r.keyframes+" full / "+r.deltas+" delta",
+            "Interp      "+(r.interpolationMs??"—")+" ms · jitter "+r.arrivalJitterMs+" ms",
+            "Queue       "+r.queuedBytes+" B · "+r.skipped+" skipped",
+            "Spikes      "+r.spikes+" · "+r.resyncs+" resync",
+            "Reconnect   "+r.reconnects+" · "+r.migrations+" host changes"
+          ].join("\n");
+        },
+        pauseInput() {
+          G.keys={};
+          G.input.fire=G.input.press=false;
+          G.input.pressAt=-Infinity;
+          G.mouseDX=G.mouseDY=0;
+          lastT=performance.now();
+          simAcc=0;
+        },
+        forget() {
+          this.ticket=this.leaseRoom=null;
+          this.syncWait=false;
+          this.clearRetry();
+          this.clearFrames();
+          Net._mapWait=null;
+        },
+        clearRetry() {
+          const x=this.retry;
+          this.retry=null;
+          if (x) {
+            clearInterval(x.timer);
+            clearTimeout(x.timeout);
+            clearTimeout(x.pending);
+            if (x.socket && x.socket!==Net.ws) x.socket.close();
+          }
+          this.panel?.remove();
+          this.panel=null;
+        },
+        cancel(message) {
+          if (Net.connected) Net.send({t:"leave"});
+          this.forget();
+          Net.disconnect();
+          this.pauseInput();
+          G.state="menu";
+          G.paused=false;
+          Net.inMatch=false;
+          UI.showScreen("online");
+          Net.status(message,"err");
+          LChat.sys(message);
+          OnlineUI.ensure(true).catch(()=>{});
+        },
+        disconnected() {
+          if (this.retry || !Net.online || !Net.room || !this.ticket ||
+              this.leaseRoom!==Net.room.code || OnlineUI.local) return false;
+          const x=this.retry={ end:Date.now()+30000, attempt:0, socket:null };
+          this.note("connection lost",Net.isHost?"host":"client");
+          this.pauseInput();
+          Net.events=[];
+          Net.pendingQuick=false;
+          document.exitPointerLock?.();
+          const p=this.panel=document.createElement("div");
+          p.style.cssText="position:fixed;inset:0;z-index:2147482999;background:#071021c9;display:grid;place-items:center;pointer-events:auto";
+          p.innerHTML='<section role="dialog" aria-modal="true" aria-label="Reconnecting" style="width:min(360px,86vw);background:#11233b;border:1px solid #40617d;border-radius:16px;padding:24px;text-align:center;color:white;box-shadow:0 15px 60px #0007"><strong style="color:#ffc46a;font-size:19px">Connection lost</strong><p style="line-height:1.6;font-size:14px" aria-live="polite"></p><button style="padding:12px 20px;border:none;border-radius:8px;background:#8ce7ff;color:#07192d;font-weight:700;cursor:pointer">Return to lobby</button></section>';
+          document.body.appendChild(p);
+          p.querySelector("button").onclick=()=>this.cancel("Left the disconnected session.");
+          const paint=()=>{
+            if(this.retry!==x) return;
+            const left=Math.ceil((x.end-Date.now())/1000);
+            if(left<=0) return this.cancel("Reconnect timed out. Join the room again.");
+            p.querySelector("p").textContent="Reconnecting… Attempt "+x.attempt+" · "+left+"s left";
+          };
+          x.timer=setInterval(paint,500);
+          const attempt=()=>{
+            if(this.retry!==x || Date.now()>=x.end) return;
+            x.attempt++;
+            paint();
+            let ws;
+            const again=()=>{
+              if(this.retry!==x || x.socket!==ws) return;
+              clearTimeout(x.timeout);
+              x.socket=null;
+              x.pending=setTimeout(attempt,Math.min(4000,500*2**Math.min(3,x.attempt-1)));
+            };
+            try { ws=new WebSocket(Net.url); }
+            catch { x.socket=ws; again(); return; }
+            x.socket=ws;
+            x.timeout=setTimeout(()=>{again(); ws.close();},4200);
+            ws.onerror=()=>{};
+            ws.onclose=again;
+            ws.onmessage=e=>{
+              if(this.retry!==x || x.socket!==ws) return;
+              let m;
+              try {m=JSON.parse(e.data);} catch {return;}
+              if(m.t==="welcome") {
+                if(m.protocol!==518) return this.cancel("Server version changed. Refresh the game.");
+                ws.send(JSON.stringify({t:"resume518",id:Net.myId,code:this.leaseRoom,ticket:this.ticket}));
+              } else if (m.t==="resumeFailed") {
+                this.cancel("The room or reserved slot is no longer available.");
+              } else if (m.t==="resumed" && m.id===Net.myId && m.code===this.leaseRoom) {
+                Net.ws=ws;
+                Net.connected=true;
+                this.clearRetry();
+                this.pauseInput();
+                this.clearFrames();
+                this.activity=performance.now();
+                this.reconnects++;
+                this.note("reconnected",x.attempt);
+                this.receivedAt=performance.now();
+                ws.onmessage=msg=>{
+                  if(Net.ws!==ws) return;
+                  let data;
+                  try { data=JSON.parse(msg.data); } catch { return; }
+                  this.receivedAt=performance.now();
+                  Net.onMsg(data);
+                };
+                ws.onclose=()=>this.lost(ws);
+                Net.status("Reconnected","ok");
+              }
+            };
+          };
+          attempt();
+          return true;
+        },
+        lost(ws) {
+          if (!ws || Net.ws!==ws) return;
+          Net.ws=null;
+          Net.connected=false;
+          clearInterval(Net.pingTimer);
+          Net.onDisconnect(true);
+          try {ws.close();} catch {}
+        },
+        waitForState() {
+          this.syncWait=true;
+          this.syncStart=performance.now();
+          this.pauseInput();
+          Net.clockInit=false;
+          this.rx=null;
+          this.lastRepair=-Infinity;
+          this.repair();
+        },
+        demote() {
+          // Convert the former host in place. Keep the local player's controls
+          // and inventory. Fresh metadata arrives before the new full frame.
+          Net.meta={};
+          Net.applyMeta(Net.metaList());
+          for(const a of G.actors) {
+            if(a===G.player) continue;
+            a.remote=false;
+            a.ai=null;
+            a.proxy=true;
+            a.nb=[];
+            a.net=null;
+            a.hb=[];
+          }
+          Net.events=[];
+          Net.sendT=0;
+          this.pauseInput();
+        },
+        onRoom(previous, room, ev, first, wasHost) {
+          if (first) this.reset();
+          const changed=!first && previous.hostId!==room.hostId;
+          const nextEpoch=!first && previous.epoch!==room.epoch;
+          const mine=ev.resumed===Net.myId;
+          if (nextEpoch || mine) {
+            if (changed && Net.isHost && Net.inMatch && this.rx) {
+              // Take over at the latest confirmed position, not the older displayed pose.
+              const positions=new Map(this.rx.map(row=>[row[0],row]));
+              for (const actor of G.actors) {
+                const row=positions.get(actor.id);
+                if (!row || actor===G.player) continue;
+                actor.x=row[1]; actor.y=row[2]; actor.z=row[3];
+                actor.yaw=row[4]; actor.pitch=row[5];
+              }
+            }
+            this.clearFrames();
+            Net.clockInit=false;
+            Net.events=[];
+            for (const a of G.actors) { if (a.nb) a.nb=[]; if (a.hb) a.hb=[]; }
+          }
+          if (changed && room.state==="playing") {
+            this.migrations++;
+            this.note("host changed",ev.reason||"leave");
+          }
+          if (room.state==="lobby") {
+            Net._mapWait=null;
+            this.syncWait=false;
+            if (mine || (previous?.state==="playing" && G.state==="play")) {
+              Net.inMatch=false; G.paused=false; G.state="menu"; G.nextAt=0;
+              document.exitPointerLock?.();
+            }
+            return;
+          }
+          if (mine && G.state==="play") {
+            G.paused=false;
+            UI.showScreen(null);
+            UI.toast("Connection restored · Click to resume",3);
+          }
+          if (G.state==="over") return;
+          if (room.ended) {
+            this.syncWait=G.state==="play";
+            this.syncStart=performance.now();
+            return;
+          }
+          if (Net.isHost) {
+            if (ev.suspended) {
+              const a=G.actors.find(actor=>actor.netId===ev.suspended);
+              if(a) {
+                a.hb=[]; a.useKey=false;
+                a.net={x:a.x,y:a.y,z:a.z,yaw:a.yaw,pitch:a.pitch};
+              }
+            }
+            if (ev.resumed || ev.joined || nextEpoch) this.force=true;
+            if (mine && Net.inMatch && wasHost) Net.sendMeta();
+          } else if ((changed || nextEpoch || mine) && !room.ended) {
+            if(wasHost && Net.inMatch) this.demote();
+            this.waitForState();
+          } else if (first || (!Net.inMatch && previous?.state==="lobby")) {
+            this.syncStart=performance.now();
+            this.syncWait=true;
+          }
+        },
+        afterSync(s) {
+          if (!this.syncWait || !G.player) return;
+          const a=G.player, row=s.a.find(r=>r[0]===a.id);
+          if(!row) return;
+          a.x=a.px=row[1]; a.y=a.py=row[2]; a.z=a.pz=row[3];
+          a.vx=a.vy=a.vz=0;
+          G.time=s.t;
+          this.syncWait=false;
+          this.pauseInput();
+          this.note("state restored",s.seq);
+          Net.relay("host",{k:"eq",eq:EQ});
+        },
+        relay(from,d) {
+          if (Net.isHost) {
+            if (d.k==="probe518") {
+              if (Number.isFinite(d.time)) Net.relay(from,{k:"echo518",time:d.time});
+              return true;
+            }
+            if (d.k==="sync518") {
+              if (G.state==="play" && Net.inMatch) {
+                if (d.init) Net.sendInit(from);
+                else Net.relay(from,{k:"meta",meta:Net.metaList()});
+                this.force=true;
+              }
+              return true;
+            }
+            return false;
+          }
+          if(from!==Net.room?.hostId) return true;
+          if(d.k==="echo518") {
+            if (d.time===this.probeAt) this.hostRTT=Math.round(performance.now()-d.time);
+            return true;
+          }
+          if(d.k==="ev518") { this.events(d); return true; }
+          return false;
+        },
+        pulse() {
+          const now=performance.now();
+          if (!Net.connected || !Net.ws || this.retry || OnlineUI.local) return;
+          if (Net.online && now-this.receivedAt>8500 && !document.hidden) {
+            this.lost(Net.ws); return;
+          }
+          Net.send({t:"ping",c:now});
+          if(!Net.online || !Net.room) return;
+          if(this.syncWait && !Net.isHost && now-this.syncStart>1000) {
+            if(now-this.syncStart>15000 && !Net._mapWait) {
+              this.cancel("Could not restore match data. Please rejoin."); return;
+            }
+            if(!Net._mapWait) this.repair();
+          }
+          if (Net.client) {
+            this.probeAt=now;
+            Net.relay("host",{k:"probe518",time:now});
+          }
+          this.pauses=this.pauses.filter(t=>now-t<15000);
+          Net.send({t:"metrics518",epoch:Net.room.epoch, ping:Net.ping, fps:G.fps,
+            jitter:Math.round(this.pingJitter),queue:Net.ws.bufferedAmount||0,
+            freezes:this.pauses.length,hidden:document.hidden,afk:now-this.activity>=90000,
+            synced:!!(Net.inMatch && G.state==="play" && G.player && this.rx && now-this.lastAt<4500)});
+        },
+        control(m) {
+          switch(m.t) {
+            case "lease":
+              if(m.id===Net.myId) {this.ticket=m.ticket;this.leaseRoom=m.code;}
+              return true;
+            case "finished518":
+              if (Net.room?.ended && Net.room.epoch===m.epoch && G.state==="play") {
+                this.syncWait=false;
+                Net.applySnap(m.frame);
+              }
+              return true;
+            case "launch":
+              if (Net.isHost && Net.room?.epoch===m.epoch && Net.room.state==="lobby") Net.hostStart(true);
+              return true;
+            case "link":
+              if (Net.room?.epoch===m.epoch) {this.hostFPS=m.fps;this.silence=m.gap;}
+              return true;
+            case "netWarning":
+              this.warnings++;
+              this.note("host warning",m.gap?"delayed updates":"performance");
+              if(G.state==="play") UI.toast(m.gap?"Host updates delayed":"Host performance is unstable",3);
+              return true;
+          }
+          return false;
+        }
+      };
+      // End of the v5.18 link controller.
+      for (const evt of ["pointerdown","pointermove","keydown","touchstart","wheel"]) {
+        window.addEventListener(evt, () => { Link518.activity=performance.now(); },{capture:true,passive:true});
+      }
+      setInterval(()=>Link518.pulse(),1000);
       const Net = {
+        get isOwner() {
+          return !!this.room && (this.room.ownerId ?? this.room.hostId) === this.myId;
+        },
         ws: null,
         connected: false,
         online: false,
@@ -26731,6 +27246,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         /* ---------- connection ---------- */
         connect(url) {
           return new Promise((res, rej) => {
+            if (Link518.retry) return rej(new Error("Reconnecting"));
             if (this.ws && this.connected && this.url === url) return res();
             this.disconnect();
             let ws;
@@ -26749,17 +27265,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               rej(new Error("timeout"));
             }, 6000);
             ws.onopen = () => {
+              if(this.ws!==ws) {ws.close();return;}
+              Link518.receivedAt=performance.now();
               clearTimeout(to);
               this.connected = true;
               this.send({ t: "hello", name: this.name, animal: G.animal });
               Cloud.auth(); // v5.8
               clearInterval(this.pingTimer);
-              this.pingTimer = setInterval(
-                () => this.send({ t: "ping", c: performance.now() }),
-                2000,
-              );
+              this.send({t:"ping",c:performance.now()});
             };
             ws.onmessage = (e) => {
+              if(this.ws!==ws) return;
+              Link518.receivedAt=performance.now();
               let m;
               try {
                 m = JSON.parse(e.data);
@@ -26767,6 +27284,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 return;
               }
               if (m.t === "welcome") {
+                if (m.protocol!==518) {
+                  this.status("Update server.js and net518.cjs to v5.18 and refresh.","err");
+                  this.disconnect();
+                  rej(new Error("Server version mismatch"));
+                  return;
+                }
                 this.myId = m.id;
                 this.status("Connected", "ok");
                 res();
@@ -26775,6 +27298,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             };
             ws.onclose = () => {
               clearTimeout(to);
+              if(this.ws!==ws) return;
               const was = this.connected;
               this.connected = false;
               clearInterval(this.pingTimer);
@@ -26788,6 +27312,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           });
         },
         disconnect() {
+          Link518.forget();
+          Link518.lastPing=Link518.pingJitter=this.ping=0;
           if (this.ws) {
             const w = this.ws;
             this.ws = null;
@@ -26796,12 +27322,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             } catch (e) {}
           }
           this.connected = false;
+          this.inMatch = false;
           HybridBot.clear();
           this.online = false;
           this.isHost = false;
           this.room = null;
         },
         onDisconnect(was) {
+          if (was && Link518.disconnected()) return;
+          Link518.forget();
           if (OnlineUI.local) {
             // offline BOT room keeps running — only the lobby list goes away
             this.status(was ? "Disconnected from server" : "Offline", "err");
@@ -26833,7 +27362,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         send(o) {
           if (OnlineUI.local && OnlineUI.localMsg(o)) return; // BOT room: handled locally
-          if (this.ws && this.ws.readyState === 1)
+          if (o.t==="hello") o.protocol=518;
+          if (o.t==="state" || o.t==="relay" || o.t==="result") o.epoch=this.room?.epoch;
+          if (this.ws && this.ws.readyState === 1 && !Link518.retry)
             this.ws.send(JSON.stringify(o));
         },
         relay(to, d) {
@@ -26841,7 +27372,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         leave() {
           if (OnlineUI.local) return OnlineUI.exitLocal(true);
+          if (Link518.retry) return Link518.cancel("Left the disconnected session.");
           this.send({ t: "leave" });
+          Link518.forget();
           HybridBot.clear();
           this.online = false;
           this.isHost = false;
@@ -26854,6 +27387,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
 
         /* ---------- server messages ---------- */
         onMsg(m) {
+          if (Link518.control(m)) return;
           if (m.t === "cloud" || m.t === "cloudErr") return Cloud.onMsg(m); // v5.8
           switch (m.t) {
             case "bot_ai_result":
@@ -26868,6 +27402,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               return;
             case "pong":
               this.ping = Math.round(performance.now() - m.c);
+              Link518.pingSample(this.ping);
               break;
             case "error":
               this.status(m.msg, "err");
@@ -26881,11 +27416,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               this.onRoom(m.room, m.ev || {});
               break;
             case "msg":
+              if (!this.room || m.epoch!==this.room.epoch) return;
               this.onRelay(m.from, m.d);
               break;
           }
         },
         onRoom(room, ev) {
+          const previous=this.room;
           const wasHost = this.isHost,
             first = !this.room || this.room.code !== room.code;
           if (!this.room || this.room.code !== room.code || this.room.state !== room.state ||
@@ -26898,6 +27435,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             this.status("In room " + room.code, "ok");
             this.peerEq = {};
           }
+          Link518.onRoom(previous,room,ev,first,wasHost);
           OnlineUI.roomEvent(room, ev, first);
           if (this.pendingQuick) {
             this.pendingQuick = false;
@@ -26907,8 +27445,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             } // nobody waiting: start now, others drop in
           }
           if (
-            this.isHost &&
-            !wasHost &&
+            this.isHost && room.state==="playing" && !room.ended &&
+            !wasHost && this.inMatch && G.player &&
             !first &&
             (G.state === "play" || G.state === "over")
           ) {
@@ -26917,8 +27455,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             OnlineUI.renderLobby();
             return;
           }
-          if (this.isHost && this.inMatch && G.state === "play")
+          if (this.isHost && this.inMatch && G.state === "play" && !room.ended) {
             this.syncRoster();
+            if (ev.left && !this.botsOn() && !this.canContinue()) return this.endEarly();
+          }
           if (G.state === "play") {
             if (ev.joined && ev.joined !== this.myId) {
               const p = room.players.find((q) => q.id === ev.joined);
@@ -26936,7 +27476,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           else OnlineUI.renderLobby();
         },
         onRelay(from, d) {
-          if (!d || typeof d.k !== "string") return;
+          if (!d || typeof d.k !== "string" || Link518.relay(from,d)) return;
           if (this.isHost) return this.hostRecv(from, d);
           if (d.k === "ctno") {
             if (G.mode === "type") {
@@ -26963,6 +27503,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return giveSpecial(G.player, d.w, clamp(d.n | 0, 1, 99));
           switch (d.k) {
             case "init":
+              if (this.inMatch && G.state==="play") { this.applyMeta(d.meta); break; }
               this.startClient(d);
               break;
             case "meta":
@@ -26976,15 +27517,25 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               OnlineUI.renderLobby();
               break;
             case "s":
-              if (this.inMatch && (G.state === "play" || G.state === "over"))
-                this.applySnap(d);
+              if (this.inMatch && G.state==="play") {
+                const frame=Link518.decode(d);
+                if(frame) {
+                  this.applySnap(frame);
+                  Link518.afterSync(frame);
+                }
+              }
               break;
           }
         },
 
         /* ================= HOST ================= */
-        hostStart() {
+        hostStart(launch=false) {
           if (OnlineUI.local) return OnlineUI.startLocal();
+          if(!launch) {
+            if(this.isOwner && this.room.state==="lobby") this.send({t:"begin518"});
+            return;
+          }
+          Link518.reset();
           if (!this.room || !this.isHost) return;
           G.mode = this.room.mode;
           G.mapIdx = this.room.map;
@@ -27040,6 +27591,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.events = [];
           this.snapT = 0;
           this.sendInit("all");
+          this.sendSnap();
           this.startBgTicker();
         },
         peerEq: {},
@@ -27061,7 +27613,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         endEarly() {
           const m =
-            "🌐 The host left and there are not enough players to continue";
+            "🌐 Not enough players remain to continue the match.";
           Chat.sys(m);
           this.relay("all", { k: "csys", m, toast: 1 });
           if (G.mode === "prophunt") return PH.finish();
@@ -27080,7 +27632,17 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         migrate() {
           try {
-            G.time = Math.max(G.time, this.lastSnapT || 0);
+            roomCfgToS(this.room);
+            G.time=this.lastSnapT || G.time;
+            nextId=Math.max(nextId,1+Math.max(0,...G.actors.map(a=>a.id)));
+            Link518.syncWait=false;
+            Link518.force=true;
+            this.lastSnapT=G.time;
+            if (G.player) {
+              G.player.netId=this.myId;
+              G.player.remote=false;
+              G.player.proxy=false;
+            }
             for (const a of G.actors) {
               a.px = a.x;
               a.py = a.y;
@@ -27152,10 +27714,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   a.ai.role = a.team === "CT" ? (k++ % 2 ? "A" : "B") : G.tSite;
             }
             if (G.mode === "zombie") {
-              G.overT = 0;
-              G.bossWave = false;
-              G.bossSpawnT = 0;
-              G.spawnT = 0;
+              // Keep the wave countdown from the last authoritative frame.
               ZD.pend = [];
               let mx = 1;
               if (G.deps)
@@ -27190,17 +27749,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               );
               for (const a of G.actors) a.phR = G.roundNum;
             }
-            if (G.roundOver) G.roundEndT = 3;
+            if (G.roundOver && !Number.isFinite(G.roundEndT)) G.roundEndT = 3;
             this.sendMeta();
+            this.sendSnap();
             this.startBgTicker();
             if (!this.canContinue()) return this.endEarly();
             announce(
-              "HOST LEFT",
+              "NEW HOST",
               "You are hosting now — the match continues",
               3,
             );
             const m =
-              "🌐 The host left · " +
+              "🌐 Host changed · " +
               (this.name || "a player") +
               " is hosting now — the match continues";
             Chat.sys(m);
@@ -27342,15 +27902,29 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         hostTick(dt) {
           this.snapT += dt;
-          if (this.snapT >= 0.05) {
-            this.snapT = 0;
+          const interval=Link518.interval(this.ws?.bufferedAmount||0);
+          if (this.snapT+1e-6 >= interval) {
+            this.snapT = Math.max(0,this.snapT-interval);
             this.sendSnap();
           }
         },
         sendSnap() {
           const queued = this.ws?.bufferedAmount || 0;
           ShotTiming.counts.maxBufferBytes = Math.max(ShotTiming.counts.maxBufferBytes, queued);
-          if (queued > 512 * 1024) { ShotTiming.counts.deferred++; return; }
+          const final=this.events.some(e=>e[0]==="end");
+          if (queued > 256*1024 && !final) {
+            ShotTiming.counts.deferred++;
+            Link518.skips++;
+            Link518.force=true;
+            if (this.events.length>128) {
+              const before=this.events.length;
+              this.events=this.events.filter((e,i)=>i>=before-64 || !["f","impact","step"].includes(e[0]));
+              if(this.events.length>384) this.events=this.events.slice(-384);
+              Link518.trims+=before-this.events.length;
+            }
+            return;
+          }
+          if (final) Link518.force=true;
           const A = G.actors.map((a) => [
             a.id,
             r2(a.x),
@@ -27392,6 +27966,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             sc = G.score || { T: 0, CT: 0 };
           const m = {
             sc: [sc.T, sc.CT],
+            countdown: r2(G.roundEndT),
+            waveTimers: G.mode==="zombie" ?
+              [r2(G.overT), G.bossWave?1:0, r2(G.bossSpawnT), r2(G.spawnT)] : null,
             tl: r2(G.timeLeft),
             sl: G.scoreLimit || 0,
             rn: G.roundNum || 0,
@@ -27466,7 +28043,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             r2(q.y1),
             r2(q.z1),
           ]);
-          this.relay("all", {
+          this.relay("all", Link518.encode({
             k: "s",
             t: r3(G.time),
             a: A,
@@ -27479,7 +28056,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             bm,
             zd: ZD.snap(),
             e: this.events,
-          });
+          }));
           ShotTiming.snapshot("send", this.events.length);
           this.events = [];
         },
@@ -27517,6 +28094,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 pitch: clamp(d.p, -1.5, 1.5),
               };
               const nowS = performance.now() / 1000;
+              if(a.lastArrival && Number.isFinite(d.t) && Number.isFinite(a.lastSender)) {
+                const jitter=Math.min(.12,Math.abs((nowS-a.lastArrival)-(d.t-a.lastSender)));
+                a.poseJitter=(a.poseJitter||0)*.83+.17*jitter;
+              }
+              a.lastArrival=nowS; a.lastSender=d.t;
               let ts = nowS;
               if (Number.isFinite(d.t)) {
                 // use the sender's clock so network jitter does not shake the player
@@ -27752,6 +28334,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return;
           }
           Snd.init();
+          Link518.clearFrames();
+          Link518.syncWait=true;
+          Link518.syncStart=performance.now();
+          this.lastSnapT=0;
+          G.profRec=false;
           G.mode = d.mode;
           if (!mapModeOk(d.map, d.mode)) {
             this.leave();
@@ -27913,6 +28500,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           G.freezeT = m.ft;
           G.roundTime = m.rt;
           G.roundOver = !!m.ro;
+          G.roundEndT = m.countdown || 0;
+          if (m.waveTimers) {
+            G.overT=m.waveTimers[0];
+            G.bossWave=!!m.waveTimers[1];
+            G.bossSpawnT=m.waveTimers[2];
+            G.spawnT=m.waveTimers[3];
+          }
           G.wave = m.wv;
           G.zRounds = m.zr || 10;
           G.waveBreak = m.wb;
@@ -28081,7 +28675,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         interp(a) {
           const b = a.nb;
           if (!b || !b.length) return;
-          bufInterp(a, b, performance.now() / 1000 + this.clockOff - 0.1);
+          bufInterp(a, b, performance.now() / 1000 + this.clockOff - Link518.buffer/1000);
         },
         applyEvent(ev) {
           const P = G.player,
@@ -28282,6 +28876,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.sendT += dt;
           if (this.sendT < 1 / 40 - 1e-4) return;
           this.sendT = 0;
+          if ((this.ws?.bufferedAmount||0)>65536) { Link518.skips++; return; }
           const P = G.player;
           if (!P || !P.alive) return;
           this.relay("host", {
@@ -28595,20 +29190,20 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           $("lMap").onchange = () =>
             Net.send({ t: "cfg", map: +$("lMap").value });
           $("lMapRnd").onclick = () => {
-            if (!Net.isHost || !Net.room) return;
+            if (!Net.isOwner || !Net.room) return;
             Snd.play("click");
             const m = randomModeMap(Net.room.mode, Net.room.map);
             Net.send({ t: "cfg", map: m });
           };
           const applyName = () => {
-            if (!Net.isHost) return;
+            if (!Net.isOwner) return;
             const v = $("lName").value.trim();
             if (v) Net.send({ t: "cfg", name: v });
             $("lName").blur();
             UI.toast("Room name updated");
           };
           const applyPw = () => {
-            if (!Net.isHost) return;
+            if (!Net.isOwner) return;
             Net.send({ t: "cfg", pw: $("lPw").value.trim() });
             $("lPw").blur();
             UI.toast(
@@ -29352,9 +29947,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             LChat.info(
               `— Entered room #${pad3(room.no)} "${room.name || room.code}" · code ${room.code} —`,
             );
-            if (room.hostId === Net.myId && room.state === "lobby")
+            if (Net.isOwner && room.state === "lobby")
               LChat.info(
-                "You are the host: set up the match, then press START.",
+                "You own this room. Set up the match, then press START.",
               );
             this.bgMap = -1;
             return;
@@ -29362,6 +29957,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (ev.joined && ev.joined !== Net.myId)
             LChat.sys(nm(ev.joined) + " joined the room");
           if (ev.leftName) LChat.sys(ev.leftName + " left the room");
+          if (ev.suspended) LChat.sys(nm(ev.suspended)+" is reconnecting…");
+          if (ev.resumed) LChat.sys(nm(ev.resumed)+" reconnected");
           if (ev.hostChanged)
             LChat.sys(
               "Host is now " +
@@ -29370,6 +29967,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
         },
         kicked(m) {
+          Link518.forget();
           Net.online = false;
           Net.isHost = false;
           Net.room = null;
@@ -29396,9 +29994,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const r = Net.room;
           if (!r || r.state !== "lobby") return;
           Snd.init();
-          if (Net.isHost) {
+          if (Net.isOwner) {
             const notReady = r.players.filter(
-              (p) => p.id !== r.hostId && !p.ready,
+              (p) => p.id !== (r.ownerId ?? r.hostId) && !p.ready,
             );
             if (notReady.length)
               return this.confirm(
@@ -29597,7 +30195,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         renderLobby() {
           const r = Net.room;
           if (!r || UI.screen !== "lobby") return;
-          const host = Net.isHost,
+          const host = Net.isOwner,
             lobby = r.state === "lobby",
             z = r.mode === "zombie" || r.mode === "ffa", // one shared list (no teams)
             zm = r.mode === "zombie",
@@ -29655,17 +30253,17 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 `<span class="sa">${isBot ? "🤖" : ""}</span><span class="snm" style="color:inherit;font-weight:400">${isBot ? "Bot (auto-fill)" : canJoin ? "— click to join —" : "— empty —"}</span>${isBot ? '<span class="sst bot">BOT</span>' : ""}</div>`
               );
             }
-            const st = !lobby
+            const st = p.away ? ["RETRY", ""] : p.afk ? ["AFK", ""] : !lobby
               ? ["PLAY", "play"]
-              : p.id === r.hostId
-                ? ["HOST", "host"]
+              : p.id === (r.ownerId ?? r.hostId)
+                ? ["OWNER", "host"]
                 : p.ready
                   ? ["READY", "ready"]
                   : ["WAIT", ""];
             const me = p.id === Net.myId;
             return (
               `<div class="pb-slot ${z ? "Z" : side} ${me ? "me" : ""}">${n}<span class="sa">${ANIMALS[p.animal] ? ANIMALS[p.animal].emoji : "🐾"}</span>` +
-              `<span class="snm">${p.id === r.hostId ? "👑 " : ""}${esc(p.name)}${me ? "<small> (you)</small>" : ""}${!z && !p.team ? ' <small style="color:#9fb0c8">auto</small>' : ""}</span>` +
+              `<span class="snm">${p.id === (r.ownerId ?? r.hostId) ? "👑 " : ""}${esc(p.name)}${me ? "<small> (you)</small>" : ""}${!z && !p.team ? ' <small style="color:#9fb0c8">auto</small>' : ""}</span>` +
               (edit && !me
                 ? `<button class="skick" data-pbkick="${p.id}" title="Kick">✕</button>`
                 : "") +
@@ -29818,7 +30416,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           );
 
           /* start / ready */
-          const others = r.players.filter((p) => p.id !== r.hostId),
+          const others = r.players.filter((p) => p.id !== (r.ownerId ?? r.hostId)),
             readyN = others.filter((p) => p.ready).length,
             btn = $("lStart");
           btn.disabled = !lobby;
@@ -29833,15 +30431,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             btn.className = "pb-start " + (meP.ready ? "ready" : "go");
             btn.title = meP.ready
               ? "Click to cancel"
-              : "Tell the host you are ready";
+              : "Tell the owner you are ready";
           }
           $("lWait").innerHTML = !lobby
             ? "Match in progress — joining…"
             : L
               ? `Offline match vs ${bots ? (S.difficulty || "normal") + " bots" : "nobody (free roam)"} · press <b>START</b>`
               : host
-                ? `You are the host · Ready <b>${readyN}/${others.length}</b>${bots ? " · bots fill empty slots" : " · humans only"}`
-                : `Waiting for <b>${esc(hostP ? hostP.name : "the host")}</b> to start · Ready ${readyN}/${others.length}`;
+                ? `Room owner · Ready <b>${readyN}/${others.length}</b>${bots ? " · bots fill empty slots" : " · humans only"}`
+                : `Waiting for <b>${esc(r.players.find(p=>p.id===r.ownerId)?.name || "the owner")}</b> to start · Ready ${readyN}/${others.length}`;
           this.renderChar();
           LChat.render();
         },
@@ -34757,6 +35355,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.18",
+          date: "2026-12-16",
+          title: "Multiplayer & reconnect",
+          items: [
+            "The room owner controls the lobby. The server selects a simulation host when the match starts.",
+            "A temporary disconnect reserves your slot for up to 30 seconds in the same tab while the room is available.",
+            "New host health checks, automatic handoff and idle status. The crown identifies the owner.",
+            "Adaptive interpolation, 10–20 Hz snapshots, actor deltas, queue limits and periodic full updates.",
+            "The HUD shows connection quality. F8 and Shift+F8 include network timing, recovery and host changes.",
+          ],
+        },
+        {
           v: "5.17",
           date: "2026-12-16",
           title: "Performance & stability",
@@ -36827,16 +37437,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   a.mvps || 0,
                 ];
               });
-            Net.ws &&
-              Net.ws.readyState === 1 &&
-              Net.ws.send(
-                JSON.stringify({
-                  t: "result",
-                  mode: G.mode,
-                  map: MAPS[G.mapIdx] ? MAPS[G.mapIdx].name : "",
-                  rows,
-                }),
-              );
+            Net.send({
+              t: "result",
+              mode: G.mode,
+              map: MAPS[G.mapIdx] ? MAPS[G.mapIdx].name : "",
+              rows,
+            });
             return;
           }
           const o = {
@@ -38823,7 +39429,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.17</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.18</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -38871,7 +39477,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.17-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.18-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -38904,7 +39510,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             drawCalls: rs.calls ?? null, triangles: rs.triangles ?? null,
             objects: rs.objects ?? null, particles: safe(() => FX.parts.length),
             actors: safe(() => G.actors.length), audioState: audio(),
-            shotTiming: ShotTiming.read(),
+            shotTiming: ShotTiming.read(), network: Link518.report(),
             performance: Perf517.report(),
             models: safe(() => Renderer.modelStats?.()),
             effectPools: { particles: particlePool.stats(), tracers: tracerPool.stats() },
@@ -38919,7 +39525,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.17]', type, e);
+            console.warn('[AnimalStrike v5.18]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -38929,6 +39535,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           prev = now;
           // Background-tab throttling is not a gameplay freeze.
           if (document.hidden || G.state !== 'play') return;
+          if (gap>=500 && Net.online) {
+            Link518.pauses.push(now);
+            if(Link518.pauses.length>32) Link518.pauses.shift();
+          }
           if (gap > peakGap) peakGap = gap;
           if (gap >= 1000) log('freeze', gap);
           else if (gap >= 100) log('frame-spike', gap);
@@ -38967,12 +39577,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         function summary() {
           const sh = ShotTiming.read(), auto = Perf517.report();
           const models = safe(() => Renderer.modelStats?.());
-          return `${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
+          return `${Link518.summary()}\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.17', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.18', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
-            current: snapshot(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
+            current: snapshot(), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };
         }
         function resetGap() { prev = gap = 0; }

@@ -1,0 +1,274 @@
+// Node-only regression suite. No connection to Render or Supabase.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import { game } from "./harness.mjs";
+import lib from "../net518.cjs";
+
+function checkManager() {
+  let time=100000;
+  const clients=new Map(), rooms=new Map(), messages=[];
+  const r={code:"TEST",hostId:1,ownerId:1,epoch:0,state:"lobby",players:new Set([1,2,3])};
+  rooms.set(r.code,r);
+  const fake=id=>({id,ws:{open:true,close(){this.open=false;}},v518:true,room:r.code,joinedAt:time});
+  const mgr=lib.network({clients,rooms,send:(p,m)=>messages.push([p.id,m]),
+    broadcast:(room,e)=>messages.push([room.hostId,e]),now:()=>time,
+    leave:p=>{r.players.delete(p.id);mgr.forget(p);mgr.replace(r,p.id);}});
+  const a=fake(1),b=fake(2),c=fake(3);
+  for(const p of [a,b,c]) {clients.set(p.id,p);mgr.join(p);}
+  function metrics(p,fields={}) {
+    mgr.metrics(p,r,{fps:60,ping:40,jitter:5,queue:0,synced:true,epoch:r.epoch,...fields});
+  }
+  metrics(a,{fps:15,ping:150}); metrics(b); metrics(c,{afk:true});
+  mgr.start(c,r); assert.equal(r.hostId,1);
+  mgr.start(a,r); assert.equal(r.hostId,2); assert.equal(r.ownerId,1);
+  r.state="playing";mgr.state(r);
+  for(let i=0;i<24;i++) {
+    time+=1000; r.lastFrame=time;
+    metrics(a);metrics(b,{fps:8,ping:460});metrics(c,{afk:true});
+    mgr.tick();
+    if(i<19) assert.equal(r.hostId,2);
+  }
+  assert.equal(r.hostId,1);
+  assert(messages.some(([,m])=>m.t==="netWarning"));
+  time+=4000;
+  metrics(c,{afk:false});mgr.tick();
+  assert.equal(r.hostId,3); // A stopped sending, B now has stale samples.
+  const before=c.joinedAt, token=c.ticket;
+  c.ws.open=false;mgr.drop(c);
+  assert.equal(r.players.size,3);
+  const temp={...fake(4),room:null};
+  clients.set(4,temp);
+  const req={code:r.code,id:3,ticket:"unrelated"};
+  assert.equal(mgr.resume(temp,temp.ws,req),temp);
+  time+=29999;
+  assert.equal(mgr.resume(temp,temp.ws,{...req,ticket:token}),c);
+  assert.equal(c.joinedAt,before);assert.equal(clients.size,3);
+  c.ws.open=false;mgr.drop(c);
+  time+=30001;mgr.tick();
+  assert(!clients.has(3));assert(!r.players.has(3));assert(!c.ticket);
+  console.log("Selection, warnings, cooldown, stalled host, AFK, valid/invalid resume and 30s expiry OK");
+}
+
+function checkCodec() {
+  const g=game(), L=g.run("Link518");
+  const snap=(x=0) => ({t:2,a:Array.from({length:10},(_,i)=>[i,x+i,...Array(33).fill(0)]),
+    m:{sc:[2,5]},rk:[],e:[]});
+  const encode=(s)=>JSON.parse(JSON.stringify(L.encode(s)));
+  const full=encode(snap());
+  assert(full.a);assert(L.decode(full));
+  g.advance(50);
+  const delta=encode(snap(1));
+  assert(!delta.a);assert(delta.ch);
+  const ratio=JSON.stringify(delta).length/JSON.stringify(full).length;
+  assert(ratio<0.65);
+  assert.deepEqual(L.decode(delta).a,snap(1).a);
+  assert.equal(L.decode(delta),null);
+  encode(snap(2));
+  assert.equal(L.decode(encode(snap(3))),null);
+  assert.equal(L.repairs,1);
+  g.advance(1001);
+  const restored=encode(snap(4));
+  assert(restored.a);assert.deepEqual(L.decode(restored).a,snap(4).a);
+  const changed=snap(); changed.a.pop();assert(encode(changed).a);
+  let time=0;
+  for(let i=0;i<140;i++){g.advance(50);L.arrival(time+=.05);}
+  assert(L.buffer>=60 && L.buffer<=80);
+  const stable=L.buffer;
+  for(let i=0;i<12;i++){g.advance(i%2 ? 15:230);L.arrival(time+=.05);}
+  assert(L.buffer>stable+30 && L.buffer<=200);
+  assert.equal(L.interval(150000),.1);
+  g.advance(3000);assert.equal(L.interval(0),1/15);
+  g.advance(3000);assert.equal(L.interval(0),.05);
+  console.log("Delta codec, missing baseline resync, interpolation and 10/15/20 Hz OK. Synthetic frame size",Math.round(ratio*100)+"% of full.");
+}
+
+async function checkSockets() {
+  if(!globalThis.WebSocket) {
+    console.log("Live WebSocket test requires Node with built-in WebSocket. Run on Node 22+.");
+    return;
+  }
+  const listener=createServer();
+  await new Promise(resolve=>listener.listen(0,"127.0.0.1",resolve));
+  const port=listener.address().port;
+  await new Promise(resolve=>listener.close(resolve));
+  const url="ws://127.0.0.1:"+port+"/ws";
+  const server=spawn(process.execPath,["server.js"],{
+    cwd:new URL("../",import.meta.url),env:{PATH:process.env.PATH,PORT:String(port)},
+    stdio:["ignore","pipe","inherit"]
+  });
+  const instances=[];
+  async function until(fn,what) {
+    for(let i=0;i<240;i++) {
+      if(fn())return;
+      await sleep(10);
+    }
+    for(const g of instances)console.log(g.run("JSON.stringify({id:Net.myId,host:Net.room?.hostId,state:G.state,sync:Link518.syncWait,rx:Link518.received,seq:Link518.seq,retries:Link518.reconnects,online:Net.online,players:Net.room?.players?.length})"));
+    throw Error("Timed out: "+what);
+  }
+  async function client(name) {
+    const g=game();
+    instances.push(g);
+    Object.assign(g.ctx,{WebSocket,url,name});
+    g.run("Net.name=name;OnlineUI.build();");
+    g.run(`
+      const reports=[];
+      const forward=Net.send.bind(Net);
+      Net.send=function(packet) {
+        forward(packet);
+        if (packet.t==="result") {
+          assert.equal(packet.epoch,Net.room.epoch);
+          assert(Net.isHost);
+          assert.equal(new Set(packet.rows.map(row=>row[0])).size,packet.rows.length);
+          reports.push(packet);
+        }
+      };
+    `);
+    await g.run("Net.connect(url)");
+    return g;
+  }
+  const id=g=>g.run("Net.myId");
+  const tick=(g,n=4)=>{
+    for(let i=0;i<n;i++) {g.advance(17);g.run("frame(clock)");}
+  };
+  const players=g=>g.run("Net.room?.players.length");
+  const ready=g=>g.run("G.state==='play' && G.player!=null && !Link518.syncWait");
+  try {
+    let started=false;server.stdout.on("data",()=>{started=true});
+    await until(()=>started,"server startup");
+    const a=await client("Alice"), b=await client("Budi");
+    a.run('Net.send({t:"create",pub:false,mode:"tdm",map:0,bots:false,pw:"test"})');
+    await until(()=>players(a)===1,"room");
+    b.ctx.roomCode=a.run("Net.room.code");
+    b.run('Net.send({t:"join",code:roomCode,pw:"test"})');
+    await until(()=>players(a)===2 && players(b)===2,"two clients");
+    assert.equal(b.run("Net.room.pw"),undefined);
+    a.run("Net.ping=190;G.fps=26;Link518.pulse()");
+    b.run("Net.ping=20;G.fps=90;Link518.pulse()");
+    await until(()=>a.run("Link518.hostFPS!==null") && b.run("Link518.hostRTT!==null"),"network probes");
+    a.run("Net.hostStart()");
+    await until(()=>ready(a)&&ready(b),"normal start");
+    assert.equal(a.run("Net.isOwner && !Net.isHost"),true);
+    assert.equal(b.run("Net.isHost && !Net.isOwner"),true);
+    assert.equal(b.run("Net.room.pw"),undefined);
+    tick(a);tick(b,12);
+    await until(()=>a.run("Link518.deltas>0"),"deltas");
+    const aid=id(a),bid=id(b);
+    b.run("G.score.T=7;G.actors.find(p=>p.remote).kills=4;Link518.force=true;Net.sendSnap()");
+    await until(()=>a.run("G.score.T===7 && G.player.kills===4"),"score update");
+    a.run("Net.ws.close()");
+    await until(()=>a.run("Link518.reconnects===1 && Net.connected && Net.room?.players.some(p=>p.id===Net.myId && !p.away)") && b.run("Link518.force"),"owner reconnect");
+    tick(b,6);
+    await until(()=>ready(a),"owner resync");
+    assert.equal(id(a),aid); assert.equal(a.run("G.player.kills"),4);
+    assert.equal(a.run("G.score.T"),7);
+    assert.equal(b.run("G.actors.length"),2);
+    b.run("Net.ws.close()");
+    await until(()=>a.run("Net.isHost") && b.run("Link518.reconnects===1 && !Net.isHost && Net.connected"),"host transfer");
+    tick(a,10);
+    await until(()=>ready(b),"former host becomes client");
+    assert.equal(id(b),bid);
+    assert.equal(b.run("G.score.T"),7);
+    assert.equal(a.run("G.player.kills"),4);
+    assert.equal(a.run("G.player.netId"),aid);
+    assert.equal(b.run("G.actors.length"),2);
+    assert.equal(a.run("G.actors.filter(x=>x.isPlayer).length"),1);
+    assert.equal(b.run("G.actors.filter(x=>x.isPlayer).length"),1);
+    assert(!a.run("JSON.stringify(Diag5161.report()).includes(Link518.ticket)"));
+    console.log("Two real sockets and game clients: owner/host split, client reconnect, host reconnect, roles, score, identities and roster OK");
+    a.run("endMatch('T')");
+    await until(()=>b.run("G.state==='over'"),"match end");
+    a.run("backToRoom()"); b.run("backToRoom()");
+    await until(()=>a.run("Net.room.state==='lobby'")&&b.run("Net.room.state==='lobby'"),"lobby");
+    // Intentionally stop the host's simulation (socket stays open).
+    // Only clients with a current baseline may take the live role.
+    a.run('Net.send({t:"cfg",mode:"tdm",map:0,bots:true})');
+    await until(()=>b.run("Net.room.bots"),"bots enabled");
+    a.run("Net.hostStart()");
+    await until(()=>ready(a)&&ready(b),"second start");
+    const frozen=a.run("Net.isHost")?a:b, next=frozen===a?b:a;
+    for (let i=0;i<9 && !next.run("Net.isHost");i++) {
+      next.advance(500); next.run("G.fps=60;Link518.pulse()");
+      await sleep(525);
+    }
+    await until(()=>next.run("Net.isHost") && frozen.run("Net.client"),"live stalled host replacement");
+    tick(next,6);
+    await until(()=>ready(frozen),"demotion");
+    assert.equal(next.run("Link518.warnings>0"),true);
+    assert.equal(frozen.run("G.actors.filter(a=>a.isPlayer).length"),1);
+    next.run("endMatch('CT')");
+    await until(()=>frozen.run("G.state==='over'"),"end after host stall");
+    next.run("backToRoom()");frozen.run("backToRoom()");
+    await until(()=>a.run("Net.room.state==='lobby'")&&b.run("Net.room.state==='lobby'"),"back after host stall");
+    console.log("Live handoff with both sockets connected, network warning and bots OK");
+    for (const mode of ["bomb","zombie","ffa","type","prophunt","ghost"]) {
+      a.ctx.whichMode=mode;
+      a.run('Net.send({t:"cfg",mode:whichMode,map:0,bots:true})');
+      await until(()=>b.run("Net.room.mode")===mode,"cfg "+mode);
+      a.run("Net.hostStart()");
+      await until(()=>ready(a)&&ready(b),"start "+mode);
+      const host=a.run("Net.isHost")?a:b, peer=host===a?b:a;
+      tick(host,12);tick(peer,5);
+      await until(()=>peer.run("Link518.deltas>0"),"stream "+mode);
+      const oldID=id(host),times=host.run("Link518.reconnects");
+      host.run("Net.ws.close()");
+      await until(()=>peer.run("Net.isHost")&&host.run("Net.client")&&host.run("Link518.reconnects")>times,"handoff "+mode);
+      tick(peer,12);
+      await until(()=>ready(host),"resume "+mode);
+      tick(host,4);
+      assert.equal(id(host),oldID);
+      assert.equal(host.run("G.mode"),mode);
+      assert.equal(peer.run("G.actors.filter(a=>a.isPlayer || a.remote).length"),2);
+      assert(peer.run("G.actors.every(a=>Number.isFinite(a.x))"));
+      assert(peer.run("G.actors.length===new Set(G.actors.map(a=>a.id)).size"));
+      peer.run("endMatch('CT')");
+      await until(()=>host.run("G.state==='over'"),"end "+mode);
+      host.run("backToRoom()");peer.run("backToRoom()");
+      await until(()=>a.run("Net.room.state==='lobby'")&&b.run("Net.room.state==='lobby'"),"lobby "+mode);
+      console.log("Bots, handoff and reconnect OK:",mode);
+    }
+    a.run('Net.send({t:"cfg",mode:"tdm",map:0,bots:true})');
+    await until(()=>b.run("Net.room.mode==='tdm'"),"last match cfg");
+    a.run("Net.hostStart()");
+    await until(()=>ready(a)&&ready(b),"last match start");
+    const last=a.run("Net.isHost")?a:b, absent=last===a?b:a;
+    const c=await client("Late join");
+    c.ctx.roomCode=a.run("Net.room.code");
+    c.run('Net.send({t:"join",code:roomCode,pw:"test"})');
+    await until(()=>players(last)===3 && c.run("Net.inMatch"),"mid-match join");
+    tick(last,6);
+    await until(()=>ready(c),"late full sync");
+    assert.equal(c.run("G.actors.filter(a=>a.isPlayer).length"),1);
+    c.run("Net.leave()");
+    await until(()=>players(last)===2,"mid-match exit");
+    // A failed initial connection attempts a clean retry. Finish while
+    // the peer is absent, then let the delayed retry reach the relay.
+    let retry;
+    absent.ctx.setTimeout=(fn,delay)=>{if(delay===500)retry=fn;};
+    absent.ctx.WebSocket=class {constructor(){throw Error("offline");}};
+    absent.run("Net.ws.close()");
+    await until(()=>retry && last.run("Net.room.players.some(p=>p.away)"),"hold slot");
+    last.run("G.score.T=17;endMatch('T')");
+    await sleep(80);
+    absent.ctx.WebSocket=WebSocket;
+    retry();
+    await until(()=>absent.run("G.state==='over' && !Link518.retry"),"resume during results");
+    assert.equal(absent.run("G.score.T"),17);
+    console.log("Mid-match join and final scoreboard after a failed reconnect attempt OK");
+    last.run("backToRoom()"); absent.run("backToRoom()");
+    await until(()=>a.run("Net.room.state==='lobby'")&&b.run("Net.room.state==='lobby'"),"final lobby");
+    b.run("Net.leave()");
+    await until(()=>players(a)===1,"voluntary exit");
+    const reports=[...a.run("reports"),...b.run("reports")];
+    assert.equal(reports.length,9);
+    for(const result of reports) assert.deepEqual(Array.from(result.rows,x=>x[0]).sort(),[aid,bid].sort());
+    console.log("One result per match, correct IDs after migration, back to lobby and voluntary release OK");
+  } finally {
+    for(const g of instances)g.run("Net.disconnect()");
+    server.kill();
+  }
+}
+checkManager();
+checkCodec();
+await checkSockets();
