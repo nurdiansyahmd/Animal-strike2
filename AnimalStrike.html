@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.18</title>
+    <title>Animal Strike · v5.19</title>
     <style>
       * {
         box-sizing: border-box;
@@ -6897,6 +6897,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         viewBob: true,
         camBob: true, // v4.6 camera bob + strafe tilt
         fireShake: true, // v4.6 screen kick per shot
+        smooth519: true,
+        animate519: true,
+        footIK519: true,
+        ragdoll519: true,
+        vault519: true,
         moveFeel: "responsive", // v5.10: responsive · classic (movement before v5.10)
         hitSound: true, // v5.10: hit / headshot / kill sounds
         hitFx: "red", // v5.10: hit effect on players: red · green · off
@@ -6962,7 +6967,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.18"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.19"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -16367,6 +16372,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.py = 0;
         a.pz = z;
         a.peh = EYE;
+        Motion519.cancel(a);
+        a.vaultReady=0;
+        a.motion519=null;
         a.spawnSeq = (a.spawnSeq | 0) + 1;
         if (a.isPlayer) G.blindT = 0;
         if (a.ai) a.ai.blindT = 0;
@@ -19036,6 +19044,440 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
       }
 
+      // v5.19. Only the input ramp and traversal update gameplay coordinates.
+      // Gait, joint targets and the local falling rig are presentation data.
+      const Motion519 = (() => {
+        const styles = {
+          // step length, vertical bounce, breath rate, head motion, torso sway
+          cow:     [0.79, .040, 2.3, .032, .028],
+          chicken: [0.59, .052, 3.6, .105, .031],
+          pig:     [0.68, .037, 2.7, .052, .048],
+          horse:   [0.87, .057, 2.0, .047, .021],
+          sheep:   [0.72, .050, 2.5, .037, .038],
+          monkey:  [0.66, .065, 3.3, .064, .052],
+          cat:     [0.75, .026, 2.6, .039, .020],
+          fox:     [0.81, .038, 2.8, .049, .028],
+          panda:   [0.84, .034, 1.8, .031, .057],
+        };
+        const ease = x => x*x*(3-2*x);
+        const saturate = x => Math.max(0,Math.min(1,x));
+        const point = (p,x=0,y=0,z=0) => {p.x=x;p.y=y;p.z=z;return p;};
+        function transform(out,M,x,y,z) {
+          return point(out, M[12]+x*M[0]+y*M[4]+z*M[8],
+            M[13]+x*M[1]+y*M[5]+z*M[9], M[14]+x*M[2]+y*M[6]+z*M[10]);
+        }
+        // Ease the ends of a velocity change without storing momentum across reversals.
+        function ramp(a,dl,base,tm,acc,dt,tx,tz) {
+          const ordinary=Math.min(dl,base*acc*dt/tm);
+          if (!S.smooth519 || base<.01) return ordinary;
+          const t=Math.min(1,Math.hypot(a.vx,a.vz)/base);
+          const reversing=a.vx*tx+a.vz*tz<0;
+          const ratio=reversing ? 1 : .72+.52*Math.sin(Math.PI*t);
+          return Math.min(dl,ordinary*ratio);
+        }
+        // Query the floor at a single contact point, without the avatar's wide
+        // ground probe. The lower and upper spans may be separated by open space.
+        function floor(x,z,limit) {
+          const cx=cellOf(x),cz=cellOf(z);
+          if(!inB(cx,cz)) return 0;
+          const i=cellIdx(cx,cz);
+          if(Math.abs(x-(cx+.5)*CS)>W.hex[i] || Math.abs(z-(cz+.5)*CS)>W.hez[i]) return 0;
+          const h=W.hm[i],h2=W.hi2[i],top=Math.min(ROOF_LIM,limit);
+          return Math.max(h<=top?h:0,h2<=top?h2:0);
+        }
+        function clear(a,x,y,z) {
+          if (!inB(cellOf(x),cellOf(z)) || y<-.001) return false;
+          const probe={x,y,z,vx:0,vy:1,vz:0,crouch:false,team:a.team,animal:a.animal};
+          if (ceilAt(probe)<y+1.87) return false;
+          collideActor(probe);
+          if(Math.hypot(probe.x-x,probe.z-z)>.002) return false;
+          for(const p of G.actors) {
+            if(p===a || !p.alive || Math.abs(y-p.y)>=1.65) continue;
+            if ((x-p.x)**2+(z-p.z)**2<.7*.7) return false;
+          }
+          return true;
+        }
+        function route(v,t,out) {
+          const up=ease(saturate(t/.32)), down=ease(saturate((t-.71)/.29));
+          const u=saturate((t-.30)/.44);
+          // Start rising before crossing the leading face. Lower the feet after
+          // the trailing edge. A broad obstacle ends on top instead.
+          const k=.23*ease(saturate(t/.38))+.54*u+.23*ease(saturate((t-.64)/.36));
+          const d=v.pre*ease(saturate(t/.30))+
+            (v.span-v.pre-v.post)*ease(u)+v.post*ease(saturate((t-.74)/.26));
+          return point(out,v.x+v.dx*d,v.y+(v.peak-v.y)*up-(v.peak-v.end)*down +
+            .038*Math.sin(Math.PI*k),v.z+v.dz*d);
+        }
+        function plan(a,wx,wz) {
+          if(!S.vault519 || !a.isPlayer || a.remote || a.proxy || !a.onGround || a.crouch ||
+            a.zombie || a.localMount || a.mountId || a.netMount || a.propLock || a.clone ||
+            !a.alive || G.freeze || G.roundOver || a.planting>0 || a.defusing>0 ||
+            G.mode==="prophunt" || (G.mode==="ghost" && a.team==="T") ||
+            G.time<(a.vaultReady||0)) return null;
+          const dx=-Math.sin(a.yaw),dz=-Math.cos(a.yaw);
+          if (dx*wx+dz*wz<.78) return null;
+          let near=0, top=0;
+          for(let d=.32;d<=1.01;d+=.045) {
+            const x=a.x+dx*d,z=a.z+dz*d,cx=cellOf(x),cz=cellOf(z);
+            if(!inB(cx,cz)) return null;
+            const i=cellIdx(cx,cz);
+            if(Math.abs(x-(cx+.5)*CS)>W.hex[i] || Math.abs(z-(cz+.5)*CS)>W.hez[i]) continue;
+            const h=W.hm[i];
+            if(h<=a.y+.05) continue;
+            if(W.step[i] || W.lo[i]>a.y+.04 || h-a.y<=STEP_UP || h-a.y>1.32 || h>ROOF_LIM) return null;
+            near=d;top=h;break;
+          }
+          if(!near) return null;
+          // Require a width sufficient for both feet, avoiding diagonal corner snaps.
+          const level=(d,h,w=.24)=>{
+            for(const side of [-w,0,w]) {
+              const x=a.x+dx*d+dz*side,z=a.z+dz*d-dx*side;
+              if(!inB(cellOf(x),cellOf(z)) || Math.abs(floor(x,z,h+.05)-h)>.04) return false;
+            }
+            return true;
+          };
+          if(!level(near+.14,top)) return null;
+          let far=near;
+          while(far<2.74 && level(far,top,.08)) far+=.045;
+          const pre=Math.max(0,near-RADIUS-.07);
+          function candidate(span,end,post) {
+            if(!level(span,end) || !level(span-.16,end) || !level(span+.16,end)) return null;
+            const v={x:a.x,y:a.y,z:a.z,dx,dz,span,end,peak:top+.10,pre,post,
+              duration:Math.max(.48,.29+span*.18),elapsed:0,tmp:{}};
+            const n=Math.max(36,Math.ceil(span/.035));
+            for(let i=0;i<=n;i++) {
+              const p=route(v,i/n,v.tmp);
+              if(!clear(a,p.x,p.y,p.z)) return null;
+            }
+            const test={x:v.tmp.x,y:end+.02,z:v.tmp.z,vy:0,team:a.team};
+            if(Math.abs(groundAt(test)-end)>.055) return null;
+            return v;
+          }
+          if (far<2.73 && far-near<=2.08) {
+            const span=far+.57;
+            const end=floor(a.x+span*dx,a.z+span*dz,top+.04);
+            if (Math.abs(end-a.y)<.30) {
+              const traverse=candidate(span,end,.12);
+              if (traverse) return traverse;
+            }
+          }
+          if(far-near>=.92) return candidate(near+.54,top,.14);
+          return null;
+        }
+        function cancel(a) {
+          if (!a) return;
+          a.vault519=null; a.vaultPose=0;
+        }
+        function travel(a,dt,wx,wz,frozen) {
+          if(!a.vault519 && a.wantJump && !frozen && a.onGround && a.isPlayer) {
+            a.vault519=plan(a,wx,wz);
+            if(a.vault519) {
+              G.jumpPress=-9;
+              a.wantJump=false;
+              a.jumped=true;
+              a.vaultReady=G.time+a.vault519.duration+.22;
+            }
+          }
+          const v=a.vault519;
+          if(!v) return false;
+          const t=Math.min(1,(v.elapsed+dt)/v.duration);
+          const q=route(v,t,v.tmp);
+          if(frozen || G.roundOver || !a.alive || a.localMount ||
+              Math.hypot(q.x-a.x,q.y-a.y,q.z-a.z)>.48 || !clear(a,q.x,q.y,q.z)) {
+            cancel(a); a.vx=a.vy=a.vz=0; a.wantJump=false;
+            return false;
+          }
+          v.elapsed+=dt;
+          a.vx=(q.x-a.x)/dt; a.vz=(q.z-a.z)/dt; a.vy=(q.y-a.y)/dt;
+          a.x=q.x; a.y=q.y; a.z=q.z;
+          a.vaultPose=Math.max(1,Math.round(100*t));
+          a.onGround=false;
+          a.eyeH=lerp(a.eyeH,EYE-.11*Math.sin(t*Math.PI),1-Math.exp(-dt*18));
+          if(t>=1) {
+            a.y=v.end; a.vy=0; a.onGround=true; a.jumped=false;
+            a.groundT=a.landT=G.time; G.jumpPress=-9;
+            G.landDip=.075;
+            cancel(a);
+          }
+          return true;
+        }
+        // Short-lived Verlet rig. The spine, shoulders and pelvis form a braced
+        // frame. Each forearm and shin hangs from two independent constraints.
+        function rig(a) {
+          const scale=a.boss?1.8:1, yaw=a.deathYaw??a.yaw, cs=Math.cos(yaw),sn=Math.sin(yaw);
+          const nodes=[],links=[],side=a.id%2?1:-1;
+          const vx=clamp(a.vx||0,-4,4)*.34,vz=clamp(a.vz||0,-4,4)*.34;
+          function add(x,y,z,r) {
+            const X=a.x+scale*(x*cs+z*sn),Y=a.y+y*scale,Z=a.z+scale*(-x*sn+z*cs);
+            const sway=side*y*.43,back=y*1.1;
+            nodes.push({x:X,y:Y,z:Z,ox:X-(vx+cs*sway+sn*back)/60,
+              oy:Y-clamp(a.vy||0,-5,2)/60,oz:Z-(vz-sn*sway+cs*back)/60,r:r*scale});
+          }
+          add(0,.76,0,.20);add(0,1.36,0,.24);add(0,1.69,-.02,.245);
+          for(const sign of [-1,1]) {
+            add(sign*.14,.76,0,.11);
+            add(sign*.16,.42,-.07,.10);
+            add(sign*.17,.085,0,.085);
+            add(sign*.34,1.36,0,.09);
+            add(sign*.40,1.15,-.13,.075);
+            add(sign*.44,.96,-.30,.08);
+          }
+          const bond=(i,j,k=1)=>{
+            const p=nodes[i],q=nodes[j];
+            links.push({p,q,k,len:Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)});
+          };
+          bond(0,1);bond(1,2);bond(0,2,.68);
+          for(const i of [3,9]) {
+            bond(0,i);bond(1,i);bond(i,i+1);bond(i+1,i+2);bond(i,i+2,.18);
+            bond(1,i+3);bond(0,i+3);bond(2,i+3,.65);
+            bond(i,i+3);bond(i+3,i+4);bond(i+4,i+5);bond(i+3,i+5,.12);
+          }
+          bond(3,9);bond(6,12);bond(3,12);bond(9,6);
+          return {nodes,links,age:0,scale};
+        }
+        function fall(a,d,dt) {
+          if(d.age>=1.6) return;
+          d.age+=dt;
+          for(const p of d.nodes) {
+            const x=p.x,y=p.y,z=p.z;
+            p.x+=(x-p.ox)*.984; p.z+=(z-p.oz)*.984;
+            p.y+=(y-p.oy)*.990-GRAV*dt*dt;
+            p.ox=x; p.oy=y; p.oz=z;
+          }
+          for(let it=0;it<5;it++) {
+            for(const e of d.links) {
+              const p=e.p,q=e.q,x=q.x-p.x,y=q.y-p.y,z=q.z-p.z;
+              const k=.5*e.k*(1-e.len/Math.max(.0001,Math.sqrt(x*x+y*y+z*z)));
+              p.x+=x*k;p.y+=y*k;p.z+=z*k;q.x-=x*k;q.y-=y*k;q.z-=z*k;
+            }
+            for(const p of d.nodes) {
+              const cx=cellOf(p.x),cz=cellOf(p.z);
+              if(!inB(cx,cz)) {p.x=p.ox;p.z=p.oz;}
+              else {
+                const i=cellIdx(cx,cz),mx=(cx+.5)*CS,mz=(cz+.5)*CS;
+                const dx=p.x-mx,dz=p.z-mz,rx=W.hex[i]+p.r,rz=W.hez[i]+p.r;
+                if(Math.abs(dx)<rx && Math.abs(dz)<rz &&
+                   W.hm[i]>Math.max(p.oy,p.y)+.04 && W.lo[i]<p.y+p.r) {
+                  if(rx-Math.abs(dx)<rz-Math.abs(dz)) p.x=mx+Math.sign(dx||1)*rx;
+                  else p.z=mz+Math.sign(dz||1)*rz;
+                }
+              }
+              const bottom=floor(p.x,p.z,Math.max(p.y,p.oy)+.05)+p.r;
+              if(p.y<bottom) {
+                const speed=p.y-p.oy;
+                p.y=bottom; p.oy=bottom+Math.min(0,speed)*.12;
+                p.ox=lerp(p.ox,p.x,.52);p.oz=lerp(p.oz,p.z,.52);
+              }
+            }
+          }
+        }
+        function basis(out,x,y,z,rx,ry,rz,ux,uy,uz,scale,h) {
+          const ul=Math.hypot(ux,uy,uz)||1;
+          ux/=ul;uy/=ul;uz/=ul;
+          const dot=rx*ux+ry*uy+rz*uz;
+          rx-=ux*dot;ry-=uy*dot;rz-=uz*dot;
+          const rl=Math.hypot(rx,ry,rz)||1;
+          rx/=rl;ry/=rl;rz/=rl;
+          out[0]=rx*scale;out[1]=ry*scale;out[2]=rz*scale;out[3]=0;
+          out[4]=ux*scale;out[5]=uy*scale;out[6]=uz*scale;out[7]=0;
+          out[8]=(ry*uz-rz*uy)*scale;out[9]=(rz*ux-rx*uz)*scale;out[10]=(rx*uy-ry*ux)*scale;out[11]=0;
+          out[12]=x-h*out[4];out[13]=y-h*out[5];out[14]=z-h*out[6];out[15]=1;
+        }
+        function ragMatrix(d,out,head) {
+          const n=d.nodes,p=n[head?1:0],q=n[head?2:1],left=n[6],right=n[12];
+          basis(out,p.x,p.y,p.z,right.x-left.x,right.y-left.y,right.z-left.z,
+            q.x-p.x,q.y-p.y,q.z-p.z,d.scale,head?1.36:.76);
+        }
+        function makePose(a) {
+          return {seq:a.spawnSeq,style:styles[a.animal]||styles.cow,
+            phase:0,prevPhase:0,run:0,forward:0,side:0,turn:0,tilt:0,air:0,
+            landing:0,power:0,down:0,ground:a.onGround,head:new Float32Array(16),
+            hx:0,hz:0,feet:[{lift:0},{lift:0}],rag:null,dx:0,dz:0};
+        }
+        function tick(a,dt) {
+          let m=a.motion519;
+          if(!m || m.seq!==a.spawnSeq || (a.alive && m.rag)) m=a.motion519=makePose(a);
+          if(!a.alive) {
+            cancel(a);
+            if(S.ragdoll519 && (a.deadT<.15 || m.rag)) {
+              if(!m.rag) m.rag=rig(a);
+              fall(a,m.rag,dt);
+            }
+            return;
+          }
+          m.style=styles[a.animal]||styles.cow;
+          const dx=a.x-(a.px??a.x), dz=a.z-(a.pz??a.z);
+          const distance=Math.hypot(dx,dz),speed=distance>.72?0:distance/dt;
+          const k=1-Math.exp(-dt*14),ground=!!a.onGround;
+          const sy=Math.sin(a.yaw),cy=Math.cos(a.yaw);
+          if(speed>.05) {
+            m.dx=dx/distance;
+            m.dz=dz/distance;
+          }
+          const pace=saturate(speed/5.6);
+          m.run=lerp(m.run,ground?pace:0,k);
+          m.air=lerp(m.air,ground?0:1,k);
+          m.forward=lerp(m.forward,(-sy*m.dx-cy*m.dz)*pace,k);
+          m.side=lerp(m.side,(cy*m.dx-sy*m.dz)*pace,k);
+          m.turn=lerp(m.turn,clamp(angDiff(a.pyaw??a.yaw,a.yaw)/dt,-5,5),k);
+          m.prevPhase=m.phase;
+          if(ground && speed>.05) m.phase+=distance*Math.PI/(m.style[0]*(a.boss?1.8:1));
+          if(!ground) m.down=Math.max(m.down,((a.py??a.y)-a.y)/dt);
+          if(ground && !m.ground) {
+            m.power=saturate((m.down-1.2)/7);
+            m.landing=.245;
+            m.down=0;
+          } else m.landing=Math.max(0,m.landing-dt);
+          m.ground=ground;
+          // Filter each ankle's height independently to avoid stair pops.
+          for(let i=0;i<2;i++) {
+            const f=m.feet[i],side=(i?1:-1)*.14;
+            const stride=Math.cos(m.phase+i*Math.PI)*m.run*.255;
+            const x=a.x+cy*side+m.dx*stride,z=a.z-sy*side+m.dz*stride;
+            let h=0;
+            if(ground && S.footIK519 && !a.boss) {
+              const raw=floor(x,z,a.y+STEP_UP)-a.y;
+              if (Math.abs(raw)<=STEP_UP+.01) h=clamp(raw,-.30,.50);
+            }
+            f.lift=lerp(f.lift,h,1-Math.exp(-24*dt));
+          }
+        }
+        const local=new Float32Array(16);
+        function prepare(a,out,bs,cr) {
+          const m=a.motion519;
+          if(!m || (a.alive && m.rag)) return null;
+          if(!a.alive) {
+            if(!S.ragdoll519 || !m.rag) return null;
+            ragMatrix(m.rag,out,false);ragMatrix(m.rag,m.head,true);
+            return m;
+          }
+          if(!S.animate519) return null;
+          const style=m.style, phase=lerp(m.prevPhase,m.phase,G.alpha??1);
+          const clock=G.time*style[2]+a.id*2.39996, breath=Math.sin(clock);
+          const run=m.run, idle=1-run;
+          const step=Math.sin(phase)*run, rise=Math.sin(phase)**2*run;
+          const land=m.power*Math.sin(Math.PI*m.landing/.245);
+          const vault=Math.sin((a.vaultPose||0)*Math.PI/100);
+          const lower=Math.max(0,-Math.min(m.feet[0].lift,m.feet[1].lift));
+          const dip=.127*land+.085*vault+.21*lower;
+          const y=.012*breath*idle+style[1]*rise-dip;
+          const sway=style[4]*(step+.23*idle*Math.sin(clock*.5));
+          const pitch=-.071*m.forward-.17*vault-.073*land;
+          const roll=-.093*m.side+.009*m.turn*run+sway;
+          // Lean about the pelvis. Start from the game's crouch and reaction transform.
+          mTRS(local,0,0,0,0,pitch,roll,1,1,1);
+          local[12]=-local[4]*.76;
+          local[13]=.76+y-local[5]*.76;
+          local[14]=-local[6]*.76;
+          mMul(out,out,local);
+          let nod=style[3]*(Math.sin(phase*2)*run+.45*breath*idle);
+          let look=.033*Math.sin(clock*.53)*idle, push=0,bank=-roll*.45;
+          switch(a.animal) {
+            case "chicken":
+              push=-.070*rise; nod+=.105*Math.sin(phase*2+.4)*run; break;
+            case "monkey":
+              look+=.155*Math.sin(clock*1.4)*idle;
+              bank+=.055*Math.cos(clock*1.8)*idle;break;
+            case "panda":
+              bank-=.075*step;nod+=.043*breath*idle;break;
+            case "cat": look+=.104*Math.sin(clock*.71)*idle;bank-=.04*breath*idle;break;
+            case "fox": look+=.10*Math.sin(clock*1.18)*idle;push=-.028*run;break;
+            case "sheep": bank+=.047*Math.sin(clock+.5);break;
+            case "horse": push=-.05*rise;nod+=.054*step;break;
+            case "pig": nod-=.056*idle*Math.max(0,breath);break;
+            case "cow": look+=.065*Math.sin(clock*.64)*idle;break;
+          }
+          mTRS(local,0,0,0,look,nod-pitch*.54,bank,1,1,1);
+          local[12]=-local[4]*1.54;
+          local[13]=1.54-local[5]*1.54;
+          local[14]=push-local[6]*1.54;
+          mMul(m.head,out,local);
+          m.stride=phase; m.vault=vault; m.impact=land;
+          return m;
+        }
+        const hip={},ankle={},knee={},matrix=new Float32Array(16);
+        function segment(b,p,q,w,depth,col,rounded) {
+          const x=q.x-p.x,y=q.y-p.y,z=q.z-p.z;
+          const len=Math.max(.002,Math.hypot(x,y,z));
+          mTRS(matrix,(p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2,
+            Math.atan2(x,z),Math.atan2(Math.hypot(x,z),y),0,w,len+.018,depth);
+          if(rounded) b.shape("cyl",matrix,...col,5);
+          else b.pushM(matrix,...col,0);
+        }
+        function solid(b,p,yaw,w,h,d,col,rounded,pitch=0) {
+          mTRS(matrix,p.x,p.y,p.z,yaw,pitch,0,w,h,d);
+          if(rounded) b.shape("sphere",matrix,...col,5);
+          else b.pushM(matrix,...col,0);
+        }
+        // Equal-link analytical leg solution. The bend vector is projected onto
+        // the plane normal to the hip-ankle line so the knee always faces forward.
+        function solve(p,q,sy,cy,L,out) {
+          const x=q.x-p.x,y=q.y-p.y,z=q.z-p.z;
+          const len2=Math.max(.000001,x*x+y*y+z*z);
+          const dot=(-sy*x-cy*z)/len2;
+          const fx=-sy-dot*x,fy=-dot*y,fz=-cy-dot*z;
+          const lift=Math.sqrt(Math.max(0,L*L-len2*.25))/Math.max(.00001,Math.hypot(fx,fy,fz));
+          return point(out,(p.x+q.x)/2+fx*lift,(p.y+q.y)/2+fy*lift,(p.z+q.z)/2+fz*lift);
+        }
+        function legs(b,a,m,skin,hoof,shoe,rounded=false) {
+          const bs=a.boss?1.8:1,chick=a.animal==="chicken";
+          const w=(chick ? .074:.168)*bs, height=(chick ? .055:.12)*bs;
+          const sy=Math.sin(a.yaw),cy=Math.cos(a.yaw);
+          for(let i=0;i<2;i++) {
+            const side=i?1:-1,offset=(chick ? .13:.14)*side*bs;
+            let p=hip,k=knee,q=ankle,angle=0;
+            if(m.rag) {
+              const j=i?9:3,n=m.rag.nodes;
+              p=n[j];k=n[j+1];q=n[j+2];
+              angle=-.76;
+            } else {
+              const phase=m.stride+i*Math.PI,run=m.run;
+              const active=Math.max(0,-Math.sin(phase));
+              const stride=Math.cos(phase)*run*.255*bs;
+              const tuck=(.138+.092*side)*m.air+.106*m.vault;
+              transform(hip,_B,offset/bs,chick ? .72:.76,0);
+              const swing=.175*active*run;
+              const z=tuck*.64-.035;
+              point(ankle,a.x+cy*offset+m.dx*stride+sy*z,
+                a.y+height*.5+(swing+tuck)*bs+(S.footIK519?m.feet[i].lift:0),
+                a.z-sy*offset+m.dz*stride+cy*z);
+              solve(hip,ankle,sy,cy,(chick ? .353:.375)*bs,knee);
+              angle=.17*active*run-.3*m.air;
+            }
+            const leg=chick?hoof:skin;
+            segment(b,p,k,w,w*1.04,leg,rounded);
+            segment(b,k,q,w*.89,w,leg,rounded);
+            if(rounded) solid(b,k,0,w,w,w,leg,true);
+            solid(b,q,a.yaw,(chick ? .18:.205)*bs,height,.255*bs,shoe,rounded,angle);
+          }
+        }
+        // The free arm reaches over the lip, then draws back during the landing.
+        function brace(b,a,m,skin,hoof,rounded) {
+          const t=(a.vaultPose||0)*.01;
+          if(!m || m.rag || t<=0 || t>=1) return false;
+          const blend=ease(saturate(t/.18))*ease(saturate((1-t)/.25));
+          const press=ease(saturate((t-.12)/.34));
+          const reach=.52-.34*press, drop=.13+.37*press;
+          transform(hip,_B,-.34,1.36,0);
+          transform(knee,_B,-.34-.09*blend,1.31-blend*(.05+.12*press),-.235+.20*press*blend);
+          transform(ankle,_B,-.34,1.26-(drop-.10)*blend,-.49+(.49-reach)*blend);
+          segment(b,hip,knee,.131,.135,skin,rounded);
+          segment(b,knee,ankle,.12,.121,skin,rounded);
+          solid(b,ankle,a.yaw,.144,.095,.154,hoof,rounded);
+          return true;
+        }
+        function arms(b,a,m,skin,hoof,rounded=false) {
+          const s=a.boss?1.8:1,n=m.rag.nodes;
+          for(const j of [6,12]) {
+            segment(b,n[j],n[j+1],.134*s,.136*s,skin,rounded);
+            segment(b,n[j+1],n[j+2],.114*s,.121*s,skin,rounded);
+            solid(b,n[j+2],a.yaw,.143*s,.114*s,.146*s,hoof,rounded);
+          }
+        }
+        return {styles,tick,ramp,plan,travel,cancel,prepare,legs,arms,brace,solve,floor};
+      })();
+      // End of the v5.19 motion controller.
+
       /* ---------- actor physics ---------- */
       function actorSpeed(a) {
         const w = WEAPONS[a.cur];
@@ -19189,6 +19631,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           wx /= wl;
           wz /= wl;
         }
+        if (Motion519.travel(a,dt,wx,wz,frozen)) return;
         const sp = actorSpeed(a);
         const acc = a.eqs && !a.zombie ? a.eqs.s.accel : 1;
         // v5.1/5.2 CrossFire-style slippery movement — only ghosts in Ghost Mode
@@ -19264,7 +19707,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             else if (Math.hypot(tx, tz) < vh - 0.05)
               tm = 0.14; // slowing to crouch / walk speed
             else tm = 0.08; // starting / speeding up / turning
-            const step = Math.min(dl, (base / tm) * acc * dt);
+            const step = Motion519.ramp(a,dl,base,tm,acc,dt,tx,tz);
             a.vx += (dvx / dl) * step;
             a.vz += (dvz / dl) * step;
           }
@@ -19401,10 +19844,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const A = G.actors;
         for (let i = 0; i < A.length; i++) {
           const a = A[i];
-          if (!a.alive || a.remote) continue;
+          if (!a.alive || a.remote || a.vault519) continue;
           for (let j = i + 1; j < A.length; j++) {
             const b = A[j];
-            if (!b.alive || b.remote) continue;
+            if (!b.alive || b.remote || b.vault519) continue;
             const dx = b.x - a.x,
               dz = b.z - a.z,
               d2 = dx * dx + dz * dz;
@@ -19676,15 +20119,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         );
       }
       function drawCowSmooth(b, a, o) {
-        const { t, A, sw, es, skin, team, hoof, dark, shoe } = o;
+        const { t, A, sw, pose, es, skin, team, hoof, dark, shoe } = o;
         const SPH = "sphere",
           CYL = "cyl",
           CON = "cone";
         const pink = t(A.snout),
           cream = t([0.96, 0.9, 0.74]),
           white = t([0.98, 0.98, 0.96]);
-        // legs (swing from the hip)
-        for (const s of [-1, 1]) {
+        if (pose) Motion519.legs(b,a,pose,skin,hoof,shoe,true);
+        else for (const s of [-1, 1]) {
           sp(
             b,
             CYL,
@@ -19774,7 +20217,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           : melee
             ? 1.0 + (a.swingT > 0 ? Math.sin(a.swingT * Math.PI) * 0.9 : 0)
             : 1.35 + a.pitch * 0.8;
-        for (const s of [-1, 1]) {
+        if (pose?.rag) Motion519.arms(b,a,pose,skin,hoof,true);
+        else for (const s of [-1, 1]) {
+          if (s===-1 && Motion519.brace(b,a,pose,skin,hoof,true)) continue;
           const pa = a.alive
             ? s === 1 || !melee || a.zombie
               ? ap
@@ -19868,7 +20313,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           sp(
             b,
             k,
-            _B,
+            pose?.head || _B,
             0,
             HY,
             0,
@@ -20179,7 +20624,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             [0.05, 0.05, 0.05].map((v, i) => v + W.theme.floor[i] * 0.45),
             0,
           );
-        const sw =
+        const pose=Motion519.prepare(a,_B,bs,cr);
+        const sw = pose && a.alive ? Math.sin(pose.stride)*pose.run*.7 :
           a.alive && a.onGround
             ? Math.sin(a.phase * 2.2) *
               clamp(Math.hypot(a.vx, a.vz) / 5, 0, 1) *
@@ -20197,6 +20643,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             t,
             A,
             sw,
+            pose,
             es,
             skin,
             team,
@@ -20204,7 +20651,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             dark,
             shoe,
           });
-        for (const s of [-1, 1]) {
+        if (pose) Motion519.legs(b,a,pose,skin,hoof,shoe);
+        else for (const s of [-1, 1]) {
           if (chick) {
             part(
               b,
@@ -20292,7 +20740,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             0,
             0.95,
             0.2,
-            1.2 + sw * 0.3,
+            1.2 + sw * 0.3 + (pose && a.alive ? Math.sin(4*G.time+a.id)*.17 : 0),
             0,
             -0.38,
             0.02,
@@ -20307,7 +20755,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             0,
             0.95,
             0.2,
-            1.2 + sw * 0.3,
+            1.2 + sw * 0.3 + (pose && a.alive ? Math.sin(4*G.time+a.id)*.17 : 0),
             0,
             -0.8,
             -0.12,
@@ -20406,7 +20854,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           : meleeLike(WEAPONS[a.cur])
             ? 1.0 + (a.swingT > 0 ? Math.sin(a.swingT * Math.PI) * 0.9 : 0)
             : 1.35 + a.pitch * 0.8;
-        for (const s of [-1, 1]) {
+        if (pose?.rag) Motion519.arms(b,a,pose,skin,hoof,false);
+        else for (const s of [-1, 1]) {
+          if (s===-1 && Motion519.brace(b,a,pose,skin,hoof,false)) continue;
           const pitchA = a.alive
             ? s === 1 || !meleeLike(WEAPONS[a.cur]) || a.zombie
               ? ap
@@ -20478,7 +20928,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           hp = a.alive ? a.pitch * 0.5 + (flh ? flh[2] : 0) : 0;
         const HY = chick ? 1.66 : 1.68;
         const head = (ox, oy, oz, sx, sy, sz, col, mode) =>
-          part(b, _B, 0, HY, 0, hp, ox, oy, oz, sx, sy, sz, col, mode);
+          part(b, pose?.head || _B, 0, HY, 0, hp, ox, oy, oz, sx, sy, sz, col, mode);
         if (chick) head(0, 0.02, 0, 0.32, 0.36, 0.32, skin);
         else if (a.animal === "horse") head(0, 0, 0.02, 0.34, 0.42, 0.4, skin);
         else head(0, 0, 0, 0.42, 0.4, 0.42, skin);
@@ -23244,6 +23694,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       function simStep() {
         for (const a of G.actors) snapPrev(a);
         update(STEP);
+        if ((S.animate519 || S.ragdoll519) && !(Net.online && (Link518.retry || Link518.syncWait))) {
+          for(const a of G.actors) Motion519.tick(a,STEP);
+        }
       }
       document.addEventListener("visibilitychange", () => {
         Perf517.resetClock();
@@ -23324,7 +23777,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           y =
             P.y +
             P.eyeH -
-            Math.sin(Math.min(1, G.landDip / 0.12) * Math.PI) * 0.06;
+            Math.sin(Math.min(1, G.landDip / 0.12) * Math.PI) * 0.06 -
+            (S.camBob && S.animate519 && P.motion519 ? .038*P.motion519.power*Math.sin(Math.PI*P.motion519.landing/.245) : 0);
           z = P.z;
           yaw = P.yaw + G.vpY;
           pitch = P.pitch + G.vpP;
@@ -26000,6 +26454,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   ["classic", "Classic (before v5.10)"],
                 ],
               ],
+              ["smooth519", "Smooth acceleration (Responsive)", "check"],
+              ["animate519", "Character motion", "check"],
+              ["footIK519", "Foot IK on steps", "check"],
+              ["ragdoll519", "Ragdoll falls", "check"],
+              ["vault519", "Vault low obstacles", "check"],
               ["hitSound", "Hit & kill sounds", "check"],
               [
                 "hitFx",
@@ -26322,6 +26781,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   inp = `<select id="s_${k}">${a.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>`;
                 h += `<label class="row"><span>${label}</span><span class="ctl">${inp}</span></label>`;
               }
+              if (sec === "Game feel")
+                h += '<div style="font-size:12px;line-height:1.55;color:#afc4db;padding:8px 0">Move forward and press Jump at a low obstacle to vault. Open ground keeps the normal jump. Foot IK follows steps when Character motion is on. Ghost hops and Prop Hunt keep their original movement.</div>';
               if (sec === "Graphics & FPS")
                 h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:8px 0">Auto Performance uses Render scale as the upper limit. It lowers effects and resolution during sustained slowdowns, then restores them. Max FPS limits the target.</div>';
               if (sec === "Realistic graphics (Three.js)")
@@ -26462,6 +26923,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         sync() {
           $("s_autoTarget").disabled = !S.autoPerf;
+          $("s_footIK519").disabled = !S.animate519;
+          $("s_smooth519").disabled = S.moveFeel==="classic";
           for (const [, list] of this.fields)
             for (const [k, , type] of list) {
               const el = $("s_" + k);
@@ -26945,6 +27408,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               this.leaseRoom!==Net.room.code || OnlineUI.local) return false;
           const x=this.retry={ end:Date.now()+30000, attempt:0, socket:null };
           this.note("connection lost",Net.isHost?"host":"client");
+          Motion519.cancel(G.player);
           this.pauseInput();
           Net.events=[];
           Net.pendingQuick=false;
@@ -27096,6 +27560,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if (ev.suspended) {
               const a=G.actors.find(actor=>actor.netId===ev.suspended);
               if(a) {
+                Motion519.cancel(a);
                 a.hb=[]; a.useKey=false;
                 a.net={x:a.x,y:a.y,z:a.z,yaw:a.yaw,pitch:a.pitch};
               }
@@ -27114,6 +27579,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (!this.syncWait || !G.player) return;
           const a=G.player, row=s.a.find(r=>r[0]===a.id);
           if(!row) return;
+          Motion519.cancel(a);
+          a.motion519=null;
           a.x=a.px=row[1]; a.y=a.py=row[2]; a.z=a.pz=row[3];
           a.vx=a.vy=a.vz=0;
           G.time=s.t;
@@ -27961,6 +28428,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             a.phSide === "CT" ? 1 : 0,
             a.phChanges | 0,
             a.phDecoys | 0,
+            a.vaultPose | 0,
           ]);
           const B = G.bomb,
             sc = G.score || { T: 0, CT: 0 };
@@ -28119,6 +28587,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               if (a.hb.length > 20) a.hb.shift();
               a.crouch = !!d.c;
               a.onGround = !!d.g;
+              a.vaultPose=clamp(d.vt|0,0,100);
               a.useKey = !!d.e;
               a.scoped = d.sc ? 1 : 0;
               a.ads = !!d.ad;
@@ -28624,6 +29093,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (a.isPlayer) {
             if (seq !== a.spawnSeq) {
               // host (re)spawned us
+              Motion519.cancel(a);
+              a.vaultReady=0;
               a.spawnSeq = seq;
               a.x = e[1];
               a.y = e[2];
@@ -28650,6 +29121,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.scoped = f & 16 ? 1 : 0;
           a.tacOff = !(f & 2048);
           a.onGround = !!(f & 64);
+          a.vaultPose=clamp(e[35]|0,0,100);
           a.reloadT = f & 128 ? 1 : 0;
           if (f & 512) a.hurtT = Math.max(a.hurtT, 0.1);
           const wk = WKEYS[e[7]];
@@ -28889,6 +29361,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             p: r3(P.pitch),
             c: P.crouch ? 1 : 0,
             g: P.onGround ? 1 : 0,
+            vt: P.vaultPose | 0,
             e: G.keys.KeyE ? 1 : 0,
             sc: P.scoped ? 1 : 0,
             ad: P.ads ? 1 : 0,
@@ -35355,6 +35828,19 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.19",
+          date: "2026-12-16",
+          title: "Movement & character animation",
+          items: [
+            "Smooth start and stop for Responsive movement. Classic and ghost hopping are preserved.",
+            "All nine animals have individual idle poses, walking rhythms and head movements. Their movement limits and collision sizes are unchanged.",
+            "New articulated legs, foot placement on steps, body lean, jump tuck and landing compression.",
+            "Move forward and press Jump near low cover to vault or climb onto it when there is enough space.",
+            "Short local physics falls with joint constraints, plus separate switches in Settings → Game feel.",
+            "Online vault poses follow the existing snapshots. Reconnect and host migration remain supported.",
+          ],
+        },
+        {
           v: "5.18",
           date: "2026-12-16",
           title: "Multiplayer & reconnect",
@@ -35868,6 +36354,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             <tr><td><kbd>LMB</kbd></td><td>Fire</td></tr>
             <tr><td><kbd>RMB</kbd></td><td>Aim down sights / scope · grenade trajectory</td></tr>
             <tr><td><kbd>Space</kbd></td><td>Jump</td></tr>
+            <tr><td><kbd>W</kbd> + <kbd>Space</kbd></td><td>Vault low cover when the path is clear. On touch, push forward and tap Jump.</td></tr>
             <tr><td><kbd>C</kbd> / <kbd>Ctrl</kbd></td><td>Crouch</td></tr>
             <tr><td><kbd>Shift</kbd></td><td>Walk (silent)</td></tr>
             <tr><td><kbd>R</kbd></td><td>Reload</td></tr>
@@ -39429,7 +39916,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.18</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.19</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -39477,7 +39964,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.18-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.19-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -39525,7 +40012,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.18]', type, e);
+            console.warn('[AnimalStrike v5.19]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -39580,7 +40067,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.18', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.19', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

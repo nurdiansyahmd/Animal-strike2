@@ -240,6 +240,18 @@ async function checkSockets() {
     tick(last,6);
     await until(()=>ready(c),"late full sync");
     assert.equal(c.run("G.actors.filter(a=>a.isPlayer).length"),1);
+    // Check transmission of the new visual phase from a client through the
+    // authoritative host and back to a third participant in a delta frame.
+    absent.run("G.player.vaultPose=45; Net.clientTick(.05)");
+    last.ctx.vaultID=id(absent);
+    await until(()=>last.run("G.actors.some(a=>a.netId===vaultID && a.vaultPose===45)"),"vault pose to host");
+    last.run("Net.sendSnap()");
+    await until(()=>c.run("G.actors.some(a=>a.vaultPose===45)"),"vault pose to third client");
+    absent.run("G.player.vaultPose=0; Net.clientTick(.05)");
+    await until(()=>last.run("G.actors.some(a=>a.netId===vaultID && a.vaultPose===0)"),"clear vault");
+    last.run("Net.sendSnap()");
+    await until(()=>c.run("!G.actors.some(a=>a.vaultPose)"),"clear vault on third client");
+    console.log("Vault phase synchronized across all three clients");
     c.run("Net.leave()");
     await until(()=>players(last)===2,"mid-match exit");
     // A failed initial connection attempts a clean retry. Finish while

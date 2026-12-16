@@ -3,6 +3,15 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.19 — Movement & character animation (2026-12-16)
+
+- Smooth start and stop for Responsive movement. Classic and ghost hopping are preserved.
+- All nine animals have individual idle poses, walking rhythms and head movements. Their movement limits and collision sizes are unchanged.
+- New articulated legs, foot placement on steps, body lean, jump tuck and landing compression.
+- Move forward and press Jump near low cover to vault or climb onto it when there is enough space.
+- Short local physics falls with joint constraints, plus separate switches in Settings → Game feel.
+- Online vault poses follow the existing snapshots. Reconnect and host migration remain supported.
+
 ## v5.18 — Multiplayer & reconnect (2026-12-16)
 
 - The room owner controls the lobby. The server selects a simulation host when the match starts.
