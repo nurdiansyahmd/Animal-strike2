@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike</title>
+    <title>Animal Strike · Audio Test</title>
     <style>
       * {
         box-sizing: border-box;
@@ -7620,6 +7620,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const d = b.getChannelData(0);
           for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
           this.noise = b;
+          // One at a time, outside the per-frame simulation. Keep live synthesis as fallback.
+          this.warmShotBuffers();
+          this.ctx.addEventListener?.("statechange", () => Diag5161.checkAudio());
         },
         setVol(v) {
           if (this.master) this.master.gain.value = v;
@@ -8004,6 +8007,34 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         bufs: {},
         loading: {},
+        renderedShots: Object.create(null),
+        warmShotBuffers() {
+          const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          if (!Offline || this.warmingShots) return;
+          this.warmingShots = true;
+          const names = Object.keys(this.GUN);
+          const next = async () => {
+            const name = names.shift();
+            if (!name) return;
+            try {
+              if (!this.bufs[name]) {
+                const P = this.GUN[name], rate = this.ctx.sampleRate;
+                const seconds = Math.max(P.dur, P.tail + 0.05, 0.06) + 0.06;
+                const offline = new Offline(1, Math.ceil(seconds * rate), rate);
+                const mix = Object.create(this);
+                mix.ctx = offline;
+                mix.synthShot(P, offline.destination, 1, 0);
+                const b = await offline.startRendering();
+                if (b && b.length && b.duration > 0) this.renderedShots[name] = b;
+              }
+            } catch (err) {
+              if (!this.warmError) console.warn("[Audio Test] Live synthesis retained.", err);
+              this.warmError = true;
+            }
+            if (names.length) setTimeout(next, 30);
+          };
+          setTimeout(next, 30);
+        },
         loadGun(k) {
           if (this.loading[k] || !this.ctx || typeof fetch !== "function")
             return;
@@ -8017,23 +8048,27 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             .then((b) => (this.bufs[k] = b))
             .catch(() => {});
         },
-        gun(name, x, z) {
+        gun(name, x, z, actor) {
           const P = this.GUN[name];
           if (!P || !this.ctx || !G.audioOn) return false;
-          const c = this.ctx,
-            t = c.currentTime,
-            o = this.out(x, z, P.v),
-            pv = rand(0.95, 1.05);
+          const c = this.ctx, o = this.out(x, z, P.v), pv = rand(0.95, 1.05);
           this.loadGun(name);
-          const buf = this.bufs[name];
+          const buf = this.bufs[name] || this.renderedShots[name];
+          const t = ShotTiming.startTime(c, actor);
           if (buf) {
             const s = c.createBufferSource();
             s.buffer = buf;
             s.playbackRate.value = pv;
             s.connect(o);
             s.start(t);
+            ShotTiming.counts.buffered++;
             return true;
           }
+          this.synthShot(P, o, pv, t);
+          ShotTiming.counts.live++;
+          return true;
+        },
+        synthShot(P, o, pv, t) {
           this.nb(o, 0.035, "highpass", 3200 * pv, 0, 0.7, P.crack, t); // crack
           this.nb(o, P.dur, "lowpass", P.bf * pv, P.bf * 0.12, 0.9, P.body, t); // body
           this.tn(o, "sine", P.f * pv, P.f * 0.35, P.dur * 0.9, P.boom, t); // low boom
@@ -8058,16 +8093,64 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               t + 0.05,
             ); // echo tail
           if (P.mech) this.tn(o, "square", 2400, 1700, 0.02, P.mech, t + 0.008); // action click
-          return true;
         },
       });
+      // Local-only diagnostics. Never transmit names, identifiers or positions.
+      const ShotTiming = {
+        counts: {}, starts: new WeakMap(),
+        reset() {
+          this.starts = new WeakMap();
+          this.lastSnapshot = null;
+          this.role = "";
+          this.counts = { local: 0, other: 0, buffered: 0, live: 0, errors: 0,
+            unavailable: 0, whilePaused: 0, spaced: 0, shortTaps: 0,
+            snapshots: 0, maxGapMs: 0, maxBufferBytes: 0, deferred: 0, maxBatch: 0 };
+        },
+        startTime(c, actor) {
+          const now = c.currentTime;
+          if (c.state !== "running") this.counts.whilePaused++;
+          // Never hold up local feedback. Spread bursts only within the same remote actor.
+          if (!actor || actor === G.player || c.state !== "running") return now;
+          const prev = this.starts.get(actor);
+          const at = prev == null ? now : Math.min(now + 0.054, Math.max(now, prev + 0.018));
+          if (at > now) this.counts.spaced++;
+          this.starts.set(actor, at);
+          return at;
+        },
+        snapshot(role, batch) {
+          const now = performance.now();
+          const gap = this.role === role && this.lastSnapshot != null ? now - this.lastSnapshot : 0;
+          this.role = role;
+          this.lastSnapshot = now;
+          this.counts.snapshots++;
+          this.counts.maxGapMs = Math.max(this.counts.maxGapMs, Math.round(gap));
+          this.counts.maxBatch = Math.max(this.counts.maxBatch, batch);
+          if (gap >= 150 && !document.hidden && G.state === "play")
+            Diag5161.log("snapshot-" + role + "-gap", gap);
+        },
+        read() {
+          return { ...this.counts, role: Net.online ? (Net.isHost ? "host" : "client") : "offline",
+            pingMs: Net.online && Net.ping > 0 ? Net.ping : null,
+            bufferBytes: Net.ws?.bufferedAmount || 0,
+            sinceSnapshotMs: this.lastSnapshot == null ? null : Math.round(performance.now() - this.lastSnapshot),
+            cached: Object.keys(Snd.renderedShots).length, audioTime: Snd.ctx?.currentTime ?? null };
+        },
+      };
+      ShotTiming.reset();
       {
         const _play = Snd.play.bind(Snd);
-        Snd.play = function (name, x, z) {
+        Snd.play = function (name, x, z, actor) {
           if (this.GUN[name]) {
+            if (actor) {
+              if (actor === G.player) ShotTiming.counts.local++;
+              else ShotTiming.counts.other++;
+            }
             try {
-              if (this.gun(name, x, z)) return;
-            } catch (e) {}
+              if (this.gun(name, x, z, actor)) return;
+              ShotTiming.counts.unavailable++;
+            } catch (e) {
+              if (++ShotTiming.counts.errors === 1) console.warn("[Audio Test] Fallback", e);
+            }
           }
           if (!this.ctx || !G.audioOn) return;
           const t = this.ctx.currentTime;
@@ -8202,9 +8285,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           glass: ["bandpass", 1100, 0.9, 0.85, null],
         };
         const _gfPlay = Snd.play.bind(Snd);
-        Snd.play = function (name, x, z) {
+        Snd.play = function (name, x, z, actor) {
           if (HIT_SNDS.has(name) && S.hitSound === false) return; // Settings → Game feel
-          if (!this.ctx || !G.audioOn) return _gfPlay(name, x, z);
+          if (!this.ctx || !G.audioOn) return _gfPlay(name, x, z, actor);
           const t = this.ctx.currentTime;
           try {
             let o;
@@ -8270,7 +8353,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           } catch (e) {
             return;
           }
-          return _gfPlay(name, x, z);
+          return _gfPlay(name, x, z, actor);
         };
       }
       const Music = {
@@ -16816,7 +16899,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (mode === "bolt" || mode === "pump")
           a.boltT = (S2 && S2.bolt ? S2.bolt : 60 / w.rpm) / M.rof;
         if (w.special && s.mag <= 0) a.dropSpecial = 0.25; // v2.8: empty special weapon is thrown away
-        Snd.play(w.snd, a.x, a.z);
+        Snd.play(w.snd, a.x, a.z, a);
         G.noise(a);
         emitFire(a, end, false);
         if (s.mag === 0) {
@@ -18021,7 +18104,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             9,
             0.5,
           );
-          Snd.play(w.snd, a.x, a.z);
+          Snd.play(w.snd, a.x, a.z, a);
         } else {
           const tw = rayWorld(a.x, eyeY(a), a.z, f[0], f[1], f[2], w.range);
           if (tw < w.range) {
@@ -22417,6 +22500,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         if (Net.online) Net.events = [];
         Mode.init();
+        ShotTiming.reset();
+        G.input.fire = G.input.press = false;
         G.state = "play";
         G.paused = false;
         QSel.close();
@@ -22691,6 +22776,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         document.addEventListener("pointerlockchange", () => {
           if (G.state === "play") {
             if (!isLocked()) {
+              G.input.press = false;
               if (Chat.open || performance.now() - Chat.closedAt < 400) {
                 Chat.close();
                 Chat.needClick = true;
@@ -22755,6 +22841,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (e.button === 0) {
             G.input.fire = true;
             G.input.press = true;
+            G.input.pressAt = performance.now();
+            G.input.pressSlot = P.cur;
+            G.input.pressSpawn = P.spawnSeq;
           }
           if (e.button === 2) {
             G.input.alt = true;
@@ -22878,7 +22967,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         });
         window.addEventListener("blur", () => {
           G.keys = {};
-          G.input.fire = false;
+          G.input.fire = G.input.press = false;
         });
       }
       function playerControl(P, dt) {
@@ -22893,12 +22982,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         P.wantJump = G.time - (G.jumpPress ?? -9) < 0.12;
         P.walk = !!(k.ShiftLeft || k.ShiftRight);
         P.crouch = !!(k.KeyC || k.ControlLeft);
-        if (!P.alive) return;
+        if (!P.alive) { G.input.press = false; return; }
         const w = WEAPONS[P.cur];
         if (w.type === "throw") {
           if (G.input.press && canFire(P)) doFire(P, false);
         } else {
-          const want = holdFire(w) ? G.input.fire : G.input.press;
+          // A mouse/touch press and release can be dispatched before the next simulation step.
+          // Consume one valid tap, never replay an expired tap after a pause, swap or respawn.
+          const tap = G.input.press && !G.input.fire && !G.paused && !document.hidden &&
+            w.st?.mode === "auto" && P.cur === G.input.pressSlot &&
+            P.spawnSeq === G.input.pressSpawn && performance.now() - G.input.pressAt <= 180;
+          const want = holdFire(w) ? G.input.fire || tap : G.input.press;
+          if (tap) ShotTiming.counts.shortTaps++;
           if (
             want &&
             P.shellRel &&
@@ -25263,7 +25358,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.open = true;
           this.team = !!team && this.canTeam();
           G.keys = {};
-          G.input.fire = false;
+          G.input.fire = G.input.press = false;
           if (G.player) G.player.ads = false;
           QSel.close();
           const m = $("chatMode");
@@ -25390,7 +25485,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.open = true;
           this.render();
           $("wtab").classList.add("show");
-          G.input.fire = false;
+          G.input.fire = G.input.press = false;
           if (G.player) G.player.ads = false;
           if (isLocked() && document.exitPointerLock)
             document.exitPointerLock();
@@ -27125,7 +27220,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
         },
         sendSnap() {
-          if (this.ws && this.ws.bufferedAmount > 512 * 1024) return; // congested: skip a frame
+          const queued = this.ws?.bufferedAmount || 0;
+          ShotTiming.counts.maxBufferBytes = Math.max(ShotTiming.counts.maxBufferBytes, queued);
+          if (queued > 512 * 1024) { ShotTiming.counts.deferred++; return; }
           const A = G.actors.map((a) => [
             a.id,
             r2(a.x),
@@ -27255,6 +27352,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             zd: ZD.snap(),
             e: this.events,
           });
+          ShotTiming.snapshot("send", this.events.length);
           this.events = [];
         },
         hostRecv(from, d) {
@@ -27344,7 +27442,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 a.swingDone = true;
                 Snd.play("swing", a.x, a.z);
               } else {
-                Snd.play(w.snd, a.x, a.z);
+                Snd.play(w.snd, a.x, a.z, a);
                 if (e) {
                   const mz = muzzlePos(a);
                   tracer(
@@ -27575,6 +27673,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.inMatch = true;
           this.sendT = 0;
           this.relay("host", { k: "eq", eq: EQ });
+          ShotTiming.reset();
+          G.input.fire = G.input.press = false;
           G.state = "play";
           G.paused = false;
           UI.showScreen(null);
@@ -27650,6 +27750,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return a;
         },
         applySnap(s) {
+          ShotTiming.snapshot("receive", s.e?.length || 0);
           this.lastSnapT = s.t;
           const now = performance.now() / 1000,
             off = s.t - now;
@@ -27863,7 +27964,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 a.swingAlt = !!ev[6];
                 Snd.play(wk === "claw" ? "growl" : "swing", a.x, a.z);
               } else {
-                Snd.play(w.snd, a.x, a.z);
+                Snd.play(w.snd, a.x, a.z, a);
                 if (ev[3] !== null && ev[3] !== undefined) {
                   const m = muzzlePos(a);
                   tracer(
@@ -31796,6 +31897,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
               G.input.fire = true;
               G.input.press = true;
+              G.input.pressAt = performance.now();
+              G.input.pressSlot = P.cur;
+              G.input.pressSpawn = P.spawnSeq;
               return;
             case "aim": {
               if (!P || !P.alive) return;
@@ -31892,7 +31996,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
         },
         release() {
-          G.input.fire = false;
+          G.input.fire = G.input.press = false;
           this.jump = false;
           G.keys.KeyE = false;
           G.keys.Tab = false;
@@ -38569,8 +38673,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const panel = document.createElement('aside');
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
-        panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;width:min(340px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE | DEV v5.16.1</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide diagnostics. Read-only.</div>';
+        panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE | AUDIO TEST</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -38618,12 +38722,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.16.1-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-AudioTest-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
           if (e.code !== 'F8' || e.repeat) return;
-          e.preventDefault(); e.stopImmediatePropagation(); toggle();
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (e.shiftKey) panel.querySelector('#as-dev-save').click();
+          else toggle();
         }, true);
         setInterval(update, 500);
         toggle(visible);
@@ -38649,6 +38755,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             drawCalls: rs.calls ?? null, triangles: rs.triangles ?? null,
             objects: rs.objects ?? null, particles: safe(() => FX.parts.length),
             actors: safe(() => G.actors.length), audioState: audio(),
+            shotTiming: ShotTiming.read(),
             heapMB: heap === null ? null : +(heap / 1048576).toFixed(1),
             tabVisible: !document.hidden
           };
@@ -38706,15 +38813,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           lastMem = safe(() => performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null);
         }, 1000);
         function summary() {
-          return `Frame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
+          const sh = ShotTiming.read();
+          return `Frame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.16.1', generatedAt: new Date().toISOString(),
-            note: 'Frame gaps include scheduling, GC and GPU waits; this report does not establish root cause.',
+          return { schema: 'animalstrike-diagnostics-5.16.1-audio-test', generatedAt: new Date().toISOString(),
+            note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };
         }
-        return { begin, end, summary, report };
+        return { begin, end, summary, report, log, checkAudio };
       })();
     </script>
   </body>
