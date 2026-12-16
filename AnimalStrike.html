@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · Audio Test</title>
+    <title>Animal Strike · v5.17</title>
     <style>
       * {
         box-sizing: border-box;
@@ -5304,9 +5304,12 @@ void main(){
           cw0 = 0,
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
-        let syncedWeapons = null;
-        import("./weapon-sync.mjs")
-          .then(m => { syncedWeapons = m.makeWeaponRuntime(THREE); })
+        let syncedWeapons = null, primeId = null;
+        import("./weapon-sync.mjs?v=5.17")
+          .then(m => {
+            syncedWeapons = m.makeWeaponRuntime(THREE);
+            if (primeId) syncedWeapons.prime(primeId);
+          })
           .catch(e => console.warn("[Weapon GLB] Legacy visuals retained:", e));
         // Oceanliner procedural scene is separate from the static grid renderer.
         let oceanScene = null, oceanUpdate = null, oceanRequested = false;
@@ -6517,6 +6520,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           },
           selectExternalMap,
           selectOceanliner,
+          primeVisual(id) { primeId = id; syncedWeapons?.prime(id); },
+          modelStats() { return syncedWeapons?.stats() || null; },
           beginWeaponVisuals() { syncedWeapons?.begin(); },
           holdWeaponVisual(batch, matrix, id, ads) {
             if (!syncedWeapons || (batch !== layers.dynamic && batch !== layers.viewmodel)) return false;
@@ -6528,15 +6533,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           resize(pixelScale) {
             const cw = Math.max(1, canvas.clientWidth),
               ch = Math.max(1, canvas.clientHeight);
-            if (pixelScale !== pr) {
+            if (pixelScale !== pr || cw !== cw0 || ch !== ch0) {
               pr = pixelScale;
-              renderer.setPixelRatio(pr);
-              cw0 = 0;
-            }
-            if (cw !== cw0 || ch !== ch0) {
               cw0 = cw;
               ch0 = ch;
-              renderer.setSize(cw, ch, false);
+              renderer.setDrawingBufferSize(cw, ch, pr);
             }
             width = canvas.width;
             height = canvas.height;
@@ -6899,6 +6900,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         adsSens: 1,
         gfx: "high",
         fpsCap: 0,
+        autoPerf: true,
+        autoTarget: 60,
         particles: "high",
         viewDist: "far",
         decals: true,
@@ -6954,7 +6957,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.16-oceanliner"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.17"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -7574,6 +7577,109 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         medium: { cap: 420, mul: 0.75 },
         high: { cap: 800, mul: 1 },
       };
+      // v5.17. The presentation clock counts real frame intervals, independent of
+      // the simulation's 100 ms catch-up limit. Adapt only transient drawing options.
+      const Perf517 = {
+        level: 0, changes: 0, samples: [], elapsed: 0, active: false,
+        previous: null, p95: 0, worst: 0, slow: 0, recover: 0, cooldown: 2,
+        history: [], recoveryHold: 8, goodSinceRaise: Infinity,
+        target() {
+          const target = [30, 45, 60, 90, 120].includes(+S.autoTarget) ? +S.autoTarget : 60;
+          return S.fpsCap > 0 ? Math.min(target, S.fpsCap) : target;
+        },
+        step() {
+          return S.autoPerf && G.state === "play" ? this.level : 0;
+        },
+        scale() {
+          const base = clamp(+S.resScale || 1, 0.5, 1.5);
+          const step = this.step();
+          if (!step) return base;
+          return Math.max(0.5, Math.round(base * (1 - step * 0.10) * 100) / 100);
+        },
+        particles() {
+          if (this.step() >= 3) return PART_Q.low;
+          if (this.step() >= 1 && S.particles === "high") return PART_Q.medium;
+          return PART_Q[S.particles] || PART_Q.high;
+        },
+        shadows() {
+          if (this.step() >= 4 || S.shadows === "off") return "off";
+          if (this.step() >= 2) return "medium";
+          return this.step() && S.shadows === "ultra" ? "high" : S.shadows;
+        },
+        bloom() {
+          if (this.step() >= 3) return "off";
+          return this.step() && S.bloom === "high" ? "low" : S.bloom;
+        },
+        resetClock() {
+          this.previous = null;
+          this.elapsed = this.samples.length = this.slow = this.recover = 0;
+          this.cooldown = 2;
+          this.p95 = this.worst = 0;
+        },
+        reset() {
+          this.level = this.changes = this.history.length = 0;
+          this.recoveryHold = 8;
+          this.goodSinceRaise = Infinity;
+          this.active = G.state === "play" && !G.paused;
+          this.resetClock();
+        },
+        adjust(fps, duration) {
+          if (!S.autoPerf) { this.level = 0; return; }
+          // A single stall cannot trigger a quality change by itself.
+          const dt = Math.min(duration, 0.6), target = this.target();
+          this.goodSinceRaise += dt;
+          if (this.cooldown > 0) { this.cooldown -= dt; return; }
+          const slow = fps < target * 0.85;
+          const stable = fps >= target * 0.95 && this.p95 <= 1500 / target;
+          this.slow = slow ? this.slow + dt : 0;
+          this.recover = stable ? this.recover + dt : 0;
+          const before = this.level;
+          if (this.slow >= 2 && before < 4) {
+            this.level++;
+            this.recoveryHold = this.goodSinceRaise < 10 ? Math.min(32, this.recoveryHold * 2) : 8;
+          } else if (this.recover >= this.recoveryHold && before > 0) {
+            this.level--;
+            this.goodSinceRaise = 0;
+          }
+          if (this.level === before) return;
+          this.changes++;
+          this.cooldown = 2.5;
+          this.slow = this.recover = 0;
+          this.history.push({ time: new Date().toISOString(), fps, target, level: this.level, scale: this.scale() });
+          if (this.history.length > 20) this.history.shift();
+        },
+        tick(now) {
+          if (document.hidden) { this.resetClock(); return; }
+          const playing = G.state === "play" && !G.paused;
+          if (this.active !== playing) {
+            this.active = playing;
+            this.resetClock();
+          }
+          const prev = this.previous;
+          this.previous = now;
+          if (prev == null || now <= prev) return;
+          const gap = now - prev;
+          this.samples.push(gap);
+          this.elapsed += gap;
+          if (this.elapsed < 500) return;
+          const a = this.samples, seconds = this.elapsed / 1000;
+          G.fps = Math.round(a.length / seconds);
+          a.sort((x,y) => x-y);
+          this.p95 = Math.round(a[Math.ceil(a.length * 0.95) - 1] * 10) / 10;
+          this.worst = Math.round(a[a.length - 1]);
+          a.length = this.elapsed = 0;
+          if (playing) {
+            this.adjust(G.fps, seconds);
+            if (!S.autoPerf || this.level === 4) PerfHint.tick(Math.min(seconds, 1));
+          }
+        },
+        report() {
+          return { enabled: !!S.autoPerf, target: this.target(), step: this.step(),
+            scale: this.scale(), savedScale: S.resScale, p95Ms: this.p95,
+            worstMs: this.worst, changes: this.changes, fpsCap: +S.fpsCap || 0,
+            particleCap: this.particles().cap, shadows: this.shadows(), bloom: this.bloom() };
+        },
+      };
       const VIEW_D = {
         near: { far: 130, fog: 1.9 },
         medium: { far: 250, fog: 1.25 },
@@ -7594,7 +7700,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         noise: null,
         init() {
           if (this.ctx) {
-            if (this.ctx.state === "suspended") this.ctx.resume();
+            if (["suspended","interrupted"].includes(this.ctx.state))
+              this.ctx.resume().catch(() => {});
             return;
           }
           const AC = window.AudioContext || window.webkitAudioContext;
@@ -16320,29 +16427,67 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         popups: [],
       };
       let areaId = 1;
+      // Reuse visual-only objects. Active and free entries share one bounded pool.
+      function visualPool(list) {
+        const free = [];
+        let cursor = 0, created = 0;
+        function trim(limit) {
+          while (list.length > limit) free.push(list.pop());
+        }
+        return {
+          take(limit) {
+            trim(limit);
+            if (list.length === limit) {
+              if (cursor >= limit) cursor = 0;
+              return list[cursor++];
+            }
+            let p = free.pop();
+            if (!p) { p = {}; created++; }
+            list.push(p);
+            return p;
+          },
+          update(dt, moving, limit) {
+            trim(limit);
+            let keep = 0;
+            for (let i = 0; i < list.length; i++) {
+              const p = list[i];
+              p.life -= dt;
+              if (p.life <= 0) { free.push(p); continue; }
+              if (moving) {
+                p.vy -= p.grav * dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.z += p.vz * dt;
+                if (p.y < 0.02 && p.grav > 0) {
+                  p.y = 0.02;
+                  p.vy *= -0.3;
+                  p.vx *= 0.6;
+                  p.vz *= 0.6;
+                }
+              }
+              list[keep++] = p;
+            }
+            list.length = keep;
+          },
+          reset() { trim(0); cursor = 0; },
+          stats() { return { created, active: list.length, spare: free.length }; },
+        };
+      }
+      const particlePool = visualPool(FX.parts), tracerPool = visualPool(FX.tracers);
       function particle(x, y, z, vx, vy, vz, life, size, col, mode, grav) {
-        if (FX.parts.length > (PART_Q[S.particles] || PART_Q.high).cap)
-          FX.parts.shift();
-        FX.parts.push({
-          x,
-          y,
-          z,
-          vx,
-          vy,
-          vz,
-          life,
-          max: life,
-          size,
-          col,
-          mode: mode || 0,
-          grav: grav === undefined ? 9 : grav,
-        });
+        const p = particlePool.take(Perf517.particles().cap);
+        p.x = x; p.y = y; p.z = z;
+        p.vx = vx; p.vy = vy; p.vz = vz;
+        p.life = p.max = life;
+        p.size = size; p.col = col;
+        p.mode = mode || 0;
+        p.grav = grav === undefined ? 9 : grav;
       }
       function burst(x, y, z, n, col, spd, size, mode, grav, life) {
         if (!col) return; // v5.10: hit effect turned off
         n = Math.max(
           1,
-          Math.round(n * (PART_Q[S.particles] || PART_Q.high).mul),
+          Math.round(n * Perf517.particles().mul),
         );
         for (let i = 0; i < n; i++)
           particle(
@@ -16378,7 +16523,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (!col) return;
         n = Math.max(
           1,
-          Math.round(n * (PART_Q[S.particles] || PART_Q.high).mul),
+          Math.round(n * Perf517.particles().mul),
         );
         for (let i = 0; i < n; i++) {
           const f = rand(1.2, 3.2);
@@ -16524,7 +16669,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const m = gfMatAt(x, y, z, cell);
         if (!m) return;
         const D = GF_IMP[m],
-          q = (PART_Q[S.particles] || PART_Q.high).mul,
+          q = Perf517.particles().mul,
           n = Math.max(1, Math.round(D[0] * q)),
           col = D[1] || (W.theme.wall || [0.7, 0.7, 0.7]).map((v) => v * 0.85),
           wy = m === "water" ? -0.3 : y;
@@ -16659,19 +16804,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         h.style.top = oy ? `calc(50% + ${oy.toFixed(1)}px)` : "50%";
       }
       function tracer(x0, y0, z0, x1, y1, z1, col, life, w) {
-        if (FX.tracers.length > 80) FX.tracers.shift();
-        FX.tracers.push({
-          x0,
-          y0,
-          z0,
-          x1,
-          y1,
-          z1,
-          col: col || [1, 0.9, 0.5],
-          life: life || 0.06,
-          max: life || 0.06,
-          w: w || 0.025,
-        });
+        const tr = tracerPool.take(80);
+        tr.x0 = x0; tr.y0 = y0; tr.z0 = z0;
+        tr.x1 = x1; tr.y1 = y1; tr.z1 = z1;
+        tr.col = col || [1, 0.9, 0.5];
+        tr.life = tr.max = life || 0.06;
+        tr.w = w || 0.025;
       }
       function decal(x, y, z, nx, ny, nz) {
         if (!S.decals) return;
@@ -22449,9 +22587,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (typeof Chat !== "undefined") Chat.clear();
         Snd.init();
         loadMap(G.mapIdx);
+        particlePool.reset();
+        tracerPool.reset();
         FX.lights.length =
-          FX.parts.length =
-          FX.tracers.length =
           FX.decals.length =
           FX.rockets.length =
           FX.nades.length =
@@ -22501,6 +22639,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (Net.online) Net.events = [];
         Mode.init();
         ShotTiming.reset();
+        Perf517.reset();
+        Diag5161.resetMatch();
         G.input.fire = G.input.press = false;
         G.state = "play";
         G.paused = false;
@@ -23010,33 +23150,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
 
       /* ---------------- Main loop ---------------- */
-      let lastT = performance.now(),
-        fpsAcc = 0,
-        fpsN = 0,
-        spotT = 0;
+      let lastT = performance.now(), spotT = 0;
       function updateFx(dt) {
-        for (let i = FX.parts.length - 1; i >= 0; i--) {
-          const p = FX.parts[i];
-          p.life -= dt;
-          if (p.life <= 0) {
-            FX.parts.splice(i, 1);
-            continue;
-          }
-          p.vy -= p.grav * dt;
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          p.z += p.vz * dt;
-          if (p.y < 0.02 && p.grav > 0) {
-            p.y = 0.02;
-            p.vy *= -0.3;
-            p.vx *= 0.6;
-            p.vz *= 0.6;
-          }
-        }
-        for (let i = FX.tracers.length - 1; i >= 0; i--) {
-          FX.tracers[i].life -= dt;
-          if (FX.tracers[i].life <= 0) FX.tracers.splice(i, 1);
-        }
+        particlePool.update(dt, true, Perf517.particles().cap);
+        tracerPool.update(dt, false, 80);
         FX.flash = Math.max(0, FX.flash - dt * 4);
         FX.shake = Math.max(0, FX.shake - dt * 2.5);
       }
@@ -23122,13 +23239,21 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         for (const a of G.actors) snapPrev(a);
         update(STEP);
       }
+      document.addEventListener("visibilitychange", () => {
+        Perf517.resetClock();
+        Diag5161.resetGap();
+        ShotTiming.lastSnapshot = null;
+        lastFrameAt = 0;
+        // A hidden host is driven by bgTick. Do not discard its accumulated simulation time.
+        if (!document.hidden && !(Net.online && Net.isHost)) lastT = performance.now();
+      });
       function frame(now) {
         requestAnimationFrame(frame);
         if (S.fpsCap > 0) {
           const iv = 1000 / S.fpsCap,
             el = now - lastFrameAt;
           if (el < iv * 0.96) return;
-          lastFrameAt = now - (el > iv * 2 ? 0 : el % iv);
+          lastFrameAt = now - (el >= iv && el < iv * 2 ? el - iv : 0);
         }
         const pt0 = performance.now();
         Diag5161.begin(now);
@@ -23140,14 +23265,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         Music.tick(dt);
         TC.tick(dt);
         PH.frame(dt); // v4.1 Prop Hunt
-        fpsAcc += dt;
-        fpsN++;
-        if (fpsAcc > 0.5) {
-          G.fps = Math.round(fpsN / fpsAcc);
-          PerfHint.tick(fpsAcc); // v5.5
-          fpsAcc = 0;
-          fpsN = 0;
-        }
+        Perf517.tick(now);
         if (G.state === "play" && (!G.paused || Net.online)) {
           simAcc += dt;
           let n = 0;
@@ -23417,7 +23535,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       function renderScene(dt) {
         G.frameDt = dt;
         const vp = Renderer.resize(
-            Math.min(window.devicePixelRatio || 1, 2) * S.resScale,
+            Math.min(window.devicePixelRatio || 1, 2) * Perf517.scale(),
           ),
           asp = vp.aspect,
           th = W.theme || THEMES.dust;
@@ -23510,9 +23628,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             : null,
           // Fase 3 extras (ignored by the Classic renderer)
           quality: {
-            shadows: W.theme && W.theme.indoor ? 0 : S.shadows, // v4.9 indoor maps: no moon shadows through the roof
+            shadows: W.theme && W.theme.indoor ? 0 : Perf517.shadows(), // v4.9 indoor maps: no moon shadows through the roof
             textures: !!S.textures,
-            bloom: S.bloom,
+            bloom: Perf517.bloom(),
             bloomStr: S.bloomStr ?? 1,
             specInt: S.specInt ?? 1,
             mapLights: S.mapLights !== false, // v5.15 Blender lights on GLB maps
@@ -23528,10 +23646,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 contrast: S.contrast,
                 saturation: S.saturation,
                 warmth: S.warmth,
-                ssao: S.ssao,
+                ssao: Perf517.step() >= 3 ? "off" :
+                  Perf517.step() >= 1 && S.ssao === "high" ? "low" : S.ssao,
                 aoStr: S.aoStr,
-                godRays: !!S.godRays && !(W.theme && W.theme.indoor) && th.sky2 !== "stars",
-                motionBlur: S.motionBlur,
+                godRays: Perf517.step() < 2 && !!S.godRays && !(W.theme && W.theme.indoor) && th.sky2 !== "stars",
+                motionBlur: Perf517.step() >= 2 ? "off" : S.motionBlur,
                 vignette: S.vignette,
                 grain: S.grain,
                 chromAb: S.chromAb,
@@ -23871,7 +23990,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (!SNOW.length)
             for (let i = 0; i < 260; i++)
               SNOW.push([rand(-25, 25), rand(0, 16), rand(-25, 25)]);
-          for (const f of SNOW) {
+          const visibleFlakes = Perf517.step() >= 3 ? 80 : Perf517.step() ? 160 : SNOW.length;
+          for (let i = 0; i < visibleFlakes; i++) {
+            const f = SNOW[i];
             f[1] -= dt * 1.6;
             f[0] += Math.sin(t + f[2]) * dt * 0.4;
             if (f[1] < 0) {
@@ -24323,7 +24444,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             $("perf").style.display = "block";
             this.set(
               "perf",
-              `FPS     ${G.fps}${S.fpsCap ? " / cap " + S.fpsCap : ""}\nFrame   ${perfMs.toFixed(2)} ms\nRender  ${rs.width}×${rs.height} (${Math.round(S.resScale * 100)}%) · ${rs.backend}${rs.shadows !== undefined ? "\nShadows " + (rs.shadows ? rs.shadows + "px" : "off") + " · lights " + rs.lights + " · bloom " + rs.bloom : ""}\nObjects ${rs.objects} · ${rs.calls} draw calls\nSim     60 Hz fixed · interp ${(G.alpha || 0).toFixed(2)}\nFX      ${FX.parts.length} particles\nQuality ${S.gfx.toUpperCase()}`,
+              `FPS     ${G.fps}${S.fpsCap ? " / cap " + S.fpsCap : ""}\nFrame   ${perfMs.toFixed(2)} ms\nRender  ${rs.width}×${rs.height} (${Math.round(Perf517.scale() * 100)}%) · ${rs.backend}${rs.shadows !== undefined ? "\nShadows " + (rs.shadows ? rs.shadows + "px" : "off") + " · lights " + rs.lights + " · bloom " + rs.bloom : ""}\nObjects ${rs.objects} · ${rs.calls} draw calls\nSim     60 Hz fixed · interp ${(G.alpha || 0).toFixed(2)}\nFX      ${FX.parts.length} particles\nQuality ${S.gfx.toUpperCase()} · ${S.autoPerf ? "Auto " + Perf517.target() + " L" + Perf517.step() : "Manual"}`,
             );
           } else $("perf").style.display = "none";
           drawCrosshair(scoped || adsGun || !P.alive ? null : P);
@@ -25939,6 +26060,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   [240, "240"],
                 ],
               ],
+              ["autoPerf", "Auto Performance", "check"],
+              ["autoTarget", "Target FPS", "select", [[30, "30"], [45, "45"], [60, "60"], [90, "90"], [120, "120"]]],
               ["resScale", "Render scale", "range", 0.5, 1.5, 0.05],
               [
                 "particles",
@@ -26191,6 +26314,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   inp = `<select id="s_${k}">${a.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>`;
                 h += `<label class="row"><span>${label}</span><span class="ctl">${inp}</span></label>`;
               }
+              if (sec === "Graphics & FPS")
+                h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:8px 0">Auto Performance uses Render scale as the upper limit. It lowers effects and resolution during sustained slowdowns, then restores them. Max FPS limits the target.</div>';
               if (sec === "Realistic graphics (Three.js)")
                 h += `<div class="presets">Presets: <button data-rpre="off">Off</button><button data-rpre="balanced">Balanced</button><button data-rpre="realistic">Realistic</button><button data-rpre="cinematic">Cinematic</button><button data-rpre="tactical">Tactical</button></div>`;
               if (sec === "Touch / Mobile")
@@ -26230,6 +26355,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                     ].includes(k)
                   )
                     S.gfx = "custom";
+                  if (["autoPerf", "autoTarget", "resScale", "gfx", "fpsCap"].includes(k)) Perf517.reset();
                   if (k === "volume") Snd.setVol(S.volume);
                   if (k.startsWith("touch")) TC.apply();
                   if (k.startsWith("gyro")) {
@@ -26314,6 +26440,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             };
             $("sReset").onclick = () => {
               Object.assign(S, DEFAULTS);
+              Perf517.reset();
               TC.apply();
               TC.relayout();
               saveSettings();
@@ -26326,6 +26453,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           TC.gyroStatus();
         },
         sync() {
+          $("s_autoTarget").disabled = !S.autoPerf;
           for (const [, list] of this.fields)
             for (const [k, , type] of list) {
               const el = $("s_" + k);
@@ -27597,9 +27725,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (d.ver === GAME_VERSION && Number.isInteger(d.map) && (!MAPS[d.map] || !MAPS[d.map].grid)) {
             if (this._mapWait === d) return;
             this._mapWait = d;
-            BlenderMaps.ensure(d.map).then(() => {
+            BlenderMaps.ensure(d.map).then((ok) => {
               if (this._mapWait !== d) return;
               this._mapWait = null;
+              if (!ok) {
+                this.leave();
+                UI.showScreen("online");
+                this.status("Map could not be loaded. Check assets or refresh the game.", "err");
+                return;
+              }
               this.startClient(d);
             });
             return;
@@ -27627,9 +27761,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           G.mapIdx = d.map;
           loadMap(d.map);
+          particlePool.reset();
+          tracerPool.reset();
           FX.lights.length =
-            FX.parts.length =
-            FX.tracers.length =
             FX.decals.length =
             FX.rockets.length =
             FX.nades.length =
@@ -27674,6 +27808,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.sendT = 0;
           this.relay("host", { k: "eq", eq: EQ });
           ShotTiming.reset();
+          Perf517.reset();
+          Diag5161.resetMatch();
           G.input.fire = G.input.press = false;
           G.state = "play";
           G.paused = false;
@@ -29468,6 +29604,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             edit = host && lobby;
           const L = this.local;
           const bots = Net.botsOn();
+          if (lobby) Renderer.primeVisual?.(LOADOUT.primary);
           // live 3D backdrop follows the room's map
           if (G.state === "menu" && this.bgMap !== r.map && MAPS[r.map] && MAPS[r.map].grid) {
             this.bgMap = r.map;
@@ -34620,6 +34757,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.17",
+          date: "2026-12-16",
+          title: "Performance & stability",
+          items: [
+            "FPS now uses actual time between frames. The 60 Hz simulation stays unchanged.",
+            "Auto Performance adapts visual effects and render scale. Set a target or switch it off in Settings → Graphics & FPS.",
+            "The game loads 3D equipment on demand and reuses short-lived effects.",
+            "Cached sounds and short tap handling from the audio test are included.",
+            "F8 shows frame timing and audio diagnostics. Shift+F8 saves a local JSON report.",
+          ],
+        },
+        {
           v: "5.16",
           date: "2026-12-04",
           title: "Maps made in Blender",
@@ -35427,7 +35576,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         tick(dt) {
           if (this.done || G.state !== "play" || G.paused) return;
           const cap = +S.fpsCap || 0;
-          if (cap && cap <= 45) return; // player capped FPS on purpose
+          if ((cap && cap <= 45) || (S.autoPerf && Perf517.target() <= 30)) return; // respect a low FPS target
           if (G.fps > 0 && G.fps < 40) this.low += dt;
           else this.low = Math.max(0, this.low - dt * 0.5);
           if (this.low < 12) return;
@@ -38674,7 +38823,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE | AUDIO TEST</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.17</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -38691,7 +38840,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const rs = Renderer.stats ? Renderer.stats() : {};
           const p = G.player;
           return {
-            version: '5.16', timestamp: new Date().toISOString(),
+            version: GAME_VERSION, timestamp: new Date().toISOString(),
             state: G.state, mode: G.mode, online: !!(typeof Net !== 'undefined' && Net.online),
             map: W.mapName || (MAPS[G.mapIdx] && MAPS[G.mapIdx].name) || 'unknown',
             fps: G.fps || 0, frameMs: Number((typeof perfMs === 'number' ? perfMs : 0).toFixed(2)),
@@ -38701,7 +38850,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             effects: typeof FX !== 'undefined' ? FX.parts.length : 0,
             actors: Array.isArray(G.actors) ? G.actors.length : 0,
             bots: Array.isArray(G.actors) ? G.actors.filter(a => a && a !== p && !a.isPlayer && !a.remote).length : 0,
-            mapCells: W.w * W.h, graphics: S.gfx, resolutionScale: S.resScale,
+            mapCells: W.w * W.h, graphics: S.gfx, resolutionScale: Perf517.scale(),
             player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), alive: !!p.alive } : null
           };
         }
@@ -38722,7 +38871,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-AudioTest-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.17-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -38746,7 +38895,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const audio = () => safe(() => Snd.ctx ? Snd.ctx.state : 'not initialized', 'unknown');
         const snapshot = () => {
           const rs = safe(() => Renderer.stats(), {}) || {};
-          const heap = safe(() => performance.memory && performance.memory.usedJSHeapSize, null);
+          const heap = safe(() => performance.memory?.usedJSHeapSize ?? null, null);
           return {
             timestamp: new Date().toISOString(),
             state: G.state, mode: G.mode, online: !!safe(() => Net.online, false),
@@ -38756,6 +38905,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             objects: rs.objects ?? null, particles: safe(() => FX.parts.length),
             actors: safe(() => G.actors.length), audioState: audio(),
             shotTiming: ShotTiming.read(),
+            performance: Perf517.report(),
+            models: safe(() => Renderer.modelStats?.()),
+            effectPools: { particles: particlePool.stats(), tracers: tracerPool.stats() },
             heapMB: heap === null ? null : +(heap / 1048576).toFixed(1),
             tabVisible: !document.hidden
           };
@@ -38767,7 +38919,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.16.1]', type, e);
+            console.warn('[AnimalStrike v5.17]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -38793,7 +38945,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const a = audio();
           if (a !== lastAudio) {
             if (lastAudio !== 'not initialized') {
-              events.push({ type: 'audio-state-change', from: lastAudio, to: a, ...snapshot() });
+              events.push({ durationMs: 0, type: 'audio-state-change', from: lastAudio, to: a, ...snapshot() });
               if (events.length > maxEvents) events.shift();
             }
             lastAudio = a;
@@ -38803,7 +38955,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // Do not auto-resume on a background timer; attempt only after an explicit gesture.
         function resumeOnGesture() {
           const ctx = safe(() => Snd.ctx);
-          if (!ctx || ctx.state !== 'suspended' || G.state !== 'play') return;
+          if (!ctx || !['suspended','interrupted'].includes(ctx.state) || G.state !== 'play') return;
           Promise.resolve(ctx.resume()).catch(() => {});
         }
         window.addEventListener('pointerdown', resumeOnGesture, { passive: true });
@@ -38813,16 +38965,23 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           lastMem = safe(() => performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null);
         }, 1000);
         function summary() {
-          const sh = ShotTiming.read();
-          return `Frame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
+          const sh = ShotTiming.read(), auto = Perf517.report();
+          const models = safe(() => Renderer.modelStats?.());
+          return `${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.16.1-audio-test', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.17', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
-            current: snapshot(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
+            current: snapshot(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };
         }
-        return { begin, end, summary, report, log, checkAudio };
+        function resetGap() { prev = gap = 0; }
+        function resetMatch() {
+          resetGap();
+          events.length = 0;
+          spikes = freezes = peakGap = peakWork = work = 0;
+        }
+        return { begin, end, summary, report, log, checkAudio, resetMatch, resetGap };
       })();
     </script>
   </body>

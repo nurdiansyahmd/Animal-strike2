@@ -186,34 +186,89 @@ export function makeWeaponRuntime(T){
    if('environmentIntensity' in world)world.environmentIntensity=vm.environmentIntensity=0.9;
   }catch(e){console.warn('[Weapon GLB] Environment map gagal dibuat:',e);}
  };
- let config={items:{}},loader=null;
- const cache=new Map(),used=[0,0],pool=[[],[]];
- // Memuat GLB sekali, hasil disimpan di cache
- const ready=(file)=>{
-  if(!cache.has(file)){
-   const state={scene:null};cache.set(file,state);
-   loader??=import('/vendor/feedworks/GLTFLoader.js').then(m=>new m.GLTFLoader());
-   loader.then(l=>l.loadAsync(assetURL(file)))
-    .then(g=>{prepareMaterials(T,g.scene);buildModel(T,g.scene,1);state.scene=g.scene;console.info('[Weapon GLB] Model dimuat:',file);})
-    .catch(e=>console.warn('[Weapon GLB] Fallback:',file,e));
+ // v5.17. Start only when a model is requested. One transfer at a time,
+ // first-person before world models. Keep the built-in graphic until ready.
+ let config={items:{}}, loaderPromise=null, pending=false, primedId=null;
+ const cache=new Map(), used=[0,0], pool=[[],[]], queue=[];
+ let current=null, completed=0, failed=0;
+ function schedule(){
+  if(pending || current || !queue.length)return;
+  pending=true;
+  // Let the current frame finish before starting a transfer.
+  setTimeout(pump,0);
+ }
+ async function pump(){
+  pending=false;
+  if(current || !queue.length)return;
+  const item=queue.shift();
+  current=item;
+  try{
+   if(!loaderPromise)loaderPromise=import('/vendor/feedworks/GLTFLoader.js').then(m=>new m.GLTFLoader());
+   const loader=await loaderPromise;
+   const result=await loader.loadAsync(assetURL(item.file)+'?v=5.17');
+   const root=result.scene;
+   if(!root)throw Error('Empty GLB scene');
+   prepareMaterials(T,root);
+   const size=new T.Box3().setFromObject(root).getSize(new T.Vector3());
+   const span=Math.max(size.x,size.y,size.z);
+   if(!Number.isFinite(span)||span<1e-8)throw Error('Empty GLB geometry');
+   item.scene=root;
+   completed++;
+  }catch(err){
+   failed++;
+   item.retryAt=Date.now()+30000;
+   loaderPromise=null;
+   console.warn('[Models] Default visual retained:',item.file,err);
+  }finally{
+   current=null;
+   schedule();
   }
-  return cache.get(file).scene;
- };
+ }
+ function ready(file,priority=false){
+  let item=cache.get(file);
+  if(item?.scene)return item.scene;
+  if(item?.retryAt && Date.now()<item.retryAt)return null;
+  if(!item || item.retryAt){
+   item={file,scene:null,priority,retryAt:0};
+   cache.set(file,item);
+   if(priority)queue.unshift(item);else queue.push(item);
+   schedule();
+  }else if(priority&&!item.priority&&item!==current){
+   const i=queue.indexOf(item);
+   if(i>0){queue.splice(i,1);queue.unshift(item);}
+   item.priority=true;
+  }
+  return null;
+ }
+ function prime(id){
+  primedId=id;
+  const entry=config.items[id];
+  if(entry)ready(entry.file,true);
+ }
  loadAllConfigs().then(c=>{
   config=c;
-  // PRELOAD: semua GLB langsung dimuat saat game dibuka
-  for(const e of Object.values(c.items))ready(e.file);
- });
+  if(primedId)prime(primedId);
+ }).catch(err=>console.warn('[Models] Default visuals retained:',err));
  return {
+  prime,
+  stats(){return {loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
   begin(){for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
   hold(base,id,isPOV,ads){
    if(!Object.hasOwn(config.items,id))return false;
    const e=config.items[id], pose=isPOV?e.poses.pov:e.poses.world;
    if(!pose)return false;
-   const a=ready(e.file);if(!a)return false; // GLB belum siap → sementara model default
+   const a=ready(e.file,isPOV);if(!a)return false; // GLB belum siap → sementara model default
    const k=isPOV?1:0,i=used[k],scene=k?vm:world;
    let slot=pool[k][i];
-   // dibangun ulang bila senjata ATAU asset berubah (mis. GLB baru selesai dimuat)
+   // Reuse existing clones if the order of actors changed.
+   if(!slot||slot.id!==id||slot.asset!==a){
+    for(let j=i+1;j<pool[k].length;j++){
+     const candidate=pool[k][j];
+     if(candidate.id===id&&candidate.asset===a){
+      pool[k][j]=slot; pool[k][i]=slot=candidate; break;
+     }
+    }
+   }
    if(!slot||slot.id!==id||slot.asset!==a){
     if(slot)scene.remove(slot.root);
     const root=new T.Group();root.matrixAutoUpdate=false;

@@ -3,6 +3,42 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.17 — Performance & stability (2026-12-16)
+
+- FPS now uses actual time between frames. The 60 Hz simulation stays unchanged.
+- Auto Performance adapts visual effects and render scale. Set a target or switch it off in Settings → Graphics & FPS.
+- The game loads 3D equipment on demand and reuses short-lived effects.
+- Cached sounds and short tap handling from the audio test are included.
+- F8 shows frame timing and audio diagnostics. Shift+F8 saves a local JSON report.
+
+## v5.16 — Maps made in Blender (2026-12-04)
+
+- New: maps can be made completely in Blender — list the GLB in Assets/Maps/maps.json and it appears in the map list
+- Collision from Blender: boxes named COL_… (hidden in game) · custom properties walkable = 0 and stairs = 1
+- Empties SPAWN_T / SPAWN_CT, SITE_A / SITE_B (scaled cube) and ITEM_MEDKIT / ITEM_ARMOR / ITEM_HELMET
+- Scene custom properties: name, theme, modes · lighting and baked lighting from v5.15 also work on these maps
+- Maps are preloaded in the lobby; if a match starts before the map is ready a short loading screen is shown
+
+## v5.15 — Blender lighting on GLB maps (2026-12-03)
+
+- GLB maps (Feedworks) now show the lighting made in Blender
+- Baked lighting: materials named "Baked" / "Lightmap" (or unlit / custom property baked = true) are drawn without game lights, so the Cycles bake looks exactly like in Blender
+- Blender Point, Spot and Sun lights are kept (export with Include → Punctual Lights) · max 8 point/spot lights · a Blender Sun replaces the built-in sun
+- Map textures are no longer shown too dark (colour textures read the same way as in Blender)
+- Settings → Realistic graphics: Blender map lights on/off and Blender light intensity
+
+## v5.14.1 — Hit registration fixes (2026-12-02)
+
+- Fixed: enemies were sometimes not hit although they were close and clearly in the crosshair — at diagonal angles an enemy standing in front of a wall, a box or where the bullet would hit the ground was skipped by the hit check
+- Fixed: shots aimed just over a box could hit the box — right after crouching the bullet started up to 30 cm below the camera; bullets now start exactly at the camera eye height
+
+## v5.14 — Realistic sniper scope (2026-12-01)
+
+- Sniper scopes now use a lens effect (Three.js): slight barrel distortion, colour fringing at the edge, coated-glass tint and a soft reflection
+- Eye-relief shadow: a dark crescent that lags behind when you move, jump or fire · breathing and movement sway of the scope
+- Sharp reticles: Duplex, Mil-dot or Fine cross — always on the real aim point · short fade-in when entering the scope
+- Settings → Realistic graphics: Sniper scope (Realistic lens / Classic), Scope reticle, Scope sway & eye-relief shadow · works with post-processing off
+
 ## v5.13 — Realistic graphics (2026-12-01)
 - New Settings group "Realistic graphics" (Three.js) with presets: Off, Balanced, Realistic, Cinematic, Tactical
 - Post-processing: ambient occlusion (Off / Low / High + strength), sun shafts / god rays, bloom from bright highlights, camera motion blur (Off / Low / High)
@@ -10,6 +46,35 @@ The in-game **📰 News** popup shows the same list.
 - Lens: vignette, film grain, chromatic aberration, sharpen · FXAA when post-processing and Anti-aliasing are on
 - Lighting: sunlight intensity, ambient / sky light, reflections / specular, shadow softness, atmosphere / fog density, bloom intensity
 - Off by default (identical look) · Graphics quality "Low" and the low-FPS helper turn post-processing off
+
+## v5.12.4 — Enemy names on aim (2026-11-27)
+
+- Aim at an enemy to see their name in red above their head — it disappears when you look away. Walls, smoke, invisible ghosts and disguised props never show a name.
+
+## v5.12.3 — Feedworks: wall visibility fix (2026-11-26)
+
+- Opaque Blender walls now occlude players and bots; the grid remains the gameplay fallback.
+
+## v5.12.2 — Feedworks: players visible again (2026-11-26)
+
+- Fixed: players and bots were invisible on Feedworks when the Blender map was loaded.
+
+## v5.12.1 — Feedworks rendering hotfix (2026-11-26)
+
+- Feedworks now draws the Blender map and player models together in the main Three.js world pass, with depth testing preserved.
+
+## v5.12 — Feedworks: Shift Clash (2026-11-26)
+
+- New TDM-only factory arena with visual GLB support and grid fallback.
+
+## v5.11 — New map: Farm Mart (2026-11-26)
+
+- New map: Farm Mart — an animal supermarket by day (about 76 × 64 m), playable in every mode including Counter Type
+- Bomb sites far apart: A = Warehouse (top-left) with pallet racks, a forklift and a mezzanine · B = Checkouts (bottom-right)
+- T start in the parking lot, CT start at the loading dock with a delivery truck · staff corridor and back door for quick CT rotations
+- Aisles of shelves, glass fridges, chest freezers, a meat counter, fruit & vegetable tables, can displays, feed sacks and shopping trolleys
+- Office balcony above the checkouts and a mezzanine above the warehouse — reached by stairs
+- Prop Hunt on this map uses shop objects: shopping carts, basket stacks, can pyramids, watermelons, egg cartons, cereal boxes, water packs, wet-floor signs and more
 
 ## v5.10 — Game Feel (2026-11-26)
 - Responsive movement (default): steady acceleration instead of a slow ease — full speed in ~0.08 s, stop in ~0.06 s, quick counter-strafe, gradual slow-down when crouching / walking while moving · Settings → Game feel → Movement feel → "Classic" restores the old movement (bots always use Classic)
@@ -240,4 +305,3 @@ The in-game **📰 News** popup shows the same list.
 ## v2.2 — Zombie defenses
 
 - Turrets, mounted guns, traps, barriers, scrap & upgrades · K/D/A, MVP, multi-kills
-

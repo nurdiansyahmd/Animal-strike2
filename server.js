@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* =====================================================================
    ANIMAL STRIKE — multiplayer & matchmaking server
-   Zero dependencies (only built-in Node.js modules). Node 16+.
+   Node.js 18+. The optional cloud service uses pg.
    - Serves AnimalStrike.html at  http://HOST:PORT/  (+ static assets: .js .glb .png ...)
    - WebSocket endpoint at        ws://HOST:PORT/ws
    - Quick-match matchmaking, public room browser, private rooms (5-letter code)
@@ -175,6 +175,23 @@ const GZIP = new Set([
   ".svg",
   ".gltf",
 ]);
+// Share a single gzip job across simultaneous page loads. Only immutable public code
+// goes in this cache. New ETags invalidate it. Model files still stream directly.
+const hotCode = new Set([HTML, ...["vendor/three.core.js", "vendor/three.module.js",
+  "vendor/feedworks/GLTFLoader.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
+const zipped = new Map();
+function codeGzip(file, etag) {
+  const prior = zipped.get(file);
+  if (prior && prior.etag === etag) return prior.task;
+  const task = fs.promises.readFile(file).then(bytes =>
+    new Promise((resolve, reject) => zlib.gzip(bytes, {level: 6},
+      (error, out) => error ? reject(error) : resolve(out))));
+  zipped.set(file, {etag, task});
+  task.catch(() => {
+    if (zipped.get(file)?.task === task) zipped.delete(file);
+  });
+  return task;
+}
 function sendFile(req, res, file, cache) {
   fs.stat(file, (e, st) => {
     if (e || !st.isFile()) {
@@ -210,6 +227,18 @@ function sendFile(req, res, file, cache) {
       /\bgzip\b/.test(req.headers["accept-encoding"] || "");
     if (gz) head["Content-Encoding"] = "gzip";
     else head["Content-Length"] = st.size;
+    if (gz && hotCode.has(file) && st.size <= 3 * 1024 * 1024) {
+      codeGzip(file, etag).then(bytes => {
+        if (res.destroyed) return;
+        head["Content-Length"] = bytes.length;
+        res.writeHead(200, head);
+        res.end(req.method === "HEAD" ? undefined : bytes);
+      }).catch(() => {
+        if (!res.destroyed && !res.headersSent) res.writeHead(500);
+        res.end();
+      });
+      return;
+    }
     res.writeHead(200, head);
     if (req.method === "HEAD") return res.end();
     const rs = fs.createReadStream(file);
@@ -399,7 +428,7 @@ const server = http.createServer((req, res) => {
   if (
     rel.startsWith("..") ||
     path.isAbsolute(rel) ||
-    parts.some((p) => p.startsWith(".") || p === "node_modules" || p === "ai") ||
+    parts.some((p) => p.startsWith(".") || p === "node_modules" || p === "tests" || p === "ai") ||
     BLOCKED.has(rel.toLowerCase()) ||
     !MIME[path.extname(file).toLowerCase()]
   ) {
@@ -1205,7 +1234,10 @@ setInterval(() => {
 
 server.listen(PORT, () => {
   const ips = [];
-  for (const list of Object.values(os.networkInterfaces()))
+  // Some containers disallow interface enumeration. It only supplies optional LAN hints.
+  let interfaces = {};
+  try { interfaces = os.networkInterfaces(); } catch (_) {}
+  for (const list of Object.values(interfaces))
     for (const i of list || [])
       if (i.family === "IPv4" && !i.internal) ips.push(i.address);
   console.log("\n  🐮 ANIMAL STRIKE server running\n");
