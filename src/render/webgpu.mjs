@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader } from "./webgpu-shaders.mjs";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=522";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -100,6 +100,9 @@ async function pipelines(device, format, samples) {
     post: create("Color and lens", stack(lens), "quad", "grade", [], { postFX: true }),
   };
   const p = { depth, main, map, lens };
+  p.breeze = await device.createComputePipelineAsync({layout:"auto", label:"Weather drift",
+    compute:{module:await compile("Breeze",breezeShader),entryPoint:"breeze"}});
+
   await Promise.all(
     Object.entries(specs).map(async ([key, value]) => {
       p[key] = await value;
@@ -156,7 +159,9 @@ function build(device, context, canvas, format, samples, p, src) {
   const spirit = Object.keys(ghosts).map((k) => set(ghosts[k], geo[k]));
   const hands = [set(layers.viewmodel)],
     glass = [set(layers.vmGlass)];
-  const movable = [...dynamic, ...spirit];
+  const haze = [set(layers.env)];
+  let breezeBuffer, breezeGroup;
+  const movable = [...dynamic, ...spirit, ...haze];
   let staticVersion = -1;
   function sync(batch) {
     const l = batch.layer;
@@ -164,7 +169,7 @@ function build(device, context, canvas, format, samples, p, src) {
     if (batch.capacity < l.n) {
       batch.buffer?.destroy();
       batch.capacity = l.cap;
-      batch.buffer = buf(l.data.byteLength, GPUBufferUsage.VERTEX, "Instances");
+      batch.buffer = buf(l.data.byteLength, GPUBufferUsage.VERTEX | (l===layers.env ? GPUBufferUsage.STORAGE : 0), "Instances");
     }
     queue.writeBuffer(batch.buffer, 0, l.data, 0, 20 * l.n);
   }
@@ -174,8 +179,8 @@ function build(device, context, canvas, format, samples, p, src) {
     values: new Float32Array(size),
     gpu: buf(size * 4, GPUBufferUsage.UNIFORM, label),
   });
-  const main = pack(148, "World"),
-    hand = pack(148, "First-person"),
+  const main = pack(156, "World"),
+    hand = pack(156, "First-person"),
     lens = pack(32, "Post");
   const group = (layout, ...items) =>
     device.createBindGroup({ layout, entries: items.map((resource, binding) => ({ binding, resource })) });
@@ -265,6 +270,9 @@ function build(device, context, canvas, format, samples, p, src) {
     d.set(f.sky?.zenith || f.clear, 76);
     d[79] = q.shadowSoft ?? 1;
     d[80] = size;
+    d[81] = layers.env.n;
+    d.set(f.climate,148);
+    d.set(f.field,152);
     for (let i = 0; i < d[63]; i++) {
       const v = f.lights[i];
       d.set([v.x, v.y, v.z, v.rad], 84 + 4 * i);
@@ -316,6 +324,7 @@ function build(device, context, canvas, format, samples, p, src) {
         r.grain || 0,
         performance.now() / 1000,
       ]);
+      lens.values[2]=r.heat522||0;
       queue.writeBuffer(lens.gpu, 0, lens.values);
     }
   }
@@ -455,6 +464,17 @@ function build(device, context, canvas, format, samples, p, src) {
     for (const b of movable) objects += b.layer.n;
     if (f.viewmodel) objects += layers.viewmodel.n + layers.vmGlass.n;
     const cmd = device.createCommandEncoder({ label: "Animal Strike" });
+    if (layers.env.n) {
+      if (breezeBuffer !== haze[0].buffer) {
+        breezeBuffer = haze[0].buffer;
+        breezeGroup = group(p.breeze.getBindGroupLayout(0), resource(main.gpu), resource(breezeBuffer));
+      }
+      const compute = cmd.beginComputePass();
+      compute.setPipeline(p.breeze);
+      compute.setBindGroup(0,breezeGroup);
+      compute.dispatchWorkgroups(Math.ceil(layers.env.n/64));
+      compute.end();
+    }
     if (size) {
       const shadowPass = cmd.beginRenderPass({
         label: "Shadow map",
@@ -494,6 +514,7 @@ function build(device, context, canvas, format, samples, p, src) {
     drawWeapons(pass, false);
     draw(pass, spirit, p.mask);
     draw(pass, spirit, p.glass);
+    draw(pass, haze, p.glass);
     pass.end();
     if (f.viewmodel) {
       const pov = begin(true);

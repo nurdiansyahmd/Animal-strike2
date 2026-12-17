@@ -138,24 +138,33 @@ async function checkSockets() {
     let started=false;server.stdout.on("data",()=>{started=true});
     await until(()=>started,"server startup");
     const a=await client("Alice"), b=await client("Budi");
-    a.run('Net.send({t:"create",pub:false,mode:"tdm",map:0,bots:false,pw:"test",smart520:false,difficulty:"easy"})');
+    a.run('Net.send({t:"create",pub:false,mode:"tdm",map:0,bots:false,pw:"test",smart520:false,difficulty:"easy",weather522:"storm",time522:"night",seed522:-1})');
     await until(()=>players(a)===1,"room");
     b.ctx.roomCode=a.run("Net.room.code");
     b.run('Net.send({t:"join",code:roomCode,pw:"test"})');
     await until(()=>players(a)===2 && players(b)===2,"two clients");
     assert.equal(b.run("Net.room.pw"),undefined);
     assert(b.run("!Bot520.enabled() && Bot520.level()==='easy'"));
-    b.run('Net.send({t:"cfg",smart520:true,difficulty:"hard"}); S.difficulty="hard";S.adapt520=true');
+    b.run('Net.send({t:"cfg",smart520:true,difficulty:"hard",weather522:"snow",time522:"morning"}); S.difficulty="hard";S.adapt520=true');
     await sleep(60);
     assert(b.run("!Bot520.enabled() && Bot520.level()==='easy' && !Bot520.adaptive()"));
-    a.run('Net.send({t:"cfg",difficulty:"auto",smart520:1,kl:40})');
+    a.run('Net.send({t:"cfg",difficulty:"auto",smart520:1,kl:40,weather522:"bad",time522:["day"]})');
     await sleep(50);
     assert(a.run("!Bot520.enabled() && Bot520.level()==='easy'"));
+    const climateSeed=a.run("Net.room.seed522");
+    assert(Number.isInteger(climateSeed)&&climateSeed>0);
+    for(const g of [a,b]){
+      assert.equal(g.run("Net.room.seed522"),climateSeed);
+      assert(g.run('Net.room.weather522==="storm" && Net.room.time522==="night"'));
+    }
+    a.run('Net.send({t:"cfg",weather522:"rain",time522:"sunset"})');
+    await until(()=>b.run('Net.room.weather522==="rain" && Net.room.time522==="sunset"'),"owner sets weather");
     a.run("Net.ping=190;G.fps=26;Link518.pulse()");
     b.run("Net.ping=20;G.fps=90;Link518.pulse()");
     await until(()=>a.run("Link518.hostFPS!==null") && b.run("Link518.hostRTT!==null"),"network probes");
     a.run("Net.hostStart()");
     await until(()=>ready(a)&&ready(b),"normal start");
+    a.run('Net.send({t:"cfg",weather522:"clear",time522:"morning"})');
     assert.equal(a.run("Net.isOwner && !Net.isHost"),true);
     assert.equal(b.run("Net.isHost && !Net.isOwner"),true);
     assert.equal(b.run("Net.room.pw"),undefined);
@@ -186,6 +195,13 @@ async function checkSockets() {
     await until(()=>a.run("Net.isHost") && b.run("Link518.reconnects===1 && !Net.isHost && Net.connected"),"host transfer");
     tick(a,10);
     await until(()=>ready(b),"former host becomes client");
+    for (const g of [a,b]){
+      assert.equal(g.run("Net.room.seed522"),climateSeed);
+      assert(g.run('Net.room.weather522==="rain" && Net.room.time522==="sunset"'));
+      const e=g.run("renderScene(.016);Env522.report()");
+      assert.equal(e.weather,"rain");assert.equal(e.time,"sunset");assert.equal(e.seed,climateSeed);
+    }
+    console.log("Owner-only weather and time, validation, match lock, reconnect and host migration OK.");
     assert.equal(id(b),bid);
     assert.equal(b.run("G.score.T"),7);
     assert.equal(a.run("G.player.kills"),4);

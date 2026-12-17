@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.22 — Living environments (2026-12-17)
+
+- Room owners can choose weather and time of day. Changing weather transitions every 75 seconds. Try rain on Harbor Docks or dusk on Grand Valley.
+- Grass bends and recovers. Steps, landings and impacts disturb dust, leaves, snow and shallow puddles. Deep water remains blocked.
+- New skies, wet highlights, smoke, fire and environmental audio are generated in the game. Indoor areas shelter from rain.
+- Graphics & FPS includes environment detail and a menu benchmark. Check the active weather in F8. Lightning is optional.
+
 ## v5.21 — Smart Respawn, Death Recap & MVP Showcase (2026-12-17)
 
 - TDM, Free For All and Counter Type now compare respawn points for space, exposure, nearby hazards and recent deaths. The respawn timer and protection are unchanged.

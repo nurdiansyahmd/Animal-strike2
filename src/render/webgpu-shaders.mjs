@@ -6,7 +6,8 @@ struct Frame {
   eyeFog: vec4f, sunBrightness: vec4f, sunColorFlash: vec4f,
   ambientCount: vec4f, groundDetail: vec4f, fogSpec: vec4f,
   horizonSun: vec4f, zenithSoft: vec4f, options: vec4f,
-  lamp: array<vec4f,8>, power: array<vec4f,8>
+  lamp: array<vec4f,8>, power: array<vec4f,8>,
+  climate: vec4f, field: vec4f
 }
 @group(0) @binding(0) var<uniform> u: Frame;
 @group(0) @binding(1) var shadowTex: texture_depth_2d;
@@ -43,7 +44,7 @@ struct ShadowOut { @builtin(position) clip: vec4f, @location(0) mode: f32 }
   return ShadowOut(clipZ(u.sunVP*(model(v)*vec4f(v.p,1.0))),v.col.w);
 }
 @fragment fn shadowFS(v: ShadowOut) {
-  if ((v.mode>0.5 && v.mode<1.5) || (v.mode>3.5 && v.mode<4.5)) { discard; }
+  if (v.mode<0.0 || (v.mode>0.5 && v.mode<1.5) || (v.mode>3.5 && v.mode<4.5)) { discard; }
 }
 fn sunVisibility(pos: vec3f, n: vec3f, l: f32) -> f32 {
   if (u.options.x<1.0 || l<=0.0) { return 1.0; }
@@ -87,17 +88,197 @@ fn shade(c: vec3f, n: vec3f, p: vec3f, rounded: bool) -> vec3f {
   let direct=diffuse*sunVisibility(p,n,diffuse);
   let fill=mix(u.groundDetail.rgb,u.ambientCount.rgb,n.y*0.5+0.5)*1.08;
   var lit=c*(u.sunColorFlash.rgb*direct+fill+u.sunColorFlash.w);
+  var wet522=0.0;
+  if(n.y>0.96 && abs(p.y)<0.009 && u.climate.z>0.01 && u.eyeFog.w>0.0){
+    wet522=u.climate.z*(0.48+0.52*n522(p.xz*0.72));
+    lit*=1.0-wet522*0.35;
+    lit+=wet522*(u.fogSpec.rgb*0.28*pow(1.0-clamp(eye.y,0.0,1.0),2.0)+u.sunColorFlash.rgb*pow(max(dot(n,normalize(sun+eye)),0.0),110.0)*direct*0.42);
+  }
   lit+=u.sunColorFlash.rgb*pow(max(dot(n,normalize(sun+eye)),0.0),40.0)*u.fogSpec.w*direct;
   if (rounded) { lit+=c*u.ambientCount.rgb*0.35*pow(max(0.0,1.0-dot(n,eye)),2.5); }
   for (var i=0u; i<u32(u.ambientCount.w); i++) {
     let delta=u.lamp[i].xyz-p; let d=length(delta)+0.0001;
     let k=clamp(1.0-d/max(u.lamp[i].w,0.0001),0.0,1.0);
     lit+=c*u.power[i].rgb*k*k*max(dot(n,delta/d)*0.75+0.25,0.0);
+    if(wet522>0.01){lit+=u.power[i].rgb*k*k*wet522*pow(max(dot(reflect(-eye,n),delta/d),0.0),17.0);}
   }
   return tone(mix(lit,u.fogSpec.rgb,fogFactor(p)));
 }
+// Shared procedural material library. Climate = seconds, clouds, wetness, night.
+// Field = quality, wind X/Z, precipitation. Output is in the game's display space.
+fn h522(p: vec2f) -> f32 {
+  var q = fract(vec3f(p.x,p.y,p.x) * 0.1031);
+  q += dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+fn n522(p: vec2f) -> f32 {
+  var i = floor(p);
+  var a = fract(p);
+  var k = a*a*(3.0-2.0*a);
+  return mix(mix(h522(i),h522(i+vec2f(1.0,0.0)),k.x),mix(h522(i+vec2f(0.0,1.0)),h522(i+1.0),k.x),k.y);
+}
+fn fb522(p: vec2f) -> f32 {
+  var r = vec2f(1.6*p.x-1.21*p.y,1.21*p.x+1.6*p.y)+7.0;
+  var s = vec2f(1.6*r.x-1.21*r.y,1.21*r.x+1.6*r.y)+3.0;
+  var signal522 = n522(p)*0.522+n522(r)*0.273+n522(s)*0.14;
+  if (u.field.x>1.5) { signal522+=n522(s*2.11)*0.065; }
+  return signal522;
+}
+fn sky522(color522: vec3f,ray: vec3f,sun: vec3f,warm: vec3f,horizon: vec3f) -> vec3f {
+  if (ray.y<=0.003 || u.climate.y<0.0) {return color522;}
+  var skyUV = ray.xz/(ray.y+0.13);
+  var result522 = color522;
+  if(u.climate.w>0.03){
+    var star = skyUV*140.0;
+    var sparkle = h522(floor(star));
+    var core = 1.0-smoothstep(0.01,0.21,length(fract(star)-0.5));
+    result522+=vec3f(0.78,0.88,1.0)*(core*smoothstep(0.955,1.0,sparkle)*u.climate.w);
+    result522+=vec3f(0.81,0.87,1.0)*smoothstep(0.99932,0.99955,dot(ray,sun))*u.climate.w;
+  }
+  if(u.climate.y<0.01){return result522;}
+  var p = skyUV*1.65+u.field.yz*u.climate.x*0.027;
+  var a = fb522(p+fb522(p*0.48+0.015*u.climate.x)*0.65);
+  var b = n522(p*3.8+u.climate.x*0.014);
+  var cover = smoothstep(0.66-u.climate.y*0.58,0.90-u.climate.y*0.45,a+b*0.12);
+  var facing = max(dot(sun,ray),0.0);
+  var lit = mix(horizon*0.73,vec3f(0.93,0.97,1.0)*warm,clamp(0.32+0.69*a-0.46*u.field.w,0.0,1.0));
+  if (u.field.x>1.5) {
+    var shade = fb522(p+sun.xz*0.18+0.25);
+    lit+=warm*(a-shade)*0.28;
+    lit+=warm*(1.0-cover)*pow(facing,6.0)*0.65;
+  }
+  lit*=1.0-0.48*u.climate.w;
+  return mix(result522,lit,cover*smoothstep(0.005,0.14,ray.y));
+}
+fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f,light: vec3f,sun: vec3f,ambient: vec3f,mist: f32,bright: f32) -> vec4f {
+  var kind = floor(-tint.w+0.001);
+  var opacity = clamp(fract(-tint.w)*1.05,0.0,1.0);
+  var t = u.climate.x;
+  var rgb = tint.rgb;
+  if(kind<2.5) {
+    // Surface normals use multiple wave directions and raindrop rings.
+    if (face.y<0.9) {discard;}
+    var puddle = step(1.5,kind);
+    var edge = length(local522.xz*2.0)+puddle*(fb522(p.xz*3.4)*0.35-0.18);
+    if (puddle>0.5 && edge>1.0) {discard;}
+    var st = p.xz;
+    var a = sin(dot(st,vec2f(2.8,4.1))+t*1.76);
+    var b = sin(dot(st,vec2f(6.3,-3.8))-t*2.1);
+    var slope = vec2f(a+b*0.45,b*0.61-a*0.26)*mix(0.12,0.019,puddle);
+    var weave = n522(st*7.2+t*0.43)-0.5;
+    slope+=vec2f(weave,weave*-0.5)*0.075;
+    if(u.field.w>0.05 && u.field.x>0.5) {
+      var grid = st*2.1;
+      var id = h522(floor(grid));
+      var phase = fract(t*1.35+id*19.0);
+      var q = fract(grid)-(vec2f(id,fract(4.9*id))*0.42+0.29);
+      var d = length(q);
+      var ring = sin(92.0*(d-phase*0.43))*max(0.0,1.0-abs(d-phase*0.43)*14.0);
+      slope+=q/max(0.001,d)*ring*(1.0-phase)*0.16*u.field.w;
+    }
+    var n = normalize(vec3f(slope.x,1.0,slope.y));
+    var v = normalize(eye-p);
+    var ray = reflect(-v,n);
+    var fresnel = pow(1.0-clamp(dot(n,v),0.0,1.0),3.0);
+    var sky = mix(fog,ambient*1.32,clamp(ray.y,0.0,1.0));
+    if (u.field.x>1.5) {sky*=0.81+0.36*fb522(ray.xz/(0.22+abs(ray.y))*2.8+t*0.035);}
+    var shine = max(0.0,dot(ray,light));
+    var shore = smoothstep(0.85,1.0,edge)*puddle;
+    var base = rgb*(ambient*0.72+sun*0.24)*(1.0+weave*0.19);
+    rgb=mix(base,sky,(0.28+0.61*fresnel)*(1.0-shore*0.68));
+    rgb+=sun*0.093*shore;
+    if (u.field.x>1.5) {
+      var caustic = sin(st.x*12.0+t+weave)*cos(st.y*9.1-t*0.61+a);
+      rgb+=vec3f(0.039,0.060,0.072)*smoothstep(0.66,1.0,caustic);
+    }
+    // Punctual highlights on puddles
+    if(puddle>0.5 && u.field.x>0.5){
+      for(var i=0u;i<u32(u.ambientCount.w);i++){
+        let delta=u.lamp[i].xyz-p;
+        let d=length(delta)+0.0001;
+        let k=clamp(1.0-d/max(u.lamp[i].w,0.0001),0.0,1.0);
+        rgb+=u.power[i].rgb*k*k*pow(max(0.0,dot(ray,delta/d)),14.0)*0.87;
+      }
+    }
+    rgb+=sun*(pow(shine,150.0)*1.12+pow(shine,16.0)*0.12);
+    if(puddle<0.5) {rgb+=vec3f(0.17,0.3,0.33)*smoothstep(1.15,1.59,a+0.7*b+weave*0.36);}
+    return vec4f(mix(rgb,fog,mist)*bright,1.0);
+  }
+  if(kind<4.5) {
+    var height522 = local522.y+0.5;
+    if (kind<3.5 && abs(local522.x)>0.5-0.46*height522) {discard;}
+    var vein = 1.0-smoothstep(0.0,0.075,abs(local522.x));
+    rgb*=(0.56+0.6*height522+0.13*vein)*(ambient+sun*0.59);
+    return vec4f(mix(rgb,fog,mist)*bright,1.0);
+  }
+  if(kind<5.5){
+    var smokeUV = p.xz*1.6+p.xy*0.79+vec2f(t*0.12,-t*0.31);
+    var depth522 = fb522(smokeUV+fb522(smokeUV*0.73));
+    var fill522 = 0.57+0.69*depth522+0.05*face.y;
+    return vec4f(mix(rgb*fill522*(ambient*0.78+sun*0.54+0.1),fog,mist)*bright,1.0);
+  }
+  if(abs(face.z)<0.9) {discard;}
+  var q = local522.xy*2.0;
+  var rad = length(q);
+  var alpha = opacity;
+  if(kind<12.5) {
+    if(rad>1.0){discard;}
+    var uv = q*1.8+vec2f(t*0.11,-t*0.24)+tint.rgb.xy*18.3;
+    var n = fb522(uv+0.5*n522(uv*2.4));
+    var profile = 1.0-smoothstep(0.19,1.0,rad);
+    alpha*=clamp(profile*(n*1.15+0.27)+profile*(1.0-profile)*(n-0.5)*1.9,0.0,1.0);
+    var scatter = clamp(0.62+0.18*q.y+0.42*n,0.25,1.25);
+    if (u.field.x>1.5 && kind<10.5) {
+      // March four density slices through the interior of the smoke puff.
+      var transmit = 1.0;
+      for(var j=0;j<4;j++){
+        var h = f32(j)*0.5-0.75;
+        var density = n522(uv*1.6+h*vec2f(0.9,-0.6));
+        transmit*=1.0-clamp((density+0.25)*(1.0-rad*rad-h*h)*0.81,0.0,1.0);
+      }
+      scatter+=0.29*transmit-0.07;
+      alpha=max(alpha,opacity*(1.0-transmit));
+    }
+    rgb*=scatter*(ambient*0.75+sun*0.55+0.12);
+    if(kind>11.5) {
+      var tongues = n522(q*vec2f(4.1,1.65)+vec2f(t*0.36,-t*2.3));
+      var flame = clamp((1.0-rad)*1.13+n*0.38-q.y*0.16+0.48*(tongues-0.5),0.0,1.0);
+      alpha*=smoothstep(-0.35,0.23,flame+0.16-q.y*0.66);
+      rgb=mix(vec3f(1.0,0.18,0.018),vec3f(1.0,0.96,0.56),flame*flame);
+      alpha*=1.0-smoothstep(0.48,1.0,q.y);
+    }
+  } else if(kind<13.5){
+    alpha*=(1.0-q.y*q.y)*(1.0-q.x*q.x);
+  } else if(kind<15.5){
+    alpha*=1.0-smoothstep(0.12,1.0,rad);
+    if(kind>14.5){rgb*=1.22;}
+    if(kind<14.5 && u.field.x>1.5) {
+      var snowUV = abs(q);
+      var rib = min(snowUV.x,abs(snowUV.x*0.5-snowUV.y*0.866));
+      var crystal = 1.0-smoothstep(0.015,0.125,rib);
+      alpha=max(alpha*0.74,crystal*opacity*(1.0-smoothstep(0.65,1.0,rad)));
+    }
+  } else if(kind<16.5){
+    alpha*=1.0-smoothstep(0.02,0.12,abs(rad-0.83));
+  } else if(kind<17.5){
+    var toe = length((q-vec2f(0.0,0.34))*vec2f(1.17,1.54));
+    var heel = length((q+vec2f(0.0,0.57))*vec2f(1.5,2.6));
+    var tread = 0.55+0.45*smoothstep(0.0,0.25,fract(q.y*6.0));
+    alpha*=(1.0-smoothstep(0.78,1.0,min(toe,heel)))*tread;
+    rgb*=ambient+sun*0.39;
+  } else if(kind<18.5) {
+    alpha*=1.0-smoothstep(0.82,1.0,abs(q.y)+q.x*q.x);
+    rgb*=ambient+sun*(0.45+0.32*abs(q.x));
+  } else {
+    alpha*=1.0-smoothstep(0.32,1.0,rad);
+    rgb+=0.22*(1.0-rad);
+  }
+  if(alpha<0.009){discard;}
+  return vec4f(mix(rgb,fog,mist)*bright,alpha);
+}
 @fragment fn mainFS(v: Surface) -> @location(0) vec4f {
   var c=v.color.rgb; let m=v.color.w;
+  if (m < -0.5) {return env522(v.world,v.local,v.localN,v.color,u.eyeFog.xyz,u.fogSpec.rgb,u.sunBrightness.xyz,u.sunColorFlash.rgb,u.ambientCount.rgb,fogFactor(v.world),u.sunBrightness.w);}
   let n=normalize(v.normal);
   if (m>7.5) {
     let eye=normalize(u.eyeFog.xyz-v.world);
@@ -157,6 +338,7 @@ struct Sky { @builtin(position) clip: vec4f, @location(0) ndc: vec2f }
   col+=u.horizonSun.rgb*0.07*exp(-abs(ray.y)*14.0);
   let s=max(dot(ray,u.sunBrightness.xyz),0.0);
   col+=u.sunColorFlash.rgb*u.horizonSun.w*(smoothstep(0.99935,0.99965,s)*1.6+pow(s,64.0)*0.28+pow(s,7.0)*0.12);
+  col=sky522(col,ray,u.sunBrightness.xyz,u.sunColorFlash.rgb,u.horizonSun.rgb);
   return vec4f(tone(col),1.0);
 }
 `;
@@ -185,6 +367,11 @@ fn lum(c: vec3f) -> f32 { return dot(c,vec3f(0.299,0.587,0.114)); }
   let k=u.center.z; let r=0.38*(0.86+0.14*k);
   let d=length(p); let rn=d/r;
   var uv=screenUV;
+  if(u.screen.z>0.0 && k<=0.0){
+    let band=1.0-smoothstep(0.035,0.17,abs(cd.y));
+    let wave=sin(uv.x*54.0+u.extra.w*1.64)*sin(uv.y*83.0+u.extra.w*3.1);
+    uv.y+=band*wave*u.screen.z*px.y*smoothstep(0.04,0.13,length(cd));
+  }
   var off=cd*dot(cd,cd)*u.extra.x*0.06;
   if (k>0.0 && rn<1.05) {
     uv=0.5+(p*(1.0-0.075*rn*rn)+u.center.xy)/axes;
@@ -229,3 +416,27 @@ fn lum(c: vec3f) -> f32 { return dot(c,vec3f(0.299,0.587,0.114)); }
   return vec4f(c,1.0);
 }
 `;
+
+// In-place GPU advection of visible atmospheric sprites. Every frame starts
+// from stable world-space seeds, so switching backends cannot accumulate drift.
+export const breezeShader = /* wgsl */ `
+struct Params {data: array<vec4f,39>}
+@group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var<storage,read_write> inst: array<vec4f>;
+@compute @workgroup_size(64)
+fn breeze(@builtin(global_invocation_id) id: vec3u){
+  if(id.x>=u32(params.data[20].y)){return;}
+  let i=id.x*5u;
+  let mode=floor(-inst[i+4u].w+0.001);
+  let pos=inst[i+3u];
+  let wind=params.data[38].yz;
+  let t=params.data[37].x;
+  if(mode==13.0) {
+    let fall=inst[i+1u];
+    let slant=wind*fall.y*-0.16;
+    inst[i+1u]=fall+vec4f(slant.x,0.0,slant.y,0.0);
+  } else if(mode==14.0 || mode==15.0) {
+    let drift=wind*sin(t*2.1+pos.x*3.0+pos.z)*0.087;
+    inst[i+3u]=pos+vec4f(drift.x,0.0,drift.y,0.0);
+  }
+}`;

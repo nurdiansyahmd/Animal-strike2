@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.21</title>
+    <title>Animal Strike · v5.22</title>
     <style>
       * {
         box-sizing: border-box;
@@ -1507,6 +1507,24 @@
         border-radius: 5px;
         padding: 2px;
       }
+      .render-switch {
+        padding: 6px 0 9px;
+        font-size: 12px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      #applyRenderer521 {
+        background: #79dfcb;
+        color: #0a2424;
+        border: 0;
+        border-radius: 5px;
+        margin-top: 5px;
+        padding: 7px 12px;
+        font: inherit;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      #applyRenderer521:disabled { opacity: .5; cursor: default; }
       #chPrev {
         width: 100%;
         border-radius: 8px;
@@ -2829,7 +2847,9 @@
         display: flex;
       }
       .pb-dlg {
-        width: min(420px, 94vw);
+        width: min(440px, 94vw);
+        max-height:94dvh;
+        overflow:auto;
         background: #0d131e;
         border: 1px solid #3a4c68;
         border-top: 2px solid #3fb3ff;
@@ -4720,6 +4740,8 @@
                   <label>Bot Difficulty</label>
                   <div class="pb-step" id="lDiffS"></div>
                 </div>
+                <div class="pb-f"><label>Weather</label><div class="pb-step" id="lWeather522"></div></div>
+                <div class="pb-f"><label>Time of day</label><div class="pb-step" id="lTime522"></div></div>
                 <div class="pb-f" id="lSmartWrap" title="Smart gives bots different personalities and team roles. Use Tab in a match to see them.">
                   <label>Bot AI</label>
                   <div class="pb-step" id="lSmartS"></div>
@@ -4995,6 +5017,157 @@
      Renderer.stats()                      -> { objects, width, height, backend }
    The game never calls WebGL directly.
    ===================================================================== */
+      const surface522 = `uniform vec4 uClimate,uField;
+// Shared procedural material library. Climate = seconds, clouds, wetness, night.
+// Field = quality, wind X/Z, precipitation. Output is in the game's display space.
+float h522(vec2 p) {
+  vec3 q = fract(vec3(p.x,p.y,p.x) * 0.1031);
+  q += dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float n522(vec2 p) {
+  vec2 i = floor(p);
+  vec2 a = fract(p);
+  vec2 k = a*a*(3.0-2.0*a);
+  return mix(mix(h522(i),h522(i+vec2(1.0,0.0)),k.x),mix(h522(i+vec2(0.0,1.0)),h522(i+1.0),k.x),k.y);
+}
+float fb522(vec2 p) {
+  vec2 r = vec2(1.6*p.x-1.21*p.y,1.21*p.x+1.6*p.y)+7.0;
+  vec2 s = vec2(1.6*r.x-1.21*r.y,1.21*r.x+1.6*r.y)+3.0;
+  float signal522 = n522(p)*0.522+n522(r)*0.273+n522(s)*0.14;
+  if (uField.x>1.5) { signal522+=n522(s*2.11)*0.065; }
+  return signal522;
+}
+vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 light,vec3 sun,vec3 ambient,float mist,float bright) {
+  float kind = floor(-tint.w+0.001);
+  float opacity = clamp(fract(-tint.w)*1.05,0.0,1.0);
+  float t = uClimate.x;
+  vec3 rgb = tint.rgb;
+  if(kind<2.5) {
+    // Surface normals use multiple wave directions and raindrop rings.
+    if (face.y<0.9) {discard;}
+    float puddle = step(1.5,kind);
+    float edge = length(local522.xz*2.0)+puddle*(fb522(p.xz*3.4)*0.35-0.18);
+    if (puddle>0.5 && edge>1.0) {discard;}
+    vec2 st = p.xz;
+    float a = sin(dot(st,vec2(2.8,4.1))+t*1.76);
+    float b = sin(dot(st,vec2(6.3,-3.8))-t*2.1);
+    vec2 slope = vec2(a+b*0.45,b*0.61-a*0.26)*mix(0.12,0.019,puddle);
+    float weave = n522(st*7.2+t*0.43)-0.5;
+    slope+=vec2(weave,weave*-0.5)*0.075;
+    if(uField.w>0.05 && uField.x>0.5) {
+      vec2 grid = st*2.1;
+      float id = h522(floor(grid));
+      float phase = fract(t*1.35+id*19.0);
+      vec2 q = fract(grid)-(vec2(id,fract(4.9*id))*0.42+0.29);
+      float d = length(q);
+      float ring = sin(92.0*(d-phase*0.43))*max(0.0,1.0-abs(d-phase*0.43)*14.0);
+      slope+=q/max(0.001,d)*ring*(1.0-phase)*0.16*uField.w;
+    }
+    vec3 n = normalize(vec3(slope.x,1.0,slope.y));
+    vec3 v = normalize(eye-p);
+    vec3 ray = reflect(-v,n);
+    float fresnel = pow(1.0-clamp(dot(n,v),0.0,1.0),3.0);
+    vec3 sky = mix(fog,ambient*1.32,clamp(ray.y,0.0,1.0));
+    if (uField.x>1.5) {sky*=0.81+0.36*fb522(ray.xz/(0.22+abs(ray.y))*2.8+t*0.035);}
+    float shine = max(0.0,dot(ray,light));
+    float shore = smoothstep(0.85,1.0,edge)*puddle;
+    vec3 base = rgb*(ambient*0.72+sun*0.24)*(1.0+weave*0.19);
+    rgb=mix(base,sky,(0.28+0.61*fresnel)*(1.0-shore*0.68));
+    rgb+=sun*0.093*shore;
+    if (uField.x>1.5) {
+      float caustic = sin(st.x*12.0+t+weave)*cos(st.y*9.1-t*0.61+a);
+      rgb+=vec3(0.039,0.060,0.072)*smoothstep(0.66,1.0,caustic);
+    }
+    // Punctual highlights on puddles
+#ifdef LOCAL_LIGHTS_522
+    if(puddle>0.5 && uField.x>0.5){
+      for(int i=0;i<8;i++){
+        if(i>=uNL)break;
+        vec3 delta=uPL[i].xyz-p;
+        float d=length(delta)+0.0001;
+        float k=clamp(1.0-d/max(uPL[i].w,0.0001),0.0,1.0);
+        rgb+=uPC[i]*k*k*pow(max(0.0,dot(ray,delta/d)),14.0)*0.87;
+      }
+    }
+#endif
+    rgb+=sun*(pow(shine,150.0)*1.12+pow(shine,16.0)*0.12);
+    if(puddle<0.5) {rgb+=vec3(0.17,0.3,0.33)*smoothstep(1.15,1.59,a+0.7*b+weave*0.36);}
+    return vec4(mix(rgb,fog,mist)*bright,1.0);
+  }
+  if(kind<4.5) {
+    float height522 = local522.y+0.5;
+    if (kind<3.5 && abs(local522.x)>0.5-0.46*height522) {discard;}
+    float vein = 1.0-smoothstep(0.0,0.075,abs(local522.x));
+    rgb*=(0.56+0.6*height522+0.13*vein)*(ambient+sun*0.59);
+    return vec4(mix(rgb,fog,mist)*bright,1.0);
+  }
+  if(kind<5.5){
+    vec2 smokeUV = p.xz*1.6+p.xy*0.79+vec2(t*0.12,-t*0.31);
+    float depth522 = fb522(smokeUV+fb522(smokeUV*0.73));
+    float fill522 = 0.57+0.69*depth522+0.05*face.y;
+    return vec4(mix(rgb*fill522*(ambient*0.78+sun*0.54+0.1),fog,mist)*bright,1.0);
+  }
+  if(abs(face.z)<0.9) {discard;}
+  vec2 q = local522.xy*2.0;
+  float rad = length(q);
+  float alpha = opacity;
+  if(kind<12.5) {
+    if(rad>1.0){discard;}
+    vec2 uv = q*1.8+vec2(t*0.11,-t*0.24)+tint.rgb.xy*18.3;
+    float n = fb522(uv+0.5*n522(uv*2.4));
+    float profile = 1.0-smoothstep(0.19,1.0,rad);
+    alpha*=clamp(profile*(n*1.15+0.27)+profile*(1.0-profile)*(n-0.5)*1.9,0.0,1.0);
+    float scatter = clamp(0.62+0.18*q.y+0.42*n,0.25,1.25);
+    if (uField.x>1.5 && kind<10.5) {
+      // March four density slices through the interior of the smoke puff.
+      float transmit = 1.0;
+      for(int j=0;j<4;j++){
+        float h = float(j)*0.5-0.75;
+        float density = n522(uv*1.6+h*vec2(0.9,-0.6));
+        transmit*=1.0-clamp((density+0.25)*(1.0-rad*rad-h*h)*0.81,0.0,1.0);
+      }
+      scatter+=0.29*transmit-0.07;
+      alpha=max(alpha,opacity*(1.0-transmit));
+    }
+    rgb*=scatter*(ambient*0.75+sun*0.55+0.12);
+    if(kind>11.5) {
+      float tongues = n522(q*vec2(4.1,1.65)+vec2(t*0.36,-t*2.3));
+      float flame = clamp((1.0-rad)*1.13+n*0.38-q.y*0.16+0.48*(tongues-0.5),0.0,1.0);
+      alpha*=smoothstep(-0.35,0.23,flame+0.16-q.y*0.66);
+      rgb=mix(vec3(1.0,0.18,0.018),vec3(1.0,0.96,0.56),flame*flame);
+      alpha*=1.0-smoothstep(0.48,1.0,q.y);
+    }
+  } else if(kind<13.5){
+    alpha*=(1.0-q.y*q.y)*(1.0-q.x*q.x);
+  } else if(kind<15.5){
+    alpha*=1.0-smoothstep(0.12,1.0,rad);
+    if(kind>14.5){rgb*=1.22;}
+    if(kind<14.5 && uField.x>1.5) {
+      vec2 snowUV = abs(q);
+      float rib = min(snowUV.x,abs(snowUV.x*0.5-snowUV.y*0.866));
+      float crystal = 1.0-smoothstep(0.015,0.125,rib);
+      alpha=max(alpha*0.74,crystal*opacity*(1.0-smoothstep(0.65,1.0,rad)));
+    }
+  } else if(kind<16.5){
+    alpha*=1.0-smoothstep(0.02,0.12,abs(rad-0.83));
+  } else if(kind<17.5){
+    float toe = length((q-vec2(0.0,0.34))*vec2(1.17,1.54));
+    float heel = length((q+vec2(0.0,0.57))*vec2(1.5,2.6));
+    float tread = 0.55+0.45*smoothstep(0.0,0.25,fract(q.y*6.0));
+    alpha*=(1.0-smoothstep(0.78,1.0,min(toe,heel)))*tread;
+    rgb*=ambient+sun*0.39;
+  } else if(kind<18.5) {
+    alpha*=1.0-smoothstep(0.82,1.0,abs(q.y)+q.x*q.x);
+    rgb*=ambient+sun*(0.45+0.32*abs(q.x));
+  } else {
+    alpha*=1.0-smoothstep(0.32,1.0,rad);
+    rgb+=0.22*(1.0-rad);
+  }
+  if(alpha<0.009){discard;}
+  return vec4(mix(rgb,fog,mist)*bright,alpha);
+}
+`;
       const RendererGL = (() => {
         let gl = null,
           canvas = null,
@@ -5053,9 +5226,11 @@ in vec3 vNor; in vec3 vWorld; in vec4 vCol; in vec3 vLocal; in vec3 vScale; in v
 uniform vec3 uLight, uLightCol, uAmb, uGround, uFog, uCam; uniform float uFogD, uFlash, uBright;
 out vec4 o;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+${surface522}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-dist*uFogD),0.0,1.0);
+  if (m < -0.5) {o=env522(vWorld,vLocal,vLN,vCol,uCam,uFog,uLight,uLightCol,uAmb,f,uBright);return;}
   if(m > 6.9 && m < 7.5){ o = vec4(c*uBright, clamp((m - 7.0)/0.4, 0.0, 1.0)); return; }   // v5.3 light beam (laser)
   if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
     vec3 gc = c*(uAmb + uLightCol*max(dot(gn, uLight), 0.0)*0.8); gc = mix(gc, vec3(0.62,0.82,1.0), rim*0.55);
@@ -5207,6 +5382,7 @@ void main(){
         }
         const layers = {
           static: new Layer(4096),
+          env: new Layer(2048),
           dynamic: new Layer(8192),
           viewmodel: new Layer(256),
           vmGlass: new Layer(64), // v4.7 see-through parts of the weapon in hand
@@ -5266,6 +5442,7 @@ void main(){
             gl.useProgram(p);
             for (const n of [
               "uVP",
+              "uClimate","uField",
               "uLight",
               "uLightCol",
               "uAmb",
@@ -5312,6 +5489,8 @@ void main(){
             mView(V, c.x, c.y, c.z, c.yaw, c.pitch, c.roll || 0);
             mMul(VP, P, V);
             gl.uniformMatrix4fv(U.uVP, false, VP);
+            gl.uniform4fv(U.uClimate, f.climate);
+            gl.uniform4fv(U.uField, f.field);
             gl.uniform3fv(U.uLight, L.dir);
             gl.uniform3fv(U.uLightCol, L.color);
             gl.uniform3fv(U.uAmb, L.ambient);
@@ -5337,6 +5516,15 @@ void main(){
               gl.depthFunc(gl.LEQUAL);
               ghL.draw();
               gl.depthFunc(gl.LESS);
+              gl.depthMask(true);
+              gl.disable(gl.BLEND);
+            }
+            if (layers.env.n) {
+              gl.enable(gl.BLEND);
+              gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+              gl.depthMask(false);
+              layers.env.upload(true);
+              layers.env.draw();
               gl.depthMask(true);
               gl.disable(gl.BLEND);
             }
@@ -5371,10 +5559,11 @@ void main(){
           },
           stats() {
             return {
-              objects: layers.static.n + layers.dynamic.n + layers.viewmodel.n,
+              objects: layers.static.n + layers.dynamic.n + layers.env.n + layers.viewmodel.n,
               calls:
                 (layers.static.n > 0) +
                 (layers.dynamic.n > 0) +
+                (layers.env.n > 0) +
                 (layers.viewmodel.n > 0),
               width,
               height,
@@ -5419,7 +5608,7 @@ void main(){
         function selectOceanliner(enabled) {
           oceanRequested = !!enabled;
           if (!enabled || oceanScene) return;
-          import("./src/maps/oceanliner/OceanlinerMap.js")
+          import("./src/maps/oceanliner/OceanlinerMap.js?v=522")
             .then(m => {
               const result = m.createOceanliner(THREE);
               oceanScene = result.scene;
@@ -5701,6 +5890,7 @@ in vec3 vNor; in vec3 vWorld; in vec4 vCol; in vec3 vLocal; in vec3 vScale; in v
 uniform vec3 uLight, uLightCol, uAmb, uGround, uFog, uCam; uniform float uFogD, uFlash, uBright;
 uniform float uDetail, uShadowOn, uSpec, uSoft; uniform mat4 uLVP; uniform sampler2DShadow uShadow; uniform vec2 uSTex;
 uniform vec4 uPL[8]; uniform vec3 uPC[8]; uniform int uNL;
+#define LOCAL_LIGHTS_522
 out vec4 o;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
 float h1(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -5717,9 +5907,11 @@ float shadowF(vec3 n, float ndl){
   for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s += textureLod(uShadow, vec3(p.xy + vec2(float(i),float(j))*uSTex*1.3*uSoft, z), 0.0);
   return s/9.0;                                                          // 9 hardware-filtered taps = soft edges
 }
+${surface522}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
+  if (m < -0.5) {o=env522(vWorld,vLocal,vLN,vCol,uCam,uFog,uLight,uLightCol,uAmb,f,uBright);return;}
   if(m > 6.9 && m < 7.5){ o = vec4(c*uBright, clamp((m - 7.0)/0.4, 0.0, 1.0)); return; }   // v5.3 light beam (laser)
   if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
     vec3 gc = c*(uAmb + uLightCol*max(dot(gn, uLight), 0.0)*0.8); gc = mix(gc, vec3(0.62,0.82,1.0), rim*0.55);
@@ -5749,15 +5941,22 @@ void main(){
   if(!smoothM) c *= mix(0.72,1.0,smoothstep(0.0,0.045,e));
   float ndl = smoothM ? max((dot(n,uLight)+0.18)/1.18,0.0) : max(dot(n,uLight),0.0);
   float sh = (uShadowOn > 0.5 && ndl > 0.0) ? shadowF(n, ndl) : 1.0;
+  float wet522 = n.y>0.96 && abs(vWorld.y)<0.009 ? uClimate.z : 0.0;
+  if(wet522>0.01) {
+    wet522*=0.48+0.52*n522(vWorld.xz*0.72);
+    c*=1.0-wet522*0.35;
+  }
   vec3 amb = mix(uGround,uAmb,n.y*0.5+0.5)*1.08;                         // slightly brighter fill = clean look
   vec3 lit = c*(uLightCol*ndl*sh + amb) + c*uFlash;
   vec3 V = normalize(uCam-vWorld); vec3 H = normalize(uLight+V);
+  if(wet522>0.01)lit+=wet522*(uFog*0.28*pow(1.0-clamp(V.y,0.0,1.0),2.0)+uLightCol*pow(max(dot(n,H),0.0),110.0)*sh*0.42);
   lit += uLightCol*pow(max(dot(n,H),0.0),40.0)*uSpec*sh*ndl;            // subtle sheen
   if(smoothM) lit += c*uAmb*0.35*pow(1.0-max(dot(n,V),0.0),2.5);         // soft rim light on rounded models
   for(int i=0;i<8;i++){
     if(i >= uNL) break;
     vec3 L = uPL[i].xyz - vWorld; float dl = length(L) + 1e-4; float a = clamp(1.0 - dl/uPL[i].w, 0.0, 1.0); a *= a;
     lit += c*uPC[i]*a*max(dot(n, L/dl)*0.75 + 0.25, 0.0);
+    if(wet522>0.01)lit+=uPC[i]*a*wet522*pow(max(dot(reflect(-V,n),L/dl),0.0),17.0);
   }
   o = vec4(tone(mix(lit,uFog,f))*uBright,1.0);
 }`;
@@ -5767,13 +5966,61 @@ uniform mat4 uLVP; out float vM;
 void main(){ vM = iCol.a; gl_Position = uLVP*(mat4(iM0,iM1,iM2,iM3)*vec4(position,1.0)); }`;
         const DEPTH_FS = `
 precision highp float; in float vM; out vec4 o;
-void main(){ if((vM > 0.5 && vM < 1.5) || (vM > 3.5 && vM < 4.5)) discard; o = vec4(1.0); }`; // glow / unlit (particles, neon, sky) cast no shadow
+void main(){ if(vM < 0.0 || (vM > 0.5 && vM < 1.5) || (vM > 3.5 && vM < 4.5)) discard; o = vec4(1.0); }`; // glow / unlit (particles, neon, sky) cast no shadow
         const SKY_VS = `
 in vec3 position; out vec2 vN;
 void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.9999, 1.0); }`;
         const SKY_FS = `
 precision highp float; in vec2 vN; out vec4 o;
 uniform mat4 uInv; uniform vec3 uCam, uHor, uZen, uSun, uSunCol; uniform float uSunK, uBright;
+uniform vec4 uClimate,uField;
+// Shared procedural material library. Climate = seconds, clouds, wetness, night.
+// Field = quality, wind X/Z, precipitation. Output is in the game's display space.
+float h522(vec2 p) {
+  vec3 q = fract(vec3(p.x,p.y,p.x) * 0.1031);
+  q += dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float n522(vec2 p) {
+  vec2 i = floor(p);
+  vec2 a = fract(p);
+  vec2 k = a*a*(3.0-2.0*a);
+  return mix(mix(h522(i),h522(i+vec2(1.0,0.0)),k.x),mix(h522(i+vec2(0.0,1.0)),h522(i+1.0),k.x),k.y);
+}
+float fb522(vec2 p) {
+  vec2 r = vec2(1.6*p.x-1.21*p.y,1.21*p.x+1.6*p.y)+7.0;
+  vec2 s = vec2(1.6*r.x-1.21*r.y,1.21*r.x+1.6*r.y)+3.0;
+  float signal522 = n522(p)*0.522+n522(r)*0.273+n522(s)*0.14;
+  if (uField.x>1.5) { signal522+=n522(s*2.11)*0.065; }
+  return signal522;
+}
+vec3 sky522(vec3 color522,vec3 ray,vec3 sun,vec3 warm,vec3 horizon) {
+  if (ray.y<=0.003 || uClimate.y<0.0) {return color522;}
+  vec2 skyUV = ray.xz/(ray.y+0.13);
+  vec3 result522 = color522;
+  if(uClimate.w>0.03){
+    vec2 star = skyUV*140.0;
+    float sparkle = h522(floor(star));
+    float core = 1.0-smoothstep(0.01,0.21,length(fract(star)-0.5));
+    result522+=vec3(0.78,0.88,1.0)*(core*smoothstep(0.955,1.0,sparkle)*uClimate.w);
+    result522+=vec3(0.81,0.87,1.0)*smoothstep(0.99932,0.99955,dot(ray,sun))*uClimate.w;
+  }
+  if(uClimate.y<0.01){return result522;}
+  vec2 p = skyUV*1.65+uField.yz*uClimate.x*0.027;
+  float a = fb522(p+fb522(p*0.48+0.015*uClimate.x)*0.65);
+  float b = n522(p*3.8+uClimate.x*0.014);
+  float cover = smoothstep(0.66-uClimate.y*0.58,0.90-uClimate.y*0.45,a+b*0.12);
+  float facing = max(dot(sun,ray),0.0);
+  vec3 lit = mix(horizon*0.73,vec3(0.93,0.97,1.0)*warm,clamp(0.32+0.69*a-0.46*uField.w,0.0,1.0));
+  if (uField.x>1.5) {
+    float shade = fb522(p+sun.xz*0.18+0.25);
+    lit+=warm*(a-shade)*0.28;
+    lit+=warm*(1.0-cover)*pow(facing,6.0)*0.65;
+  }
+  lit*=1.0-0.48*uClimate.w;
+  return mix(result522,lit,cover*smoothstep(0.005,0.14,ray.y));
+}
+
 ${TONE}
 void main(){
   vec4 p = uInv*vec4(vN, 1.0, 1.0); vec3 dir = normalize(p.xyz/p.w - uCam);
@@ -5782,6 +6029,7 @@ void main(){
   col += uHor*0.07*exp(-abs(y)*14.0);                                    // bright haze band at the horizon
   float s = max(dot(dir, uSun), 0.0);
   col += uSunCol*uSunK*(smoothstep(0.99935, 0.99965, s)*1.6 + pow(s, 64.0)*0.28 + pow(s, 7.0)*0.12);
+  col=sky522(col,dir,uSun,uSunCol,uHor);
   o = vec4(tone(col)*uBright, 1.0);
 }`;
         // ---- bloom: only emissive surfaces (neon, muzzle flash, fire, explosions, lamps) glow ----
@@ -5883,7 +6131,7 @@ void main(){
 }`;
         const POSTB_FS = `
 precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D tCol; uniform vec2 uTex; uniform float uFXAA, uSharp, uCA, uVig, uGrain, uTime;
+uniform sampler2D tCol; uniform vec2 uTex; uniform float uFXAA, uSharp, uCA, uVig, uGrain, uTime; uniform float uHeat522;
 uniform float uExp, uCon, uSat; uniform vec3 uLift, uGain, uBal; uniform float uSplit;
 uniform float uSc, uScR, uScRet, uScShK; uniform vec2 uScC, uScSh, uRes;   // v5.14 sniper scope lens
 float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -5911,6 +6159,11 @@ void main(){
   vec2 sp = cd*vec2(asp, 1.0) - uScC;
   float R = uScR*(0.86 + 0.14*uSc), rn = length(sp)/R;
   vec2 uv = vUv;
+  if(uHeat522>0.0 && uSc<=0.0){
+    float band=1.0-smoothstep(0.035,0.17,abs(cd.y));
+    float wave=sin(uv.x*54.0+uTime*1.64)*sin(uv.y*83.0+uTime*3.1);
+    uv.y+=band*wave*uHeat522*px*smoothstep(0.04,0.13,length(cd));
+  }
   if(uSc > 0.0 && rn < 1.05){
     // magnifier lens: the image is slightly compressed toward the rim (barrel distortion)
     vec2 lp = sp*(1.0 - 0.075*rn*rn);
@@ -5919,8 +6172,8 @@ void main(){
     c = vec3(texture(tCol, uv + off).r, samp(uv).g, texture(tCol, uv - off).b);
   } else if(uCA > 0.0){
     vec2 off = cd*dot(cd, cd)*uCA*0.06;
-    c = vec3(texture(tCol, vUv + off).r, samp(vUv).g, texture(tCol, vUv - off).b);
-  } else c = samp(vUv);
+    c = vec3(texture(tCol, uv + off).r, samp(uv).g, texture(tCol, uv - off).b);
+  } else c = samp(uv);
   if(uSharp > 0.0){
     vec3 n = texture(tCol, uv + vec2(uTex.x, 0.0)).rgb + texture(tCol, uv - vec2(uTex.x, 0.0)).rgb
            + texture(tCol, uv + vec2(0.0, uTex.y)).rgb + texture(tCol, uv - vec2(0.0, uTex.y)).rgb;
@@ -6016,7 +6269,7 @@ void main(){
           });
           matPB = fm(POSTB_FS, {
             tCol: { value: null }, uTex: { value: [1, 1] }, uFXAA: { value: 0 }, uSharp: { value: 0 }, uCA: { value: 0 },
-            uVig: { value: 0 }, uGrain: { value: 0 }, uTime: { value: 0 }, uExp: { value: 1 }, uCon: { value: 1 }, uSat: { value: 1 },
+            uVig: { value: 0 }, uGrain: { value: 0 }, uHeat522:{value:0}, uTime: { value: 0 }, uExp: { value: 1 }, uCon: { value: 1 }, uSat: { value: 1 },
             uLift: { value: [0, 0, 0] }, uGain: { value: [1, 1, 1] }, uBal: { value: [1, 1, 1] }, uSplit: { value: 0 },
             uSc: { value: 0 }, uScR: { value: 0.38 }, uScRet: { value: 0 }, uScShK: { value: 0 },
             uScC: { value: [0, 0] }, uScSh: { value: [0, 0] }, uRes: { value: [1, 1] },
@@ -6086,7 +6339,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           externalFog.color.setRGB(...f.fog.color);
           externalFog.density = f.fog.density;
-          applyExternalLights(f.quality); // v5.15
+          applyExternalLights(f.quality);
+          extSun.color.setRGB(...f.light.color);
+          extSun.position.set(...f.light.dir).multiplyScalar(46);
+          extAmbient.color.setRGB(...f.light.ambient).multiplyScalar(1.73); // v5.15
           const staticMesh = layers.static.mesh;
           const staticVisible = staticMesh?.visible;
           const oldAutoClear = renderer.autoClear;
@@ -6152,6 +6408,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           uFogD: { value: 0 },
           uFlash: { value: 0 },
           uBright: { value: 1 },
+          uClimate:{value:null}, uField:{value:null},
           uDetail: { value: 0 },
           uShadowOn: { value: 0 },
           uSpec: { value: 0.12 },
@@ -6212,6 +6469,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               this.scene.remove(this.mesh);
               this.mesh.geometry.dispose();
             }
+            // Separate geometry lifetime per layer, including the transparent pass.
+            const vertices = this.src ? null : new THREE.InterleavedBuffer(cubeBuf.array.slice(),6);
             const ib = new THREE.InstancedInterleavedBuffer(this.data, 20);
             ib.setUsage(THREE.DynamicDrawUsage);
             const g = new THREE.InstancedBufferGeometry();
@@ -6222,11 +6481,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             } else {
               g.setAttribute(
                 "position",
-                new THREE.InterleavedBufferAttribute(cubeBuf, 3, 0),
+                new THREE.InterleavedBufferAttribute(vertices, 3, 0),
               );
               g.setAttribute(
                 "normal",
-                new THREE.InterleavedBufferAttribute(cubeBuf, 3, 3),
+                new THREE.InterleavedBufferAttribute(vertices, 3, 3),
               );
             }
             for (let i = 0; i < 4; i++)
@@ -6262,6 +6521,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         const layers = {
           static: new TLayer(4096, world, 0),
+          env: new TLayer(2048, ghostScene, 2),
           dynamic: new TLayer(8192, world, 1),
           viewmodel: new TLayer(256, vmScene, 0),
           vmGlass: new TLayer(64, vmScene, 1), // v4.7 glass (transparent)
@@ -6435,6 +6695,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           U.uFog.value = f.fog.color;
           U.uFlash.value = f.flash || 0;
           U.uBright.value = f.brightness || 1;
+          U.uClimate.value=f.climate; U.uField.value=f.field;
         }
         let lastShadow = 0,
           lastLights = 0;
@@ -6443,14 +6704,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         let gpu = null, revision = 0, gpuShown = false, scale = 1;
         const glName = "three.js r" + THREE.REVISION + " · WebGL 2";
         function gpuActive() { return !!gpu && !oceanRequested && !externalWanted; }
-        function stopGPU(e) {
+        function releaseGPU() {
           gpu?.dispose();
           gpu = null;
           gpuShown = false;
           PP.hasPrev = false;
           pr = 0;
+        }
+        function stopGPU(e) {
+          releaseGPU();
           renderChoice.reason = String(e?.message || "GPU error").slice(0,140);
           console.warn("[WebGPU] Using WebGL 2", e);
+          if (Settings.built) Settings.rendererStatus();
         }
         const R = {
           get backend() {
@@ -6460,7 +6725,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if (gpu && !gpuActive()) return oceanRequested ? "Oceanliner uses WebGL 2" : "GLB map uses WebGL 2";
             return renderChoice.reason;
           },
-          async enableGPU(auto) {
+          releaseGPU,
+          async enableGPU(auto, lobbyOnly = false) {
+            if (gpu && (!auto || !gpu.software)) return;
+            if (gpu) {
+              releaseGPU();
+              renderChoice.reason = "Auto skipped software WebGPU";
+              return;
+            }
             const ac = new AbortController();
             let timer;
             try {
@@ -6470,11 +6742,17 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=522").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
-              gpu = await Promise.race([start, timeout]);
+              const candidate = await Promise.race([start, timeout]);
+              // A remote host may have started play while the shaders compiled.
+              if (lobbyOnly && G.state !== "menu") {
+                candidate.dispose();
+                return false;
+              }
+              gpu = candidate;
             } catch (e) {
               ac.abort();
               stopGPU(e);
@@ -6545,6 +6823,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 uSunCol: { value: [1, 1, 1] },
                 uSunK: { value: 1 },
                 uBright: { value: 1 },
+          uClimate:{value:null}, uField:{value:null},
               },
             });
             const sg = new THREE.BufferGeometry();
@@ -6609,6 +6888,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               matGhostPre = mk();
             matGhost.uniforms = matGhostPre.uniforms = matDyn.uniforms;
             matGhost.transparent = true;
+            layers.env.mat = matGhost;
             matGhost.depthWrite = false;
             matGhost.depthFunc = THREE.LessEqualDepth;
             matGhostPre.colorWrite = false;
@@ -6741,6 +7021,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
             }
             layers.dynamic.sync();
+            layers.env.sync();
             for (const k in shapeLayers) shapeLayers[k].sync();
             let ghostN = 0;
             for (const k in ghostLayers) {
@@ -6831,6 +7112,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               S2.uSunCol.value = L.color;
               S2.uSunK.value = f.sky.sun;
               S2.uBright.value = f.brightness || 1;
+          S2.uClimate.value=f.climate; S2.uField.value=f.field;
               renderer.render(skyScene, cam);
             } else {
               renderer.setClearColor(
@@ -6841,7 +7123,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             }
             renderMainWorld(f);
             syncedWeapons?.draw(renderer, cam, false);
-            if (ghostN) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
+            if (ghostN || layers.env.n) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
             // ---- 3b. bloom (emissive only) ----
             lastBloom =
               q.bloom === "low" || q.bloom === "high" ? q.bloom : "off";
@@ -6938,6 +7220,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               B.uVig.value = rp.vignette || 0;
               B.uGrain.value = rp.grain || 0;
               B.uTime.value = PP.t;
+              B.uHeat522.value=rp.heat522||0;
               B.uExp.value = rp.exposure ?? 1;
               B.uCon.value = (rp.contrast ?? 1) * lk.con;
               B.uSat.value = (rp.saturation ?? 1) * lk.sat;
@@ -6972,6 +7255,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 layers.static.n +
                 layers.dynamic.n +
                 layers.viewmodel.n +
+                layers.env.n +
                 shapeLayers.sphere.n +
                 shapeLayers.cyl.n +
                 shapeLayers.cone.n,
@@ -6992,7 +7276,21 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
 
       /* active backend (chosen at boot: Three.js by default, Classic as fallback / option) */
       let Renderer = RendererGL;
-      const renderChoice = { requested: "three", reason: "" };
+      const renderChoice = {
+        requested: "three", reason: "", source: "default", saved: null,
+        busy: false, dirty: false, storageError: false,
+      };
+      function rendererReport521() {
+        return {
+          rendererRequested: renderChoice.requested,
+          rendererSelected: S.renderer,
+          rendererSaved: renderChoice.saved,
+          rendererSource: renderChoice.source,
+          rendererPending: renderChoice.busy || S.renderer !== renderChoice.requested,
+          rendererStorageError: renderChoice.storageError,
+          rendererFallback: Renderer.fallbackInfo || renderChoice.reason || "",
+        };
+      }
     </script>
 
     <script>
@@ -7072,6 +7370,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         gyroSwap: false, // v4.0.1: swap horizontal <-> vertical
         difficulty: "normal",
         smart520: true,
+        weather522:"default", time522:"default", detail522:"high", ambient522:true, lightning522:false,
         adapt520: false,
         viewBob: true,
         camBob: true, // v4.6 camera bob + strafe tilt
@@ -7147,8 +7446,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           JSON.parse(localStorage.getItem("animalStrike.settings") || "{}") ||
           {};
         Object.assign(S, SAVED_S);
-      } catch (e) {}
-      const GAME_VERSION = "5.21"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+        if (!["low","medium","high","ultra"].includes(SAVED_S.detail522))
+          S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
+        renderChoice.saved = SAVED_S.renderer || null;
+      } catch (e) { renderChoice.storageError = true; }
+      const GAME_VERSION = "5.22"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -7695,6 +7997,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       ]);
       const GFX_PRESETS = {
         low: {
+          detail522: "low",
           post: false, // v5.13
           resScale: 0.6,
           particles: "low",
@@ -7708,6 +8011,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           bloom: "off",
         },
         medium: {
+          detail522: "medium",
           resScale: 0.8,
           particles: "medium",
           viewDist: "medium",
@@ -7720,6 +8024,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           bloom: "low",
         },
         high: {
+          detail522: "high",
           resScale: 1,
           particles: "high",
           viewDist: "far",
@@ -7732,6 +8037,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           bloom: "high",
         },
         ultra: {
+          detail522: "ultra",
           resScale: 1.25,
           particles: "high",
           viewDist: "far",
@@ -7879,7 +8185,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       function saveSettings() {
         try {
           localStorage.setItem("animalStrike.settings", JSON.stringify(S));
-        } catch (e) {}
+          renderChoice.saved = S.renderer;
+          renderChoice.storageError = false;
+        } catch (e) { renderChoice.storageError = true; }
       }
 
       const canvas = $("game");
@@ -11555,6 +11863,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (n > w * 0.6) back < 0 ? (back = z) : (front = z);
         }
         if (back < 0 || front < 0) return;
+        W.front522=front;
         let whX = -1;
         for (let x = 2; x < w - 2 && whX < 0; x++) {
           let n = 0;
@@ -11947,7 +12256,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               const col = pal[(x * 3 + z * 5) % pal.length];
               b.box(mx, 1.45, mz, CS, 2.9, CS, col, 3);
             } else if (c === "w") {
-              b.box(mx, -0.35, mz, CS, 0.1, CS, th.water || [0.1, 0.3, 0.5], 0);
+              b.box(mx, -0.13, mz, CS, 0.1, CS, th.water || [0.1, 0.3, 0.5], -1);
             } else if (c === "P") {
               b.box(mx, 1.6, mz, 0.5, 3.2, 0.5, [0.38, 0.26, 0.14], 3);
               b.box(mx, 3.6, mz, 2.6, 1.2, 2.6, [0.18, 0.42, 0.15], 0);
@@ -12357,41 +12666,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
             }),
           );
-        }
-        const cxm = (w * CS) / 2,
-          czm = (h * CS) / 2;
-        if (S.skyDecor && th.sky2 === "clouds")
-          for (let k = 0; k < 16; k++) {
-            const a = (k / 16) * TAU + rand(-0.2, 0.2),
-              d = rand(40, 90) * Math.max(1, (Math.max(w, h) * CS) / 70);
-            b.box(
-              cxm + Math.cos(a) * d,
-              rand(30, 45),
-              czm + Math.sin(a) * d,
-              rand(8, 18),
-              rand(1.5, 3),
-              rand(6, 12),
-              [1, 1, 1].map((q) => q * 0.97),
-              4,
-            );
-          }
-        if (S.skyDecor && th.sky2 === "stars") {
-          for (let k = 0; k < 160; k++) {
-            const a = rand(0, TAU),
-              e = rand(0.25, 1.3),
-              d = 120;
-            b.box(
-              cxm + Math.cos(a) * Math.cos(e) * d,
-              Math.sin(e) * d,
-              czm + Math.sin(a) * Math.cos(e) * d,
-              0.5,
-              0.5,
-              0.5,
-              [1, 1, 0.9],
-              4,
-            );
-          }
-          b.box(cxm + 50, 70, czm - 60, 8, 8, 8, [0.95, 0.95, 0.85], 4);
         }
         Renderer.commitStatic();
       }
@@ -16863,13 +17137,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       };
       // bullet impact: particles + sound per surface (+ bullet hole on hard surfaces)
       function gfImpact(x, y, z, nx, ny, nz, decalOk, cell) {
-        const m = gfMatAt(x, y, z, cell);
+        const m = y<0.12 && cell!==-2 && Env522.surface(x,z,y) ? "water" : gfMatAt(x,y,z,cell);
+        if (m) Env522.impact(x,y,z,m);
         if (!m) return;
         const D = GF_IMP[m],
           q = Perf517.particles().mul,
           n = Math.max(1, Math.round(D[0] * q)),
           col = D[1] || (W.theme.wall || [0.7, 0.7, 0.7]).map((v) => v * 0.85),
-          wy = m === "water" ? -0.3 : y;
+          wy = m === "water" ? Env522.waterY(x,z) : y;
         for (let i = 0; i < n; i++) {
           const sp = D[2] * rand(0.5, 1.2),
             up = m === "water" ? rand(1.2, 2.2) : rand(0.2, 1);
@@ -16962,7 +17237,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         );
       }
       function gfStep(a, kind) {
-        Snd.play((kind === "land" ? "ld_" : "st_") + gfFootMat(a), a.x, a.z);
+        Snd.play((kind === "land" ? "ld_" : "st_") + (Env522.surface(a.x,a.z,a.y) ? "water" : gfFootMat(a)), a.x, a.z);
       }
       // ---- low ammo: quiet click on every shot below 25 % · ammo turns yellow, then red
       function gfAmmoCls(a, w, mag) {
@@ -17001,6 +17276,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         h.style.top = oy ? `calc(50% + ${oy.toFixed(1)}px)` : "50%";
       }
       function tracer(x0, y0, z0, x1, y1, z1, col, life, w) {
+        if(typeof Env522!=="undefined") Env522.trail(x0,y0,z0,x1,y1,z1);
         const tr = tracerPool.take(80);
         tr.x0 = x0; tr.y0 = y0; tr.z0 = z0;
         tr.x1 = x1; tr.y1 = y1; tr.z1 = z1;
@@ -18075,34 +18351,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             continue;
           }
           if (a.type !== "fire") continue;
-          if (Math.random() < dt * 22)
-            particle(
-              a.x + rand(-1, 1) * a.r * 0.8,
-              a.y + 0.3,
-              a.z + rand(-1, 1) * a.r * 0.8,
-              rand(-0.3, 0.3),
-              rand(1.5, 3),
-              rand(-0.3, 0.3),
-              0.6,
-              0.18,
-              Math.random() < 0.5 ? [1, 0.5, 0.1] : [1, 0.85, 0.3],
-              1,
-              -1,
-            );
-          if (Math.random() < dt * 6)
-            particle(
-              a.x + rand(-1, 1) * a.r * 0.6,
-              a.y + 1.2,
-              a.z + rand(-1, 1) * a.r * 0.6,
-              0,
-              1.2,
-              0,
-              1.4,
-              0.5,
-              [0.25, 0.22, 0.2],
-              0,
-              -0.5,
-            );
+          // Fire, sparks and rising smoke now share the procedural atmosphere pass.
           if (visualOnly) continue;
           a.tick -= dt;
           if (a.tick > 0) continue;
@@ -18196,6 +18445,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         return Math.atan((v * v - Math.sqrt(disc)) / (g * d)) - 0.14;
       }
       function drawArea(b, ar) {
+        if(Env522.area(b,ar))return;
         const rng = seeded(ar.id * 7919 + 13);
         if (ar.type === "smoke" || ar.type === "toxic") {
           const tox = ar.type === "toxic";
@@ -18306,6 +18556,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
       }
       function explodeFx(x, y, z, big) {
+        if(typeof Env522!=="undefined") Env522.blast(x,y,z,big);
         Snd.play("explosion", x, z);
         FX.flash = Math.max(FX.flash, 1);
         FX.lights.push({
@@ -18326,10 +18577,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             clamp(1 - d / (big ? 60 : 22), 0, 1) * (big ? 1 : 0.6),
           );
         }
-        burst(x, y, z, 26, [1, 0.6, 0.12], 7, 0.32, 1, 2, 0.45);
-        burst(x, y, z, 18, [1, 0.9, 0.4], 4, 0.25, 1, 0, 0.3);
-        burst(x, y + 0.3, z, 16, [0.3, 0.3, 0.3], 3, 0.6, 0, -1.5, 1.4);
-        if (big) burst(x, y + 1, z, 60, [1, 0.55, 0.1], 14, 0.6, 1, 1, 0.8);
+        burst(x, y, z, 22, [1, 0.6, 0.12], 7, 0.10, 1, 2, 0.45);
+        burst(x, y, z, 18, [1, 0.9, 0.4], 4, 0.08, 1, 0, 0.3);
+        // Smoke belongs to Env522.blast. Keep the sharp voxel sparks.
+        if (big) burst(x, y + 1, z, 42, [1, 0.55, 0.1], 14, 0.18, 1, 1, 0.8);
       }
       function explode(x, y, z, owner, radius, maxDmg, wkey) {
         radius = radius || WEAPONS.bazooka.splash;
@@ -24486,7 +24737,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
 
       /* ---------------- Rendering ---------------- */
-      const SNOW = [];
       function cameraSetup() {
         const P = G.player;
         let x,
@@ -24671,7 +24921,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             s: d - pri,
           });
         };
-        for (const L of W.lights || []) add(L.x, L.y, L.z, L.c, L.k, L.r, 0);
+        for (const L of W.lights || []) add(L.x,L.y,L.z,L.c,L.k*(0.985+0.045*Math.sin(Env522.climate[0]*3.7+L.x+L.z)),L.r,0);
         for (const L of FX.lights) {
           const u = 1 - L.t / L.life;
           add(L.x, L.y, L.z, L.c, L.k * u * u, L.r, 40);
@@ -24726,18 +24976,1187 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (out.length > 8) out.length = 8;
         return out;
       }
+      // v5.22. Visual simulation only. Weather and footprints use a separate random
+      // stream. No FX are sent per frame, and nothing writes to combat or navigation.
+      const Env522 = (() => {
+        const weatherNames = {
+          default: "Map default",
+          clear: "Clear",
+          cloudy: "Cloudy",
+          fog: "Fog",
+          rain: "Rain",
+          storm: "Heavy rain",
+          snow: "Snow",
+          dynamic: "Changing",
+          random: "Random",
+        };
+        const times = {
+          default: "Map default",
+          morning: "Morning",
+          day: "Day",
+          afternoon: "Afternoon",
+          sunset: "Sunset",
+          night: "Night",
+          random: "Random",
+        };
+        const palettes = {
+          morning: [
+            [0.32, 0.66, 0.94],
+            [0.96, 0.83, 0.69],
+            [1, 0.84, 0.63],
+            [0.54, 0.59, 0.7],
+            [0.85, 0.44, -0.35],
+          ],
+          day: [
+            [0.28, 0.61, 0.94],
+            [0.77, 0.87, 0.96],
+            [1, 0.97, 0.89],
+            [0.55, 0.6, 0.68],
+            [0.35, 0.95, 0.15],
+          ],
+          afternoon: [
+            [0.24, 0.53, 0.86],
+            [0.92, 0.81, 0.66],
+            [1, 0.86, 0.67],
+            [0.54, 0.56, 0.65],
+            [-0.63, 0.65, 0.42],
+          ],
+          sunset: [
+            [0.24, 0.23, 0.5],
+            [0.93, 0.49, 0.31],
+            [1, 0.56, 0.27],
+            [0.47, 0.4, 0.52],
+            [-0.8, 0.26, -0.3],
+          ],
+          night: [
+            [0.033, 0.049, 0.14],
+            [0.13, 0.17, 0.31],
+            [0.43, 0.53, 0.81],
+            [0.31, 0.35, 0.51],
+            [-0.42, 0.68, 0.37],
+          ],
+        };
+        // cloud fraction, rain, snow, mist, storm
+        const fronts = {
+          clear: [0.11, 0, 0, 0, 0],
+          cloudy: [0.61, 0, 0, 0.1, 0],
+          fog: [0.76, 0, 0, 1, 0],
+          rain: [0.82, 0.57, 0, 0.33, 0],
+          storm: [1, 1, 0, 0.52, 1],
+          snow: [0.76, 0, 0.95, 0.37, 0],
+        };
+        const defaults = {
+          dust: "clear",
+          docks: "rain",
+          jungle: "fog",
+          snow: "snow",
+          neon: "rain",
+          valley: "cloudy",
+          mart: "cloudy",
+          library: "clear",
+          feedworks: "cloudy",
+          oceanliner: "clear",
+        };
+        const levels = ["low", "medium", "high", "ultra"],
+          climate = new Float32Array(4),
+          field = new Float32Array(4);
+        const unit = (v) => Math.max(0, Math.min(1, v)),
+          frac = (v) => v - Math.floor(v),
+          step = (v) => v * v * (3 - 2 * v);
+        const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k),
+          scale = (a, k) => a.map((v) => v * k);
+        const nearby = [],
+          spherePose = new Float32Array(16),
+          dice = seeded(522071),
+          actors = new Map(),
+          drops = [],
+          spare = [],
+          waves = [],
+          tracks = [],
+          flora = [],
+          pools = [],
+          motes = [],
+          stations = [];
+        const water = [0.67, 0.88, 1],
+          cream = [1, 0.94, 0.77],
+          snow = [0.94, 0.97, 1],
+          sand = [0.78, 0.61, 0.4],
+          dust = [0.56, 0.43, 0.3],
+          olive = [0.56, 0.49, 0.14],
+          smoke = [0.59, 0.61, 0.63],
+          spark = [1, 0.56, 0.11];
+        const hash = (v) => {
+          v = Math.imul(v ^ (v >>> 16), 0x7feb352d);
+          v = Math.imul(v ^ (v >>> 15), 0x846ca68b);
+          return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+        };
+        for (let i = 0; i < 1280; i++)
+          motes.push([hash(i * 5 + 1), hash(i * 5 + 2), hash(i * 5 + 3), hash(i * 5 + 4), hash(i * 5 + 5)]);
+        let grid = null,
+          poolCells = [],
+          q = 2,
+          t = 0,
+          wet = 0,
+          rain = 0,
+          flakes = 0,
+          wind = 0,
+          cam = [],
+          fx = null,
+          gpu = false,
+          zone = "",
+          storm = 0,
+          key = "",
+          time = "",
+          wx = "",
+          seed = 522,
+          menu = false,
+          active = 0,
+          stats = {},
+          wetCount = 0,
+          foliage = 0,
+          skyOff = false;
+        const sq = (x, z) => (x - cam[0]) ** 2 + (z - cam[2]) ** 2;
+        function cell(x, z) {
+          const i = Math.floor(x / CS),
+            j = Math.floor(z / CS);
+          return grid && inB(i, j) ? cellIdx(i, j) : -1;
+        }
+        function roof(i, x, z) {
+          return (
+            i < 0 ||
+            zone === "library" ||
+            zone === "feedworks" ||
+            W.theme?.indoor ||
+            W.lo[i] > 0 ||
+            W.hi2[i] > 0 ||
+            (zone === "mart" && z < (W.front522 + 1) * CS) ||
+            (zone === "oceanliner" && x > 32.8 && x < 71.2 && z > 7.3 && z < 24.7)
+          );
+        }
+        const poolY = () => (zone === "mart" ? 0.022 : 0.012);
+        function waterY(x, z) {
+          return W.ch?.[cell(x, z)] === "w" ? -0.077 : poolY();
+        }
+        function surface(x, z, y = 0) {
+          if (!grid || grid !== W.ch || y > 0.115 || y < -0.25) return false;
+          const i = cell(x, z);
+          if (i < 0) return false;
+          if (grid[i] === "w") return true;
+          const p = poolCells[i];
+          return !!(p && p.k > 0.12 && ((x - p.x) / p.rx) ** 2 + ((z - p.z) / p.rz) ** 2 < 0.98 * p.k * p.k);
+        }
+        function indexMap() {
+          grid = W.ch;
+          zone = W.themeKey;
+          poolCells = [];
+          flora.length = pools.length = stations.length = 0;
+          actors.clear();
+          tracks.length = waves.length = 0;
+          while (drops.length) spare.push(drops.pop());
+          if (!grid) return;
+          const green = ["jungle", "valley", "dust"].includes(zone) && W.mapName !== "Dust II";
+          for (let i = 0; i < grid.length; i++) {
+            const x = ((i % W.w) + 0.5) * CS,
+              z = (Math.floor(i / W.w) + 0.5) * CS,
+              c = grid[i],
+              r = hash(i + seed),
+              h = hash(i + 4821);
+            if ("Ppb".includes(c)) flora.push({ i, x, z, k: c, h, press: 0, kick: 0 });
+            if (zone === "feedworks" && c === "%") stations.push({ x, z, id: i });
+            if (!W.walk[i] || W.hm[i] > 0.01 || roof(i, x, z)) continue;
+            if (r < 0.175) {
+              const p = {
+                i,
+                x: x + 0.44 * (h - 0.5),
+                z: z + 0.4 * (hash(i + 31) - 0.5),
+                rx: 0.36 + 0.42 * h,
+                rz: 0.31 + 0.48 * hash(i + 71),
+                k: 0,
+                start: r * 3.4,
+              };
+              poolCells[i] = p;
+              pools.push(p);
+            } else if (green && r < (zone === "dust" ? 0.56 : 0.94)) {
+              const n = zone === "jungle" ? 4 : zone === "valley" ? 3 : 2;
+              for (let j = 0; j < n; j++) {
+                const a = i * 11 + j,
+                  scale = hash(a + 131);
+                flora.push({
+                  i,
+                  x: x + (hash(a + 2) - 0.5) * 1.62,
+                  z: z + (hash(a + 5) - 0.5) * 1.62,
+                  k: "g",
+                  h: scale,
+                  press: 0,
+                  kick: 0,
+                  blade: scale * (zone === "dust" ? 0.18 : 0.28) + 0.12,
+                  tint: scaleColor(zone, scale),
+                  angle: hash(a + 91) * TAU,
+                });
+              }
+            }
+          }
+          function scaleColor(k, f) {
+            return mix(
+              k === "dust" ? [0.43, 0.38, 0.14] : [0.12, 0.33, 0.09],
+              k === "dust" ? [0.85, 0.7, 0.32] : [0.56, 0.72, 0.23],
+              f,
+            );
+          }
+        }
+        function begin(dt, base) {
+          const room = Net.online ? Net.room : null,
+            now = performance.now() * 0.001;
+          menu = G.state === "menu";
+          const nextSeed = room?.seed522 || (OnlineUI.local ? Net.room?.seed522 : 0) || 522;
+          if (grid !== W.ch || nextSeed !== seed || key !== G.mode + menu) {
+            seed = nextSeed;
+            key = G.mode + menu;
+            indexMap();
+          }
+          t = menu
+            ? now
+            : Net.client && Net.clockInit
+              ? Math.min(Net.lastSnapT + 0.25, Math.max(Net.lastSnapT, now + Net.clockOff))
+              : G.time || 0;
+          q = Math.max(0, Math.max(0, levels.indexOf(S.detail522)) - Math.ceil(Perf517.step() / 1.6));
+          const request = room?.weather522 || S.weather522,
+            day = room?.time522 || S.time522;
+          const list = Object.keys(fronts);
+          // The offset is room-specific. A stride coprime to six visits every front.
+          const pick = (n) =>
+            list[(Math.floor(hash(seed) * list.length) + n * (hash(seed + 37) < 0.5 ? 1 : 5)) % list.length];
+          const interval = Math.floor(t / 75),
+            blend = step(unit(((t % 75) - 60) / 15));
+          wx =
+            request === "random"
+              ? pick(0)
+              : request === "dynamic"
+                ? pick(interval)
+                : Object.hasOwn(fronts, request)
+                  ? request
+                  : defaults[zone] || "clear";
+          time =
+            day === "random"
+              ? Object.keys(palettes)[Math.floor(hash(seed + 83) * 5)]
+              : Object.hasOwn(palettes, day)
+                ? day
+                : zone === "docks"
+                  ? "sunset"
+                  : "default";
+          const weather =
+            request === "dynamic" ? mix(fronts[wx], fronts[pick(interval + 1)], blend) : fronts[wx];
+          skyOff = !!base.indoor || zone === "library";
+          rain = skyOff ? 0 : weather[1];
+          flakes = skyOff ? 0 : weather[2];
+          storm = skyOff ? 0 : weather[4];
+          wet = unit(rain * 1.55);
+          wind = 0.72 + 0.34 * Math.sin(t * 0.53) + 0.19 * Math.cos(0.91 * t) + rain * 0.95;
+          const night = time === "night" || (time === "default" && base.sky2 === "stars");
+          climate.set([t % 32768, S.skyDecor && !skyOff ? weather[0] : -1, wet, night ? 1 : 0]);
+          field.set([q, wind * 0.86, wind * (0.38 + Math.sin(0.12 * t) * 0.33), rain]);
+          for (const p of pools) p.k = unit((wet - p.start) * 3.8);
+          if (skyOff) return base;
+          const th = { ...base },
+            p = palettes[time];
+          if (p) {
+            [th.sky, th.fog, th.sun, th.amb, th.sunDir] = p;
+            th.ground = scale(th.amb, 0.68);
+            th.sky2 = night ? "stars" : "clouds";
+          }
+          const cloud = weather[0],
+            mist = weather[3],
+            flash = S.lightning522 ? storm * unit(1 - Math.abs(((t + (seed % 11)) % 17) - 10) * 4) : 0;
+          const gray = night ? [0.16, 0.19, 0.29] : [0.58, 0.66, 0.73];
+          th.sky = mix(th.sky, gray, cloud * 0.62);
+          th.fog = mix(th.fog, gray, mist * 0.83);
+          th.fogD = Math.min(0.041, base.fogD + mist * 0.017);
+          th.sun = scale(th.sun, 1 - 0.44 * cloud + flash * 0.64);
+          th.amb = scale(th.amb, 1 - 0.06 * cloud + flash * 0.61);
+          th.sky = scale(th.sky, 1 + flash * 0.73);
+          return th;
+        }
+        function prepare(view) {
+          cam = view;
+          fx = Renderer.layers.env;
+          fx.reset();
+          gpu = Renderer.backend?.includes("WebGPU");
+          active = 0;
+          wetCount = foliage = 0;
+        }
+        // One instanced transparent layer. The integer part is the material and
+        // the fraction carries opacity. Local forward faces point toward the camera.
+        function sprite(k, x, y, z, w, h, col, alpha, yaw = cam[3], pitch = cam[4], roll = 0) {
+          if (!(w > 0.001 && h > 0.001 && alpha > 0.012) || fx.n >= 3584) return;
+          if (!gpu && (k === 14 || k === 15)) {
+            const d = Math.sin(t * 2.1 + x * 3 + z) * 0.087;
+            x += field[1] * d;
+            z += field[2] * d;
+          }
+          fx.box(x, y, z, w, h, 0.002, col, -k - unit(alpha) * 0.95, yaw, pitch, roll);
+          if (!gpu && k === 13) {
+            const d = (fx.n - 1) * 20,
+              v = fx.data;
+            v[d + 4] -= field[1] * v[d + 5] * 0.16;
+            v[d + 6] -= field[2] * v[d + 5] * 0.16;
+          }
+        }
+        function puff(k, x, y, z, vx, vy, vz, s, life, col, g = 0, alpha = 0.74) {
+          if (drops.length >= [90, 190, 380, 640][q]) return;
+          const a = spare.pop() || {};
+          a.k = k;
+          a.x = x;
+          a.y = y;
+          a.z = z;
+          a.dx = vx;
+          a.dy = vy;
+          a.dz = vz;
+          a.s = s;
+          a.life = life;
+          a.col = col;
+          a.g = g;
+          a.alpha = alpha;
+          a.age = 0;
+          a.rot = dice() * TAU;
+          drops.push(a);
+        }
+        function splash(x, z, strength) {
+          const y = waterY(x, z);
+          for (let i = 0; i < 1 + Math.min(2, q); i++)
+            puff(16, x, y + 0.007, z, 0, 0, 0, strength * (1.04 - 0.24 * i), 0.55 + 0.15 * i, water, 0, 0.88);
+          for (let j = 0; j < (3 + q * 2) * strength; j++) {
+            const ang = dice() * TAU,
+              v = (0.35 + dice()) * Math.sqrt(strength);
+            puff(
+              19,
+              x,
+              y + 0.03,
+              z,
+              Math.cos(ang) * v,
+              v * 2.38,
+              Math.sin(ang) * v,
+              0.033 + dice() * 0.048,
+              0.29 + v * 0.12,
+              water,
+              11,
+            );
+          }
+        }
+        function impulse(x, z, r, power) {
+          if (waves.length >= 36) waves.shift();
+          waves.push({ x, z, r, power, age: 0 });
+        }
+        function impact(x, y, z, m) {
+          if (!grid || sq(x, z) > 1600) return;
+          if (m === "water") {
+            splash(x, z, 1.15);
+            return;
+          }
+          if (y < 0.6 || m === "leaf") impulse(x, z, 1.25, 0.83);
+          const col = m === "snow" ? snow : m === "sand" ? sand : m === "leaf" ? olive : dust;
+          if (["leaf", "snow", "sand", "dirt", "stone"].includes(m))
+            for (let i = 0; i < q + 1; i++)
+              puff(
+                m === "leaf" ? 18 : 11,
+                x,
+                y + 0.08,
+                z,
+                dice() - 0.5,
+                0.4 + dice(),
+                dice() - 0.5,
+                0.18 + 0.27 * dice(),
+                0.42 + 0.32 * dice(),
+                col,
+                m === "leaf" ? 4 : 0,
+                0.66,
+              );
+        }
+        function blast(x, y, z, big) {
+          if (!grid || sq(x, z) > 3600) return;
+          const k = big ? 1.52 : 1;
+          impulse(x, z, 5 * k, 2);
+          if (y < 2 && surface(x, z)) splash(x, z, 3 * k);
+          if (y < 2) {
+            for (let j = 0; j < 6 + q * 4; j++) {
+              const a = j * 2.4,
+                dx = Math.sin(a) * k,
+                dz = Math.cos(a) * k;
+              const mat = zone === "snow" ? snow : zone === "dust" ? sand : dust;
+              const wetArea = surface(x, z);
+              if (wetArea)
+                puff(
+                  11,
+                  x + dx * 0.34,
+                  0.29,
+                  z + dz * 0.34,
+                  dx * 0.75,
+                  2.7 + dice() * 1.21,
+                  dz * 0.75,
+                  1.22,
+                  0.65,
+                  water,
+                  2,
+                  0.85,
+                );
+              else
+                puff(
+                  11,
+                  x + dx,
+                  0.15,
+                  z + dz,
+                  dx * 2.8,
+                  0.55 + dice() * 0.3,
+                  dz * 2.8,
+                  0.87 + dice(),
+                  0.93 + dice() * 0.37,
+                  mat,
+                  0,
+                  0.54,
+                );
+            }
+          }
+          for (let j = 0; j < 9 + q * 6; j++) {
+            const a = j * 2.4,
+              r = dice() * k,
+              dx = Math.sin(a) * r,
+              dz = Math.cos(a) * r;
+            puff(
+              12,
+              x + dx,
+              y + 0.09,
+              z + dz,
+              dx * 3,
+              1 + dice() * 3,
+              dz * 3,
+              k * 1.33,
+              0.25 + dice() * 0.36,
+              spark,
+            );
+            puff(
+              10,
+              x + dx,
+              y + 0.18,
+              z + dz,
+              dx * 2,
+              0.9 + dice() * 1.6,
+              dz * 2,
+              k * (1 + dice()),
+              1.2 + dice() * 1.3,
+              [0.23, 0.22, 0.21],
+              0,
+              0.55,
+            );
+            puff(15, x, y + 0.21, z, dx * 6, 3 + dice() * 5, dz * 6, 0.09, 0.35 + dice() * 0.65, spark, 10);
+          }
+        }
+        function trail(x, y, z, u, v, w) {
+          if (!grid || !Number.isFinite(u + v + w + x + y + z)) return;
+          const dx = u - x,
+            dy = v - y,
+            dz = w - z,
+            d = dx * dx + dz * dz;
+          if (d < 0.01) return;
+          if (v < 0.63) impulse(u, w, 1.1, 0.8);
+          if (q > 0 && Math.min(y, v) < 0.49) {
+            // Sample low, grazing trajectories only. Never cast a ray per blade.
+            const n = Math.min(10, Math.ceil(Math.sqrt(d) * 0.6));
+            for (let j = 1; j < n; j++) {
+              const f = j / n;
+              if (y + dy * f < 0.49 && sq(x + dx * f, z + dz * f) < 256)
+                impulse(x + dx * f, z + dz * f, 0.83, 0.41);
+            }
+          }
+          for (const ar of FX.areas) {
+            if (!["smoke", "toxic"].includes(ar.type)) continue;
+            const h = unit(((ar.x - x) * dx + (ar.z - z) * dz) / d),
+              px = x + h * dx,
+              py = y + dy * h,
+              pz = z + h * dz;
+            if (Math.hypot(ar.x - px, ar.z - pz) > ar.r || Math.abs(py - ar.y - 1.4) > 2.5) continue;
+            impulse(px, pz, 1.18, 0.56);
+            for (let j = 0; j < 2 + q; j++)
+              puff(
+                10,
+                px,
+                py,
+                pz,
+                (dx / Math.sqrt(d)) * 2 + dice(),
+                dice(),
+                (dz / Math.sqrt(d)) * 2 + dice(),
+                0.45,
+                0.46,
+                smoke,
+              );
+          }
+        }
+        function footsteps(dt) {
+          if (menu) return;
+          for (const a of G.actors) {
+            if (
+              !a.alive ||
+              isInvis(a) ||
+              a.ghost ||
+              a.clone ||
+              a.prop >= 0 ||
+              (G.mode === "ghost" && a.team === "T") ||
+              sq(a.x, a.z) > 32 * 32
+            ) {
+              actors.delete(a);
+              continue;
+            }
+            const on = !!a.onGround && Math.abs(a.y) < 0.12;
+            let f = actors.get(a);
+            if (!f || f.life !== a.spawnSeq || Math.hypot(a.x - f.x, a.z - f.z) > 3.5) {
+              f = { life: a.spawnSeq, x: a.x, z: a.z, stride: 0, side: 1, on, air: 0 };
+              actors.set(a, f);
+            }
+            const dist = Math.hypot(a.x - f.x, a.z - f.z),
+              impact = on && !f.on && f.air > 0.11;
+            f.on = on;
+            f.x = a.x;
+            f.z = a.z;
+            f.air = on ? 0 : f.air + dt;
+            if (!on) continue;
+            f.stride += dist;
+            const threshold = a.crouch ? 0.57 : a.walk ? 0.78 : 1.09;
+            if (!impact && f.stride < threshold) continue;
+            f.stride %= threshold;
+            f.side = -f.side;
+            const k = impact ? 1.7 : a.crouch ? 0.31 : a.walk ? 0.53 : 1,
+              angle = a.yaw || 0;
+            const x = a.x + 0.12 * f.side * Math.cos(angle),
+              z = a.z - 0.12 * f.side * Math.sin(angle),
+              m = gfFootMat(a);
+            impulse(a.x, a.z, 0.73 + 0.26 * k, k);
+            if (surface(a.x, a.z, a.y)) {
+              splash(a.x, a.z, k);
+              continue;
+            }
+            if (m === "sand" || m === "dirt" || m === "snow") {
+              const powder = m === "snow" ? snow : m === "sand" ? sand : dust;
+              if (S.decals && m !== "dirt") {
+                if (tracks.length >= 120) tracks.shift();
+                tracks.push({
+                  x,
+                  z,
+                  y: 0.016,
+                  angle,
+                  age: 0,
+                  col: m === "snow" ? [0.37, 0.52, 0.7] : [0.32, 0.2, 0.11],
+                  k,
+                });
+              }
+              if (wet < 0.45)
+                for (let i = 0; i < Math.max(1, q * k); i++)
+                  puff(
+                    11,
+                    x,
+                    0.085,
+                    z,
+                    dice() * 0.46 - 0.13,
+                    0.08 + dice() * 0.31,
+                    dice() * 0.31 - 0.15,
+                    0.29 * k + 0.12,
+                    0.48 + dice() * 0.34,
+                    powder,
+                    0,
+                    0.27 * k,
+                  );
+            }
+          }
+          for (const a of actors.keys()) if (!G.actors.includes(a)) actors.delete(a);
+        }
+        function drawFlora(b, dt) {
+          const range = [8, 12, 17, 22][q],
+            cap = [260, 680, 1550, 2850][q];
+          const chunks = nearby;
+          chunks.length = 0;
+          for (const f of flora) {
+            const d = sq(f.x, f.z);
+            if (d > (f.k === "g" ? range * range : 900)) continue;
+            f.d = d;
+            chunks.push(f);
+          }
+          chunks.sort((a, b) => a.d - b.d);
+          for (const f of chunks) {
+            const { x, z, h, k, d } = f;
+            const sway =
+              Math.sin(x * 0.52 + z * 0.33 + t * 2.14) + 0.53 * Math.cos(x * 1.23 - z * 0.4 + t * 3.67);
+            let push = 0;
+            if (d < 620) {
+              for (const a of actors.values()) {
+                if (!a.on) continue;
+                const dist = (x - a.x) ** 2 + (z - a.z) ** 2;
+                if (dist < 0.74) push = Math.max(push, 1 - dist / 0.74);
+              }
+              for (const w of waves) {
+                const v = (x - w.x) ** 2 + (z - w.z) ** 2;
+                if (v < w.r * w.r) push = Math.max(push, (1 - v / (w.r * w.r)) * w.power * (1 - w.age / 0.56));
+              }
+            }
+            const old = f.press;
+            if (k === "g" && push > 0.24 && h > 0.82 && old < 0.24) f.kick = 1;
+            f.kick = Math.max(0, f.kick - dt * 1.5);
+            f.press = Math.max(unit(push), f.press * Math.exp(-dt * 2.3));
+            if (k !== "g") {
+              const bush = k === "b",
+                pine = k === "p",
+                r = bush ? 0.71 : pine ? 1.08 : 1.24;
+              const tint = bush ? [0.31, 0.58, 0.17] : pine ? [0.13, 0.34, 0.26] : [0.25, 0.51, 0.13];
+              for (let j = 0; j < 5 + 3 * q; j++) {
+                const a = j * 2.399 + h,
+                  dx = Math.sin(a) * r,
+                  dz = Math.cos(a) * r,
+                  deflect = 0.052 * wind * sway + 0.18 * f.press;
+                b.box(
+                  x + dx + deflect,
+                  (bush ? 0.68 : pine ? 3.91 : 3.98) + Math.sin(a * 5) * r * 0.47,
+                  z + dz,
+                  r * 0.51,
+                  r * 0.37,
+                  r * 0.61,
+                  tint,
+                  -4,
+                  a,
+                  0.18 + deflect,
+                  0.15 * sway,
+                );
+              }
+              if (push > 0.15 && old < 0.15)
+                puff(18, x, bush ? 1 : 3.8, z, dice(), 0.5, dice() - 0.5, 0.19, 1.8, olive, 3);
+              continue;
+            }
+            if (foliage >= cap) continue;
+            const fade = unit((range - Math.sqrt(d)) * 0.55),
+              count = d < 49 ? 4 + q * 2 : d < 144 ? 3 + q : 3;
+            if (push > 0.24 && old < 0.24 && h > 0.48)
+              puff(18, x, 0.12, z, 0.38 + dice(), 0.85 + dice(), dice() - 0.5, 0.17, 0.84, f.tint, 4.2);
+            if (h > 0.82 && d < 110) {
+              const slide = Math.sin(f.kick * Math.PI);
+              sprite(
+                18,
+                x + 0.13 + 0.21 * slide,
+                0.016 + 0.16 * slide,
+                z + 0.11 * slide,
+                0.2,
+                0.092,
+                olive,
+                0.92,
+                f.angle + slide,
+                -Math.PI / 2 + 0.69 * slide,
+              );
+            }
+            for (let j = 0; j < count; j++) {
+              const an = f.angle + j * 2.4,
+                ca = Math.cos(an),
+                sa = Math.sin(an);
+              const height = f.blade * (0.82 + 0.23 * Math.cos(j * 1.55)) * fade;
+              const bend = 0.21 + 0.12 * Math.sin(j * 3.7) + wind * 0.14 * sway * ca + f.press * 1.01;
+              const len = height * (1 - 0.28 * f.press);
+              if (len < 0.008) continue;
+              const offset = 0.066 + 0.018 * j + Math.sin(bend) * len * 0.5;
+              b.box(
+                x + sa * offset,
+                len * Math.cos(bend) * 0.48,
+                z + ca * offset,
+                0.035 + 0.013 * h,
+                len,
+                0.011,
+                f.tint,
+                -3,
+                an,
+                bend,
+                0.12 * sway,
+              );
+              foliage++;
+            }
+          }
+        }
+        function area(b, ar) {
+          if (!fx || !["smoke", "toxic", "fire", "molotov", "incendiary"].includes(ar.type)) return false;
+          const fire = ar.type !== "smoke" && ar.type !== "toxic",
+            tox = ar.type === "toxic",
+            r = ar.r;
+          const grow = unit(ar.age / (fire ? 0.3 : 1.3)),
+            fade = unit((ar.dur - ar.age) / (fire ? 1 : 2)),
+            k = grow * fade;
+          if (k < 0.01) return true;
+          const random = seeded(13 + 7919 * ar.id);
+          if (fire) {
+            sprite(
+              14,
+              ar.x,
+              ar.y + 0.036,
+              ar.z,
+              r * 2.45,
+              r * 2.45,
+              [0.25, 0.08, 0.01],
+              0.91 * k,
+              0,
+              -Math.PI / 2,
+            );
+            for (let j = 0; j < 18 + 8 * q; j++) {
+              const a = j * 2.4,
+                l = Math.sqrt(random()) * r * 0.9,
+                h = k * (0.65 + random() * 0.68) * (0.78 + 0.3 * Math.sin(t * 8 + j));
+              const x = ar.x + Math.cos(a) * l,
+                z = ar.z + Math.sin(a) * l;
+              sprite(
+                12,
+                x + 0.11 * Math.sin(t * 6 + j),
+                ar.y + 0.44 * h,
+                z,
+                0.69,
+                h * 1.7,
+                spark,
+                0.94,
+                cam[3],
+                0,
+                0.15 * Math.cos(t * 7 + j),
+              );
+              if (j % 3 === 0) {
+                const phase = frac(t * 0.74 + j * 0.137);
+                sprite(15, x + phase * 0.45, ar.y + h + phase, z, 0.055, 0.14, spark, (1 - phase) * k);
+                sprite(
+                  10,
+                  x + phase * 0.7,
+                  ar.y + h + 0.8 * phase,
+                  z,
+                  1.05,
+                  1.3,
+                  [0.24, 0.22, 0.2],
+                  (1 - phase) * 0.3 * k,
+                );
+              }
+            }
+            return true;
+          }
+          const n = Math.min(95, Math.ceil(25 * (r / 3.7) ** 2)),
+            sz = Math.min(3.6, r * 0.73) * k;
+          // Quality-independent opaque interior and a feathered shader shell.
+          const near = sq(ar.x, ar.z) < (r + 3) ** 2;
+          for (let j = 0; j < n + q * 4; j++) {
+            const a = j * 2.399,
+              rad = Math.sqrt(random()) * 0.84 * r * grow,
+              c = 0.55 + 0.18 * random();
+            let x = ar.x + Math.sin(a) * rad,
+              z = ar.z + Math.cos(a) * rad;
+            const y = ar.y + (0.23 + random() * (r > 5 ? 3.9 : 2.7)) * (0.56 + 0.44 * k),
+              size = sz * (0.74 + 0.33 * random());
+            const tint = tox ? [c * 0.44, c + 0.05, c * 0.35] : [c, c, c + 0.025];
+            if (j < n) {
+              if (b.shape) {
+                const mat = spherePose;
+                mTRS(mat, x, y, z, 0, 0, 0, size, size * 0.92, size);
+                b.shape("sphere", mat, ...tint, -5);
+              } else b.box(x, y, z, size * 0.79, size * 0.77, size * 0.79, tint, -5, a);
+            }
+            if ((near && j % 3 !== 0) || (j % 2 && q < 2)) continue;
+            let dx = 0.1 * Math.cos(t + j),
+              dz = 0.083 * Math.sin(t * 0.63 + j);
+            for (const p of actors.values()) {
+              const dist = (p.x - x) ** 2 + (p.z - z) ** 2;
+              if (dist < 2.56) {
+                dx += (x - p.x) * 0.3;
+                dz += (z - p.z) * 0.3;
+              }
+            }
+            for (const w of waves) {
+              if ((w.x - x) ** 2 + (w.z - z) ** 2 < 3) {
+                dx += (x - w.x) * 0.19 * w.power;
+                dz += (z - w.z) * 0.19 * w.power;
+              }
+            }
+            const front = size * 0.54;
+            sprite(
+              10,
+              x + dx + front * Math.sin(cam[3]),
+              y + 0.075 * Math.sin(t + j) - front * Math.sin(cam[4]),
+              z + dz + front * Math.cos(cam[3]),
+              size * 1.93,
+              size * 1.87,
+              tint,
+              0.98 * k,
+            );
+          }
+          return true;
+        }
+        function air() {
+          const count = [150, 360, 780, 1250][q],
+            n = Math.round(count * (rain + flakes));
+          const span = [16, 21, 25, 30][q],
+            top = Math.max(9, cam[1] + 4);
+          const wrap = (v, c) => c + span * (frac((v - c) / span + 0.5) - 0.5);
+          if (S.weather)
+            for (let i = 0; i < n; i++) {
+              const isSnow = i >= Math.round(count * rain);
+              const [a, b, c, d, e] = motes[i];
+              const phase = frac(c + (t * (isSnow ? 1.28 + d : 13 + 6 * d)) / top),
+                y = top * (1 - phase);
+              const x = wrap(a * span + t * (isSnow ? 0.67 : 2.3) + 0.31 * Math.sin(c * 7 + t), cam[0]);
+              const z = wrap(b * span + t * (isSnow ? 0.36 : 0.83) + 0.26 * Math.sin(a * 3 + t), cam[2]),
+                id = cell(x, z);
+              if (roof(id, x, z) || sq(x, z) < 0.23) continue;
+              const ground = grid[id] === "w" ? -0.08 : W.hm[id];
+              if (y < ground) continue;
+              if (isSnow) {
+                const s = 0.037 + 0.049 * e;
+                sprite(14, x, y, z, s, s, snow, 0.62 + d * 0.35, cam[3], cam[4], d * 6 + t * 0.71);
+              } else {
+                sprite(13, x, y, z, 0.013 + 0.008 * e, 0.22 + 0.36 * d, water, 0.32 + 0.24 * c, cam[3], 0);
+                if (q > 0 && y - ground < 0.56 && ground < 0.1 && sq(x, z) < 100) {
+                  const v = (y - ground) / 0.56;
+                  sprite(
+                    16,
+                    x,
+                    ground < 0 ? -0.07 : 0.028,
+                    z,
+                    0.05 + 0.24 * v,
+                    0.05 + 0.24 * v,
+                    water,
+                    0.56 * (1 - v),
+                    0,
+                    -Math.PI / 2,
+                  );
+                  sprite(19, x, y * 0.23 + 0.05, z, 0.033, 0.078, water, 0.56);
+                }
+              }
+              active++;
+            }
+          if (!S.weather) return;
+          const sea = zone === "docks" || zone === "oceanliner",
+            inside = zone === "library" || zone === "mart" || zone === "feedworks";
+          const desert = zone === "dust",
+            jungle = zone === "jungle";
+          for (let i = 0; i < 20 + q * 36; i++) {
+            const [a, b, c, d, e] = motes[72 + i],
+              drift = t * (inside ? 0.047 : desert ? 0.95 : 0.24),
+              x = wrap(a * span + drift, cam[0]),
+              z = wrap(b * span + 0.54 * drift, cam[2]),
+              y = 0.19 + frac(c + t * 0.021) * (inside ? 4 : 3.4),
+              id = cell(x, z);
+            if (id < 0 || W.hm[id] > y || (!inside && roof(id, x, z))) continue;
+            if (!inside && rain > 0.25 && !jungle) continue;
+            if (desert && i % 6 === 0) {
+              const heat = W.mapName === "Dust II";
+              sprite(
+                11,
+                x,
+                0.28 + d * 0.32,
+                z,
+                heat ? 5 : 3.2,
+                0.55 + e,
+                sand,
+                (heat ? 0.19 : 0.1) * (0.64 + 0.36 * Math.sin(x + t)),
+              );
+            } else if (jungle && i % 5 === 0) {
+              sprite(11, x, 0.38 + d, z, 4, 1.57, [0.67, 0.78, 0.7], 0.12);
+            } else if (!sea) {
+              const leaf = (zone === "jungle" || zone === "valley") && i % 8 === 0;
+              const s = leaf ? 0.17 : 0.025 + 0.021 * e;
+              sprite(
+                leaf ? 18 : 15,
+                x,
+                leaf ? 0.12 + frac(c - 0.14 * t) * 4 : y,
+                z,
+                s,
+                s * (leaf ? 0.52 : 1),
+                leaf ? olive : cream,
+                (jungle ? 0.72 : 0.32) * (0.73 + 0.27 * Math.sin(3 * t + e * 6)),
+                cam[3],
+                cam[4],
+                t + d * 6,
+              );
+            }
+          }
+          if (sea)
+            for (let i = 0; i < 28 + q * 30; i++) {
+              const [a, b, c, d, e] = motes[420 + i],
+                x = wrap(a * span + t * 0.49, cam[0]),
+                z = zone === "oceanliner" ? (i % 2 ? -1 : 33) + Math.sin(t + a * 6) : wrap(b * span, cam[2]);
+              if (zone === "docks" && grid[cell(x, z)] !== "w") continue;
+              const f = frac(t * 0.51 + c),
+                y = (zone === "docks" ? 0 : -2) + f * (zone === "docks" ? 0.46 : 3.1);
+              sprite(11, x, y, z, 1.5 * d + 0.46, 0.46 + e, water, 0.28 * (1 - f));
+            }
+        }
+        function fixtures(b) {
+          if (zone === "feedworks") {
+            for (const s of stations) {
+              if (sq(s.x, s.z) > 900) continue;
+              for (let j = 0; j < 3 + q; j++) {
+                const a = frac(t * 0.42 + j / (3 + q) + s.id * 0.1);
+                sprite(
+                  10,
+                  s.x + a * 0.6,
+                  1.72 + a * 2.5,
+                  s.z,
+                  1.6 * a + 0.24,
+                  1.83 * a + 0.24,
+                  [0.74, 0.78, 0.8],
+                  0.27 * (1 - a),
+                );
+                const k = frac(t * 1.43 + j * 0.16);
+                if (Math.sin(s.id + t * 1.2) > 0.74)
+                  sprite(
+                    15,
+                    s.x + k,
+                    1.75 - 1.44 * k * k,
+                    s.z + 0.46 * Math.cos(j) * k,
+                    0.056,
+                    0.137,
+                    spark,
+                    1 - k,
+                  );
+              }
+            }
+          } else if (zone === "mart") {
+            for (let z = 7; z < W.front522 * CS; z += 12)
+              for (let x = 8; x < (W.w - 1) * CS; x += 14) {
+                if (sq(x, z) > 625 || W.hm[cell(x, z)] > 3.2) continue;
+                b.box(x, 4.61, z, 0.077, 1.52, 0.077, [0.21, 0.26, 0.32], 0);
+                b.box(x, 3.91, z, 0.29, 0.22, 0.29, cream, 1);
+                for (let j = 0; j < 3; j++) {
+                  const a = (j * TAU) / 3 + t * 4;
+                  b.box(
+                    x + 0.71 * Math.sin(a),
+                    3.94,
+                    z + 0.71 * Math.cos(a),
+                    0.21,
+                    0.046,
+                    1.3,
+                    [0.44, 0.49, 0.5],
+                    0,
+                    a,
+                    0,
+                    0.18,
+                  );
+                }
+              }
+          } else if (!skyOff && zone !== "oceanliner" && zone !== "neon") {
+            for (const side of [0, 1]) {
+              const x = side ? (W.w - 1) * CS - 1 : 1,
+                z = side ? 1 : (W.h - 1) * CS + 1;
+              b.box(x, WALL_H + 1.31, z, 0.075, 2.55, 0.075, [0.59, 0.57, 0.5], 0);
+              for (let j = 0; j < 10; j++) {
+                const phase = j * 0.69 - t * 4,
+                  h = j / 10;
+                b.box(
+                  x + 0.096 + j * 0.169,
+                  WALL_H + 2 - 0.21 * h + 0.071 * Math.sin(phase),
+                  z + 0.245 * h * Math.cos(phase) * wind,
+                  0.207,
+                  0.84,
+                  0.037,
+                  j === 2 ? cream : side ? [0.85, 0.17, 0.09] : [0.13, 0.5, 0.85],
+                  0,
+                  0.63 * Math.sin(phase) * h * wind,
+                  0.07 * h,
+                );
+              }
+            }
+          }
+          if (Renderer === RendererGL && S.skyDecor && !skyOff) {
+            for (let j = 0; j < 24; j++) {
+              const a = j * 2.4 + t * 0.002,
+                r = 58 + 18 * Math.sin(j);
+              sprite(
+                11,
+                cam[0] + Math.sin(a) * r,
+                31 + (j % 5),
+                cam[2] + Math.cos(a) * r,
+                43,
+                15,
+                snow,
+                0.14 + 0.54 * climate[1],
+                a,
+                0,
+              );
+            }
+          }
+        }
+        function advance(dt) {
+          for (let i = drops.length - 1; i >= 0; i--) {
+            const p = drops[i],
+              k = p.k;
+            p.age += dt;
+            if (p.age >= p.life || (p.g > 0 && p.y < -0.1)) {
+              const last = drops.pop();
+              if (i < drops.length) drops[i] = last;
+              spare.push(p);
+              continue;
+            }
+            const a = p.age / p.life;
+            p.x += dt * (p.dx + (k <= 11 ? 0.31 * wind : 0));
+            p.z += dt * p.dz;
+            p.dy -= dt * p.g;
+            p.y += dt * p.dy;
+            const s = p.s * (k <= 12 ? 0.48 + 1.54 * a : k === 16 ? 0.18 + 1.26 * a : 1);
+            if (k === 16) sprite(k, p.x, p.y, p.z, s, s, p.col, p.alpha * (1 - a), 0, -Math.PI / 2);
+            else
+              sprite(
+                k,
+                p.x,
+                p.y,
+                p.z,
+                s,
+                s * (k === 19 ? 1.64 : k === 18 ? 0.6 : 1),
+                p.col,
+                p.alpha * (1 - a * a),
+                cam[3],
+                cam[4],
+                k === 19 ? 0 : p.rot + p.age * (k === 18 ? 7 : 0.28),
+              );
+          }
+          for (let i = tracks.length - 1; i >= 0; i--) {
+            const p = tracks[i];
+            p.age += dt * (1 + wet * 3);
+            if (p.age >= 7 || !S.decals) {
+              tracks.splice(i, 1);
+              continue;
+            }
+            sprite(
+              17,
+              p.x,
+              p.y,
+              p.z,
+              0.185,
+              0.345,
+              p.col,
+              Math.min(1, p.k + 0.24) * 0.83 * unit((7 - p.age) / 3),
+              p.angle,
+              -Math.PI / 2,
+            );
+          }
+          for (let j = waves.length - 1; j >= 0; j--) if ((waves[j].age += dt) > 0.56) waves.splice(j, 1);
+        }
+        let audio = null,
+          lastAudio = -1;
+        function ambient() {
+          const ctx = Snd.ctx;
+          if (!ctx?.createBiquadFilter || !Snd.noise || ctx.state !== "running") return;
+          const now = ctx.currentTime,
+            play = S.ambient522 && G.audioOn && !menu && !document.hidden && G.state === "play";
+          if (!play && (!audio || !audio.on)) return;
+          if (play && audio?.on && now - lastAudio < 0.18) return;
+          lastAudio = now;
+          try {
+            if (!audio || audio.ctx !== ctx) {
+              const layer = (freq, rate, kind) => {
+                const src = ctx.createBufferSource(),
+                  filter = ctx.createBiquadFilter(),
+                  gain = ctx.createGain();
+                src.buffer = Snd.noise;
+                src.loop = true;
+                src.playbackRate.value = rate;
+                filter.type = kind;
+                filter.frequency.value = freq;
+                filter.Q.value = 0.55;
+                gain.gain.value = 0;
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(Snd.master);
+                src.start();
+                return gain.gain;
+              };
+              audio = {
+                ctx,
+                wind: layer(425, 0.71, "lowpass"),
+                rain: layer(3300, 1.04, "bandpass"),
+                wave: layer(860, 0.87, "lowpass"),
+              };
+            }
+            audio.on = play;
+            const outside = play ? (roof(cell(cam[0], cam[2]), cam[0], cam[2]) ? 0.15 : 1) : 0;
+            audio.wind.setTargetAtTime(outside * (0.029 + 0.026 * wind), now, 0.32);
+            audio.rain.setTargetAtTime(outside * 0.068 * rain, now, 0.25);
+            audio.wave.setTargetAtTime(
+              ["docks", "oceanliner"].includes(zone) ? outside * (0.069 + 0.036 * Math.sin(t * 1.43)) : 0,
+              now,
+              0.5,
+            );
+          } catch (e) {
+            audio = null;
+          }
+        }
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) ambient();
+        });
+        function draw(b, view, delta) {
+          const dt = !Net.online && G.paused && !menu ? 0 : Math.min(0.1, Math.max(0, delta || 0));
+          if (!grid) return;
+          footsteps(dt);
+          if (wet > 0.01)
+            for (const p of pools) {
+              if (p.k <= 0.12 || sq(p.x, p.z) > 50 ** 2) continue;
+              const col = zone === "neon" ? [0.24, 0.25, 0.46] : [0.26, 0.35, 0.39];
+              b.box(p.x, poolY() - 0.003, p.z, p.rx * 2 * p.k, 0.006, p.rz * 2 * p.k, col, -2);
+              wetCount++;
+            }
+          drawFlora(b, dt);
+          fixtures(b);
+          air();
+          advance(dt);
+          ambient();
+          stats = {
+            weather: skyOff ? "indoors" : wx,
+            time: skyOff ? "indoors" : time,
+            detail: levels[q],
+            rain: +rain.toFixed(2),
+            snow: +flakes.toFixed(2),
+            seed,
+            particles: fx.n,
+            precipitation: active,
+            grass: foliage,
+            puddles: wetCount,
+            footprints: tracks.length,
+            impulses: waves.length,
+            bursts: drops.length,
+            compute: !!gpu && fx.n > 0,
+          };
+        }
+        function heat() {
+          return q > 1 &&
+            W.mapName === "Dust II" &&
+            S.weather &&
+            !climate[3] &&
+            rain < 0.01 &&
+            flakes < 0.01 &&
+            wx === "clear"
+            ? 0.68
+            : 0;
+        }
+        return {
+          begin,
+          prepare,
+          draw,
+          area,
+          heat,
+          surface,
+          waterY,
+          impact,
+          blast,
+          trail,
+          climate,
+          field,
+          weatherNames,
+          times,
+          report: () => ({ ...stats }),
+        };
+      })();
+
       function renderScene(dt) {
         G.frameDt = dt;
         const vp = Renderer.resize(
             Math.min(window.devicePixelRatio || 1, 2) * Perf517.scale(),
           ),
           asp = vp.aspect,
-          th = W.theme || THEMES.dust;
+          th = Env522.begin(dt,W.theme || THEMES.dust);
         G.baseVFov =
           2 * Math.atan(Math.tan((S.fov * Math.PI) / 360) / Math.max(asp, 1.0));
         let cam;
         if (G.state === "menu") {
-          const t = performance.now() / 1000,
+          const t = Bench522.camera ?? performance.now() / 1000,
             c = mapCenter();
           cam = [
             c[0] + Math.cos(t * 0.1) * 22,
@@ -24756,6 +26175,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // ---- build this frame's scene (renderer-agnostic) ----
         const b = Renderer.layers.dynamic;
         Renderer.beginWeaponVisuals?.();
+        Env522.prepare(cam);
         b.reset();
         if (G.state !== "menu") {
           const P = G.player;
@@ -24786,6 +26206,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           drawWorldDynamic(b, dt, cam);
         }
+        Env522.draw(b,cam,dt);
         const vmOn = G.state === "play" && G.player && G.player.alive;
         if (vmOn) {
           const vb = Renderer.layers.viewmodel;
@@ -24797,6 +26218,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           sl = Math.hypot(...sd);
         Renderer.render({
           clear: th.sky,
+          climate:Env522.climate, field:Env522.field,
           camera: {
             x: cam[0],
             y: cam[1],
@@ -24835,6 +26257,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           real: S.post
             ? {
                 scope: scFx, // v5.14
+                heat522:Env522.heat(),
                 look: S.rLook,
                 exposure: S.exposure,
                 contrast: S.contrast,
@@ -24865,6 +26288,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           },
           lights: sceneLights(cam, dt),
         });
+        Bench522.tick?.();
       }
       function drawWorldDynamic(b, dt, cam) {
         const t = G.time;
@@ -25177,32 +26601,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   : [1, 0.85, 0.3],
               4,
               G.time,
-            );
-          }
-        }
-        if (S.weather && W.theme.snowfall) {
-          if (!SNOW.length)
-            for (let i = 0; i < 260; i++)
-              SNOW.push([rand(-25, 25), rand(0, 16), rand(-25, 25)]);
-          const visibleFlakes = Perf517.step() >= 3 ? 80 : Perf517.step() ? 160 : SNOW.length;
-          for (let i = 0; i < visibleFlakes; i++) {
-            const f = SNOW[i];
-            f[1] -= dt * 1.6;
-            f[0] += Math.sin(t + f[2]) * dt * 0.4;
-            if (f[1] < 0) {
-              f[1] = 16;
-              f[0] = rand(-25, 25);
-              f[2] = rand(-25, 25);
-            }
-            b.box(
-              cam[0] + f[0],
-              f[1],
-              cam[2] + f[2],
-              0.06,
-              0.06,
-              0.06,
-              [1, 1, 1],
-              4,
             );
           }
         }
@@ -25943,9 +27341,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               OnlineUI.exitLocal(true);
             } else leaveToMenu();
           };
-          $("sBack").onclick = () => {
+          $("sBack").onclick = async () => {
+            if (renderChoice.busy) return;
             saveSettings();
-            UI.showScreen(this.from || "online");
+            if (renderChoice.dirty && Settings.canApplyRenderer()) await Settings.applyRenderer();
+            if (UI.screen === "settings") UI.showScreen(this.from || "online");
           };
         },
         refresh() {},
@@ -27154,7 +28554,185 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.render();
         },
       };
+      // Measure actual submitted frames at the same menu viewpoint. This leaves
+      // renderer preference, the URL and saved settings unchanged.
+      const Bench522 = {
+        running: false,
+        stop: false,
+        camera: null,
+        last: [],
+        tick: null,
+        async start() {
+          if (this.running) {
+            this.stop = true;
+            return;
+          }
+          const output = $("benchResult522"),
+            button = $("bench522");
+          if (
+            renderChoice.busy ||
+            Net.room ||
+            G.state !== "menu" ||
+            !Renderer.enableGPU ||
+            !W.ch ||
+            MAPS[G.mapIdx]?.oceanliner ||
+            MAPS[G.mapIdx]?.visualGLB ||
+            MAPS[G.mapIdx]?.blender
+          ) {
+            output.textContent = "Open settings outside a room on a standard map using Three.js.";
+            return;
+          }
+          const initialGPU = Renderer.backend.includes("WebGPU"),
+            prior = renderChoice.reason;
+          const results = [],
+            state = [
+              innerWidth,
+              innerHeight,
+              W.ch,
+              S.resScale,
+              S.detail522,
+              S.fpsCap,
+              S.gfx,
+              S.weather,
+              S.post,
+            ];
+          const valid = () =>
+            !this.stop &&
+            UI.screen === "settings" &&
+            G.state === "menu" &&
+            !Net.room &&
+            !document.hidden &&
+            [innerWidth, innerHeight, W.ch, S.resScale, S.detail522, S.fpsCap, S.gfx, S.weather, S.post].every(
+              (v, i) => state[i] === v,
+            );
+          this.running = renderChoice.busy = true;
+          this.stop = false;
+          this.camera = performance.now() * 0.001;
+          button.textContent = "Cancel test";
+          Settings.rendererStatus();
+          let message = "";
+          try {
+            for (const target of [initialGPU, !initialGPU]) {
+              if (!valid()) throw Error("Test cancelled.");
+              if (target && !Renderer.backend.includes("WebGPU")) {
+                output.textContent = "Starting WebGPU…";
+                await Renderer.enableGPU(false, true);
+                if (!Renderer.backend.includes("WebGPU"))
+                  throw Error(renderChoice.reason || "WebGPU unavailable.");
+              }
+              if (!target && Renderer.backend.includes("WebGPU")) Renderer.releaseGPU();
+              const name = Renderer.backend;
+              output.textContent = "Sampling " + name + "…";
+              const values = [],
+                start = performance.now();
+              let prev = 0;
+              this.tick = () => {
+                const now = performance.now();
+                if (now - start < 720) return;
+                if (prev) values.push(now - prev);
+                prev = now;
+              };
+              while (performance.now() - start < 4000 || values.length < 4) {
+                if (!valid()) throw Error("Test cancelled.");
+                if (name !== Renderer.backend) throw Error("Renderer changed.");
+                if (performance.now() - start > 12000) throw Error("Insufficient samples.");
+                await new Promise((r) => setTimeout(r, 100));
+              }
+              this.tick = null;
+              values.sort((a, b) => a - b);
+              results.push({
+                renderer: name,
+                map: W.mapName,
+                frames: values.length,
+                fps: Math.round((values.length * 1000) / values.reduce((a, b) => a + b, 0)),
+                p95: +values[Math.ceil(values.length * 0.95) - 1].toFixed(1),
+              });
+            }
+          } catch (e) {
+            message = e.message;
+          } finally {
+            this.tick = null;
+            if (!initialGPU && Renderer.backend.includes("WebGPU")) Renderer.releaseGPU();
+            if (initialGPU && !Renderer.backend.includes("WebGPU") && G.state === "menu" && !Net.room)
+              await Renderer.enableGPU(false, true);
+            if (initialGPU === Renderer.backend.includes("WebGPU")) renderChoice.reason = prior;
+            else message += " Could not restore the original renderer.";
+            this.camera = null;
+            this.running = renderChoice.busy = false;
+            this.last = results;
+            button.textContent = "Compare WebGL 2 / WebGPU";
+            Settings.rendererStatus();
+            output.textContent = results
+              .map((r) => r.renderer + " · " + r.fps + " FPS · p95 " + r.p95 + " ms")
+              .concat(message)
+              .filter(Boolean)
+              .join("\n");
+          }
+        },
+      };
+
       const Settings = {
+        canApplyRenderer() {
+          return G.state === "menu" && !renderChoice.busy &&
+            !!Renderer.enableGPU && ["three", "auto", "webgpu"].includes(S.renderer);
+        },
+        rendererStatus() {
+          const label = $("render521");
+          if (!label) return;
+          const r = rendererReport521();
+          const button = $("applyRenderer521");
+          const retry = !!renderChoice.reason && ["webgpu","auto"].includes(S.renderer);
+          const canApply = this.canApplyRenderer();
+          const lines = ["Active · " + Renderer.backend];
+          if (r.rendererFallback) lines.push(r.rendererFallback);
+          if (r.rendererSource === "url") lines.push("URL override · " + r.rendererRequested);
+          if (r.rendererStorageError) lines.push("Browser storage unavailable. Changes apply to this tab only.");
+          if (renderChoice.busy) lines.push("Starting renderer…");
+          else if (r.rendererPending) {
+            lines.push(!Renderer.enableGPU || S.renderer === "classic"
+              ? "Classic changes require a page reload outside the room."
+              : canApply ? "Choose Apply renderer or Done to switch."
+                         : "Return to the lobby and apply this choice after the match.");
+          }
+          label.textContent = lines.join(" · ");
+          label.style.color = r.rendererPending || r.rendererFallback || r.rendererStorageError ? "#ffd37a" : "#79dfcb";
+          button.textContent = renderChoice.busy ? "Applying…" : retry && !r.rendererPending ? "Retry renderer" : "Apply renderer";
+          button.disabled = !canApply || !(retry || r.rendererPending || renderChoice.dirty);
+          $("s_renderer").disabled = $("sBack").disabled = $("sReset").disabled = renderChoice.busy;
+        },
+        async applyRenderer() {
+          if (!this.canApplyRenderer()) return;
+          const target = S.renderer;
+          const previous = { requested: renderChoice.requested, source: renderChoice.source, reason: renderChoice.reason };
+          renderChoice.busy = true;
+          renderChoice.dirty = false;
+          saveSettings();
+          this.rendererStatus();
+          try {
+            renderChoice.requested = target;
+            renderChoice.source = "settings";
+            renderChoice.reason = "";
+            if (target === "three") Renderer.releaseGPU();
+            else if (!window.isSecureContext || !navigator.gpu)
+              renderChoice.reason = window.isSecureContext ? "WebGPU unavailable" : "WebGPU needs HTTPS or localhost";
+            else if (await Renderer.enableGPU(target === "auto", true) === false) {
+              Object.assign(renderChoice, previous);
+              return;
+            }
+            // A deliberate Apply replaces only a temporary renderer override.
+            const url = new URL(location.href);
+            if (url.searchParams.has("renderer")) {
+              url.searchParams.delete("renderer");
+              try { history.replaceState(history.state, "", url); } catch {}
+            }
+          } catch (e) {
+            Renderer.releaseGPU();
+            renderChoice.reason = String(e?.message || "Renderer unavailable").slice(0,140);
+          } finally {
+            renderChoice.busy = false;
+            this.rendererStatus();
+          }
+        },
         fields: [
           [
             "Mouse",
@@ -27286,7 +28864,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 ],
               ],
               ["decals", "Bullet holes", "check"],
-              ["weather", "Weather (snow)", "check"],
+              ["detail522","Environment detail","select",[["low","Low"],["medium","Medium"],["high","High"],["ultra","Ultra"]]],
+              ["weather","Weather particles","check"],
+              ["ambient522","Wind, rain & surf audio","check"],
+              ["lightning522","Lightning flashes in storms","check"],
               ["skyDecor", "Clouds & stars", "check"],
               [
                 "shadows",
@@ -27326,7 +28907,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ],
               [
                 "renderer",
-                "Renderer (applies after reload)",
+                "Renderer",
                 "select",
                 [
                   ["three", "Three.js · WebGL 2 (default)"],
@@ -27517,11 +29098,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 if (type === "select")
                   inp = `<select id="s_${k}">${a.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>`;
                 h += `<label class="row"><span>${label}</span><span class="ctl">${inp}</span></label>`;
+                if (k === "renderer")
+                  h += '<div class="render-switch"><div id="render521" role="status"></div><button id="applyRenderer521" type="button">Apply renderer</button></div>';
               }
               if (sec === "Game feel")
                 h += '<div style="font-size:12px;line-height:1.55;color:#afc4db;padding:8px 0">Move forward and press Jump at a low obstacle to vault. Open ground keeps the normal jump. Foot IK follows steps when Character motion is on. Ghost hops and Prop Hunt keep their original movement.</div>';
               if (sec === "Graphics & FPS") {
-                h += '<div id="render521" style="font-size:12px;color:#79dfcb;line-height:1.5;overflow-wrap:anywhere"></div><div style="font-size:12px;line-height:1.5;color:#afc4db;padding:5px 0">WebGPU is experimental. Reload after changing renderer. Oceanliner and GLB maps use WebGL 2. Bloom, SSAO, motion blur and sun shafts require Three.js WebGL 2. F8 shows the active renderer.</div>';
+                h += '<div class="render-switch"><div id="benchResult522" role="status" style="white-space:pre-line">Compare frame times in this menu scene. Your FPS cap stays active.</div><button type="button" id="bench522">Compare WebGL 2 / WebGPU</button></div>';
+                h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:5px 0">WebGPU is experimental. Switch from the lobby. Classic requires a reload. Oceanliner and GLB maps use WebGL 2. Bloom, SSAO, motion blur and sun shafts require Three.js WebGL 2. F8 shows the active renderer.</div>';
                 h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:8px 0">Auto Performance uses Render scale as the upper limit. It lowers effects and resolution during sustained slowdowns, then restores them. Max FPS limits the target.</div>';
               }
               if (sec === "Realistic graphics (Three.js)")
@@ -27534,6 +29118,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             }
             h += `<div class="sec"><button id="sReset" class="ghost">Reset to defaults</button></div>`;
             $("sbody").innerHTML = h;
+            $("applyRenderer521").onclick = () => this.applyRenderer();
+            $("bench522").onclick=()=>Bench522.start();
             for (const [, list] of this.fields)
               for (const [k, , type] of list) {
                 const el = $("s_" + k);
@@ -27546,6 +29132,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                         : el.value;
                   if (type === "select" && v !== "" && !isNaN(+v)) v = +v;
                   S[k] = v;
+                  if (k === "renderer") renderChoice.dirty = true;
                   if (k === "gfx" && GFX_PRESETS[v])
                     Object.assign(S, GFX_PRESETS[v]);
                   else if (
@@ -27555,6 +29142,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                       "viewDist",
                       "decals",
                       "weather",
+                      "detail522",
                       "skyDecor",
                       "shadows",
                       "textures",
@@ -27577,8 +29165,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   )
                     buildStatic();
                   if (k === "decals" && !S.decals) FX.decals.length = 0;
-                  this.sync();
                   saveSettings();
+                  this.sync();
                 });
               }
             // v5.13 Realistic graphics presets
@@ -27647,6 +29235,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               TC.gyroStatus();
             };
             $("sReset").onclick = () => {
+              renderChoice.dirty = S.renderer !== DEFAULTS.renderer || renderChoice.requested !== DEFAULTS.renderer;
               Object.assign(S, DEFAULTS);
               Perf517.reset();
               TC.apply();
@@ -27661,10 +29250,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           TC.gyroStatus();
         },
         sync() {
-          const activeRender = $("render521");
-          if (activeRender) activeRender.textContent = "Active · " + Renderer.backend +
-            ((Renderer.fallbackInfo || renderChoice.reason) ? "  ·  " + (Renderer.fallbackInfo || renderChoice.reason) : "") +
-            (S.renderer !== renderChoice.requested ? "  ·  Reload to apply selection" : "");
+          this.rendererStatus();
           $("s_autoTarget").disabled = !S.autoPerf;
           $("s_footIK519").disabled = !S.animate519;
           $("s_smooth519").disabled = S.moveFeel==="classic";
@@ -30389,7 +31975,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               Net.pendingQuick = true;
               Net.send({
                 t: "quick",
-                smart520: S.smart520, difficulty: S.difficulty,
+                smart520: S.smart520, difficulty: S.difficulty, weather522:S.weather522, time522:S.time522,
                 mode: $("oMode").value,
                 map: -1,
                 bots: !!S.onlineBots,
@@ -31007,6 +32593,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               `<div class="pb-f"><label>Password (optional — locks the room)</label><input id="dPw" class="pb-in" maxlength="12" spellcheck="false" /></div>` +
               `<div class="pb-f"><label>Mode</label><div class="pb-step" id="dMode"></div></div>` +
               `<div class="pb-f"><label>Map</label><select id="dMap" class="pb-in"><option value="-1">Random map</option>${MAPS.map((m, i) => `<option value="${i}">${m.name}</option>`).join("")}</select></div>` +
+              `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div class="pb-f"><label for="dWeather522">Weather</label><select id="dWeather522" class="pb-in"></select></div>
+                <div class="pb-f"><label for="dTime522">Time of day</label><select id="dTime522" class="pb-in"></select></div>
+              </div>` +
               `<div class="pb-f"><label>Visibility</label><div class="pb-step" id="dPub"></div></div>` +
               `<div class="pb-f"><label>Bots</label><div class="pb-step" id="dBots"></div></div>`,
             [
@@ -31015,6 +32605,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 label: "Create",
                 go: true,
                 fn: () => {
+                  S.weather522=$("dWeather522").value||"default";
+                  S.time522=$("dTime522").value||"default";
+                  saveSettings();
                   if (st.type === "bot")
                     return void this.openLocal({
                       mode: st.mode,
@@ -31026,7 +32619,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   saveSettings();
                   const msg = {
                     t: "create",
-                    smart520: S.smart520, difficulty: S.difficulty,
+                    smart520: S.smart520, difficulty: S.difficulty, weather522:S.weather522, time522:S.time522,
                     mode: st.mode,
                     map: +$("dMap").value,
                     pub: st.pub,
@@ -31043,6 +32636,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ],
             "#dName",
           );
+          for(const [id,list,k] of [["dWeather522",Env522.weatherNames,"weather522"],["dTime522",Env522.times,"time522"]]){
+            $(id).innerHTML=Object.entries(list).map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join("");
+            $(id).value=Object.hasOwn(list,S[k])?S[k]:"default";
+          }
           const draw = () => {
             this.stepper(
               "dType",
@@ -31258,7 +32855,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           Net.online = false;
           Net.isHost = true;
           Net.room = {
-            code: "BOT",
+            code: "BOT", seed522:1+Math.floor((seeded(Math.floor(performance.now()*1000))())*2147483645), weather522:S.weather522, time522:S.time522,
             no: 0,
             name: o.name || "Training vs Bots",
             lock: false,
@@ -31310,6 +32907,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const me = r.players[0];
           switch (o.t) {
             case "cfg":
+              if(Object.hasOwn(Env522.weatherNames,o.weather522))S.weather522=r.weather522=o.weather522;
+              if(Object.hasOwn(Env522.times,o.time522))S.time522=r.time522=o.time522;
               if (MODE_NAMES[o.mode]) r.mode = o.mode;
               if (mapModeOk(o.map, r.mode)) r.map = o.map;
               if (!mapModeOk(r.map, r.mode)) r.map = randomModeMap(r.mode);
@@ -31608,6 +33207,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           $("lTeamRow").style.display = z ? "none" : "";
           // Room settings use the owner's choice even when another player hosts.
           const smart=L?S.smart520!==false:r.smart520!==false;
+          for(const [id,list,k] of [["lWeather522",Env522.weatherNames,"weather522"],["lTime522",Env522.times,"time522"]]){
+            const choice=L?S[k]:r[k];
+            this.stepper(id,Object.entries(list),Object.hasOwn(list,choice)?choice:"default",edit,v=>{
+              S[k]=v;saveSettings();
+              Net.send({t:"cfg",[k]:v});
+            });
+          }
           const canAdapt=L&&smart&&Bot520.autoModes.includes(r.mode);
           const choices=[["easy","Easy"],["normal","Normal"],["hard","Hard"]];
           if(canAdapt)choices.push(["auto","Adaptive"]);
@@ -36617,6 +38223,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {
+          v:"5.22", title:"Living environments", date:"2026-12-17",
+          items: [
+            "Room owners can choose weather and time of day. Changing weather transitions every 75 seconds. Try rain on Harbor Docks or dusk on Grand Valley.",
+            "Grass bends and recovers. Steps, landings and impacts disturb dust, leaves, snow and shallow puddles. Deep water remains blocked.",
+            "New skies, wet highlights, smoke, fire and environmental audio are generated in the game. Indoor areas shelter from rain.",
+            "Graphics & FPS includes environment detail and a menu benchmark. Check the active weather in F8. Lightning is optional."
+]
+        },
+        {
           v: "5.21", title: "Smart Respawn, Death Recap & MVP Showcase", date:"2026-12-17",
           items:[
             "TDM, Free For All and Counter Type now compare respawn points for space, exposure, nearby hazards and recent deaths. The respawn timer and protection are unchanged.",
@@ -40656,9 +42271,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       /* =================== BOOT =================== */
       (async function boot() {
         // URL overrides are temporary. A bad or stale preference must never block boot.
-        const raw = String(new URLSearchParams(location.search).get("renderer") || S.renderer || "three").toLowerCase();
-        const want = ["webgpu", "auto", "classic", "three"].includes(raw) ? raw : "three";
+        const override = new URLSearchParams(location.search).get("renderer")?.toLowerCase();
+        const supported = ["webgpu", "auto", "classic", "three"];
+        const fromURL = supported.includes(override);
+        const want = fromURL ? override : supported.includes(S.renderer) ? S.renderer : "three";
         renderChoice.requested = want;
+        renderChoice.source = fromURL ? "url" : renderChoice.saved === want ? "saved" : "default";
         let ok = false;
         if (want !== "classic") {
           try {
@@ -40734,7 +42352,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.21</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.22</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -40755,7 +42373,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             state: G.state, mode: G.mode, online: !!(typeof Net !== 'undefined' && Net.online),
             map: W.mapName || (MAPS[G.mapIdx] && MAPS[G.mapIdx].name) || 'unknown',
             fps: G.fps || 0, frameMs: Number((typeof perfMs === 'number' ? perfMs : 0).toFixed(2)),
-            rendererRequested: renderChoice.requested, rendererFallback: Renderer.fallbackInfo || renderChoice.reason || "",
+            ...rendererReport521(),
             renderer: rs.backend || 'unknown', resolution: [rs.width || 0, rs.height || 0],
             drawCalls: rs.calls ?? 0, triangles: rs.triangles ?? null, objects: rs.objects ?? 0,
             lights: rs.lights ?? null, shadows: rs.shadows ?? null,
@@ -40771,7 +42389,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           try {
             last = collect();
             const d = last;
-            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nRequested   ${d.rendererRequested}${d.rendererFallback ? "\nFallback    " + d.rendererFallback : ""}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
+            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nRequested   ${d.rendererRequested} (${d.rendererSource})\nSaved       ${d.rendererSaved || "default"}${d.rendererStorageError ? " (save failed)" : ""}\nSelected    ${d.rendererSelected}${d.rendererPending ? " (pending)" : ""}${d.rendererFallback ? "\nFallback    " + d.rendererFallback : ""}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
           } catch (e) { msg.textContent = 'Diagnostics unavailable: ' + e.message; }
         }
         panel.querySelector('#as-dev-close').addEventListener('click', () => toggle(false));
@@ -40783,7 +42401,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.21-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.22-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -40812,8 +42430,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             timestamp: new Date().toISOString(),
             state: G.state, mode: G.mode, online: !!safe(() => Net.online, false),
             map: W.mapName || 'unknown', fps: G.fps || 0,
-            renderer: rs.backend || "unknown", rendererRequested: safe(() => renderChoice.requested),
-            rendererFallback: safe(() => Renderer.fallbackInfo || renderChoice.reason, ""),
+            renderer: rs.backend || "unknown", ...safe(() => rendererReport521(), {}),
             resolution: [rs.width || 0, rs.height || 0], msaaSamples: rs.samples ?? null,
             gapMs: Math.round(gap), workMs: Math.round(work),
             drawCalls: rs.calls ?? null, triangles: rs.triangles ?? null,
@@ -40821,6 +42438,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             actors: safe(() => G.actors.length), audioState: audio(),
             shotTiming: ShotTiming.read(), network: Link518.report(),
             performance: Perf517.report(),
+            environment:safe(()=>Env522.report()),
             bots: safe(()=>({smart:Bot520.enabled(),level:Bot520.level(),
               adaptive:Bot520.adaptive(),adjustments:Bot520.stats().changes||0,rank:Bot520.stats().rank||0})),
             models: safe(() => Renderer.modelStats?.()),
@@ -40836,7 +42454,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.21]', type, e);
+            console.warn('[AnimalStrike v5.22]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -40888,12 +42506,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         function summary() {
           const sh = ShotTiming.read(), auto = Perf517.report();
           const models = safe(() => Renderer.modelStats?.());
-          return `${Link518.summary()}\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
+          const env=safe(()=>Env522.report(),{});
+          return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.21', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.22', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
-            current: snapshot(), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
+            current: snapshot(), benchmark:safe(()=>Bench522.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };
         }
         function resetGap() { prev = gap = 0; }

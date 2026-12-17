@@ -633,6 +633,8 @@ const cleanPw = (s) =>
   String(s || "")
     .replace(/[^\x21-\x7e]/g, "")
     .slice(0, 12);
+const WEATHER522 = ["default","clear","cloudy","rain","storm","snow","fog","dynamic","random"];
+const TIME522 = ["default","morning","day","afternoon","sunset","night","random"];
 function roomInfo(r) {
   return {
     code: r.code,
@@ -641,6 +643,7 @@ function roomInfo(r) {
     lock: !!r.pw,
     bots: r.bots !== false,
     smart520: r.smart520, difficulty:r.difficulty, ai520:AI_ENABLED,
+    weather522:r.weather522, time522:r.time522, seed522:r.seed522,
     kl: r.kl,
     br: r.br,
     zr: r.zr,
@@ -712,6 +715,9 @@ function createRoom(c, mode, map, pub, name, pw, bots, m) {
     pw: cleanPw(pw),
     bots: bots !== false,
     smart520: m.smart520!==false,
+    weather522:WEATHER522.includes(m.weather522)?m.weather522:"default",
+    time522:TIME522.includes(m.time522)?m.time522:"default",
+    seed522:crypto.randomInt(1,0x7fffffff),
     difficulty:["easy","normal","hard"].includes(m.difficulty)?m.difficulty:"normal",
     kl: pickOpt(m.kl, KL_OPTS, 40),
     br: pickOpt(m.br, BR_OPTS, 7),
@@ -999,7 +1005,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.20."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.22."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
@@ -1042,6 +1048,8 @@ function handle(c, m) {
       if (typeof m.pub === "boolean") r.public = m.pub;
       if (typeof m.bots === "boolean") r.bots = m.bots;
       if (typeof m.smart520 === "boolean") r.smart520=m.smart520;
+      if (WEATHER522.includes(m.weather522)) r.weather522=m.weather522;
+      if (TIME522.includes(m.time522)) r.time522=m.time522;
       if (["easy","normal","hard"].includes(m.difficulty)) r.difficulty=m.difficulty;
       if (KL_OPTS.includes(m.kl)) r.kl = m.kl;
       if (BR_OPTS.includes(m.br)) r.br = m.br;

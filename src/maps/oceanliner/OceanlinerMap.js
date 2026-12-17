@@ -116,7 +116,22 @@ export function createOceanliner(T, cfg = OCEANLINER_CONFIG) {
   });
   const ocean=add(oceanGeom,oceanMat,52,-2.6,16);ocean.frustumCulled=false;
   // Sky/horizon. Scene background uses the game's sky color; no external textures.
-  scene.background=new T.Color(0x82b7df);
+  scene.background=null; // Use the dynamic game sky without clearing the target.
   scene.fog=new T.FogExp2(0x8bbddc,.0018);
-  return {scene,update(time){oceanMat.uniforms.uTime.value=time;poolWater.material.opacity=.75+.04*Math.sin(time*1.5);}};
+  return {scene,update(time,f){
+    const u=oceanMat.uniforms;
+    u.uTime.value=f?.climate?.[0]??time;
+    const rain=f?.field?.[3]||0;
+    u.uWave.value=cfg.ocean.waveHeight*(1+.42*rain);
+    u.uFoam.value=cfg.ocean.foamIntensity*(1+.84*rain);
+    if(f?.light){
+      sun.color.setRGB(...f.light.color);
+      sun.position.set(...f.light.dir).multiplyScalar(120);
+      amb.color.setRGB(...f.light.ambient).multiplyScalar(1.67);
+      scene.fog.color.setRGB(...f.fog.color);
+      scene.fog.density=f.fog.density*.6;
+      u.uSun.value=cfg.ocean.sunReflection*f.light.color[0];
+      u.uColor.value.set(...cfg.ocean.waterColor).multiplyScalar(1-.47*f.climate[3]-.18*rain);
+    }
+    poolWater.material.opacity=.75+.04*Math.sin(time*1.5);}};
 }
