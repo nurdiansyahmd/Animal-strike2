@@ -165,6 +165,16 @@ async function checkSockets() {
     const aid=id(a),bid=id(b);
     b.run("G.score.T=7;G.actors.find(p=>p.remote).kills=4;Link518.force=true;Net.sendSnap()");
     await until(()=>a.run("G.score.T===7 && G.player.kills===4"),"score update");
+    // A partial encounter must survive a disconnect, resync and a host transfer.
+    b.run(`{
+      const p=G.player, t=G.actors.find(a=>a.remote);
+      assert(p.team!==t.team);
+      p.prot=t.prot=p.armor=t.armor=0;
+      damage(t,23,p,"ak17",false,1,0);
+      damage(p,15,t,"ak17",false,1,0);
+      Net.sendSnap();
+    }`);
+    await until(()=>a.run("G.player.book521?.[2]===23 && G.player.book521?.[4]===15"),"partial encounter");
     a.run("Net.ws.close()");
     await until(()=>a.run("Link518.reconnects===1 && Net.connected && Net.room?.players.some(p=>p.id===Net.myId && !p.away)") && b.run("Link518.force"),"owner reconnect");
     tick(b,6);
@@ -185,8 +195,30 @@ async function checkSockets() {
     assert.equal(b.run("G.actors.filter(x=>x.isPlayer).length"),1);
     assert(!a.run("JSON.stringify(Diag5161.report()).includes(Link518.ticket)"));
     console.log("Two real sockets and game clients: owner/host split, client reconnect, host reconnect, roles, score, identities and roster OK");
+    assert(a.run("G.player.book521[2]===23 && G.player.book521[4]===15"));
+    a.run(`{
+      const t=G.actors.find(a=>a.remote);
+      t.prot=0;t.armor=0;
+      damage(t,500,G.player,"ak17",false,1,0);
+      Net.sendSnap();
+    }`);
+    await until(()=>b.run("!!Recap521.current(G.player)"),"remote death recap after migration");
+    b.run(`{
+      const row=Recap521.current(G.player);
+      assert.equal(row[8],100); assert.equal(row[9],2); assert.equal(row[10],23);
+      Recap521.hud(G.player);
+      assert(!$("death521").hidden);
+    }`);
+    assert(!a.run("Recap521.current(G.player)"));
+    a.run("G.actors.find(a=>a.remote).deadT=3.02;simStep();Net.sendSnap()");
+    await until(()=>b.run("G.player.alive && !G.player.book521 && G.player.prot>0"),"smart respawn and clean book");
+    b.run('Recap521.hud(G.player);assert($("death521").hidden)');
     a.run("endMatch('T')");
     await until(()=>b.run("G.state==='over'"),"match end");
+    assert.equal(a.run("G.mvp521"),b.run("G.mvp521"));
+    assert.equal(a.run("G.mvp521"),a.run("G.player.id"));
+    assert(b.run('$("rMvp521").innerHTML.includes("MATCH MVP")'));
+    console.log("Live recap after reconnect and host migration, actual HP, respawn and synchronized MVP OK");
     a.run("backToRoom()"); b.run("backToRoom()");
     await until(()=>a.run("Net.room.state==='lobby'")&&b.run("Net.room.state==='lobby'"),"lobby");
     // Intentionally stop the host's simulation (socket stays open).
@@ -289,12 +321,14 @@ async function checkSockets() {
     absent.ctx.WebSocket=class {constructor(){throw Error("offline");}};
     absent.run("Net.ws.close()");
     await until(()=>retry && last.run("Net.room.players.some(p=>p.away)"),"hold slot");
-    last.run("G.score.T=17;endMatch('T')");
+    last.run("G.player.kills=20;G.score.T=17;endMatch('T')");
     await sleep(80);
     absent.ctx.WebSocket=WebSocket;
     retry();
     await until(()=>absent.run("G.state==='over' && !Link518.retry"),"resume during results");
     assert.equal(absent.run("G.score.T"),17);
+    assert.equal(absent.run("G.mvp521"),last.run("G.player.id"));
+    assert(absent.run('$("rMvp521").innerHTML.includes("MATCH MVP")'));
     console.log("Mid-match join and final scoreboard after a failed reconnect attempt OK");
     last.run("backToRoom()"); absent.run("backToRoom()");
     await until(()=>a.run("Net.room.state==='lobby'")&&b.run("Net.room.state==='lobby'"),"final lobby");

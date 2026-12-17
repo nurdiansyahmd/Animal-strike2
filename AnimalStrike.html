@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.20</title>
+    <title>Animal Strike · v5.21</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4276,6 +4276,97 @@
       .au-google + .au-sep {
         display: none !important;
       } /* v5.9: Email/Password only (no Google login) */
+      /* v5.21 · match highlights */
+      #death521 {
+        position:absolute;bottom:152px;left:50%;transform:translateX(-50%);
+        pointer-events:none;z-index:1;
+      }
+      #death521[hidden],#rDeath521:empty,#rMvp521:empty {display:none}
+      .d521-panel {
+        width:min(456px,92vw);padding:11px 16px 13px;border-radius:10px;
+        border:1px solid #465273;border-top:3px solid #ff775f;
+        background:linear-gradient(110deg,rgba(43,29,42,.98),rgba(11,20,35,.98) 66%);
+        box-shadow:0 10px 28px #0005;text-align:left;color:#f7faff;line-height:1.2;
+        font-variant-numeric:tabular-nums;
+      }
+      .d521-top,.d521-info,.m521,.m521-score {display:flex;align-items:center}
+      .d521-top {
+        gap:8px;color:#ffa795;font-weight:850;letter-spacing:1.35px;
+        font-size:10px;padding-bottom:8px;margin-bottom:9px;border-bottom:1px solid #ffffff21;
+      }
+      .d521-top .d521-life {margin-left:auto;font-weight:650;letter-spacing:.5px;color:#d0d9e9}
+      .d521-head {letter-spacing:.35px;color:#ffe0a1;padding:2px 5px;border-radius:3px;background:#714124}
+      .d521-info strong,.d521-info small,.d521-info span,.m521-main>* {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .d521-info small,.m521-score small {font-size:10px;letter-spacing:1px;font-weight:750;color:#adbed5}
+      .d521-info strong {font-weight:800;font-size:20px;margin:3px 0}
+      .d521-info span,.m521-main span {font-size:12px;color:#c8d7ea}
+      .d521-name,.m521-main {flex:1;min-width:0;padding-right:10px}
+      .d521-stat {width:24%;border-left:1px solid #ffffff27;padding-left:14px}
+      .d521-stat i {font-style:normal;font-size:11px}
+      .d521-stat.taken strong {color:#ff9685}
+      .d521-stat.dealt strong {color:#72edd2}
+      #rDeath521 .d521-panel {margin:10px auto;width:100%;box-shadow:none}
+      #results .panel {width:min(680px,100%);max-width:100%;overflow-wrap:anywhere}
+      #results .actions {position:sticky;bottom:-1px;padding:9px 0 5px;
+        background:linear-gradient(transparent,#121620 15%);margin-top:6px}
+      .m521 {
+        position:relative;isolation:isolate;overflow:hidden;gap:14px;
+        margin:12px 0 14px;padding:15px 17px;text-align:left;
+        background:radial-gradient(ellipse at 0 50%,#61401c55,transparent 70%),
+          linear-gradient(105deg,#362614,#1e202a 60%,#141b29);
+        border:1px solid #ab7e36;border-left:4px solid #ffcc58;border-radius:11px;
+        box-shadow:0 5px 16px #0003;
+      }
+      .m521:before {content:"";position:absolute;inset:0;z-index:-1;opacity:.35;
+        background:repeating-linear-gradient(115deg,#ffbd480a 0 17px,transparent 17px 34px)}
+      .m521-cup {width:65px;height:65px;flex:none;filter:drop-shadow(0 4px 8px #ffbe462f)}
+      .m521-main small {font-size:11px;font-weight:900;letter-spacing:2.4px;color:#ffcf70}
+      .m521-main strong {font-size:23px;line-height:1.25;margin:3px 0;color:white}
+      .m521-score {flex:none;text-align:center;gap:12px;padding-left:13px;border-left:1px solid #ffd2694a}
+      .m521-score>div {min-width:45px}
+      .m521-score strong {display:block;color:#fff4cd;font-size:22px;line-height:1.25}
+      .m521-score small {white-space:nowrap;font-size:9px;letter-spacing:.5px}
+      @keyframes reveal521 {from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+      @media (prefers-reduced-motion:no-preference){
+        .m521,.d521-panel {animation:reveal521 .18s ease-out both}
+      }
+      body.touch #death521 {bottom:98px}
+      @media (max-height:560px),(max-width:540px){
+        #death521,body.touch #death521 {bottom:94px}
+        body:not(.touch) #hud.recap-on521 #hint {bottom:70px;font-size:12px}
+        .d521-panel {padding:7px 10px 8px}
+        .d521-info strong {font-size:16px;margin:2px 0}
+        .d521-top {font-size:9px;gap:5px;letter-spacing:.65px;margin-bottom:5px;padding-bottom:4px}
+        .d521-info small {font-size:9px;letter-spacing:.25px}
+        .d521-info span {font-size:11px}
+        .d521-stat {padding-left:8px}
+        .m521 {margin:6px 0;padding:8px 10px;gap:9px}
+        .m521-cup {width:46px;height:46px}
+        .m521-main strong,.m521-score strong {font-size:17px}
+        .m521-score {gap:9px}
+      }
+      @media (max-width:570px) {
+        .m521 {flex-wrap:wrap}
+        .m521-score {width:100%;border-left:0;border-top:1px solid #ffd2694a;
+          padding:5px 0 0;justify-content:space-around}
+        #results {padding:10px}
+        #results .panel {padding:10px}
+        #rtable {overflow-x:auto}
+      }
+      @media (max-width:380px){
+        .d521-top .d521-life {font-size:8px;letter-spacing:0}
+        .d521-stat {padding-left:5px;width:25%}
+      }
+      #hud.recap-on521 #ctBox {display:none!important}
+      #hud.recap-on521 #hint {max-width:94vw;white-space:normal;text-align:center}
+      #hud.recap-on521 #toast {bottom:auto;top:15%}
+      @media (max-height:480px){
+        #hud.recap-on521 #center {top:15%}
+        #hud.recap-on521 #ctitle {font-size:22px}
+        #hud.recap-on521 #csub {font-size:12px}
+        #hud.recap-on521 #hint {bottom:49px;font-size:11px}
+        body.touch #death521,#death521 {bottom:83px}
+      }
     </style>
   </head>
   <body>
@@ -4315,6 +4406,7 @@
       </div>
       <div id="toast"></div>
       <div id="hint"></div>
+      <aside id="death521" class="d521-panel" aria-live="polite" hidden></aside>
       <div id="ctBox" style="display: none">
         <div id="ctMineWrap" class="ctMine">
           <small>YOUR CODE</small><b id="ctMine">----</b>
@@ -4811,10 +4903,12 @@
     </div>
 
     <div id="results" class="screen">
-      <div class="panel center" style="width: 640px">
+      <div class="panel center">
         <h1 id="rtitle">VICTORY</h1>
         <div id="rsub" class="tag"></div>
+        <div id="rMvp521"></div>
         <div id="rprof"></div>
+        <div id="rDeath521"></div>
         <div id="rtable"></div>
         <div id="rnext"></div>
         <div class="actions" style="justify-content: center">
@@ -6908,6 +7002,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         footIK519: true,
         ragdoll519: true,
         vault519: true,
+        recap521: true,
+        showcase521: true,
         moveFeel: "responsive", // v5.10: responsive · classic (movement before v5.10)
         hitSound: true, // v5.10: hit / headshot / kill sounds
         hitFx: "red", // v5.10: hit effect on players: red · green · off
@@ -6973,7 +7069,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.20"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.21"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -16382,6 +16478,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.vaultReady=0;
         a.motion519=null;
         a.spawnSeq = (a.spawnSeq | 0) + 1;
+        a.book521=null;
+        a.lastAttacker=null;
         if (a.isPlayer) G.blindT = 0;
         if (a.ai) a.ai.blindT = 0;
         a.spawnTime = G.time;
@@ -18329,6 +18427,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           dmg -= ab;
         }
         dmg = Math.max(1, Math.round(dmg));
+        Recap521.hit(t,attacker,dmg);
         t.hp -= dmg;
         t.hurtT = 0.15;
         gfFlinch(
@@ -18379,6 +18478,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (t.hp <= 0) kill(t, attacker, wkey, head);
       }
       function kill(t, attacker, wkey, head) {
+        Recap521.finish(t,attacker,wkey,head);
         t.hp = 0;
         t.alive = false;
         t.deadT = 0;
@@ -18402,6 +18502,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           wkey,
           head ? 1 : 0,
           KA.cur ? KA.cur.id : -1,
+          t.spawnSeq,
         ]);
         burst(t.x, t.y + 1, t.z, 16, gfHitCol(t, 0.93), 3, 0.09, 0, 9, 0.7);
         Mode.onKill(t, attacker);
@@ -22571,6 +22672,231 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
       }
 
+      // v5.21. Work is bounded and runs on the simulation owner at respawn,
+      // never on a renderer frame. No extra coordinates are sent to clients.
+      const Spawn521 = (() => {
+        const recent=[];
+        const applicable=()=>G.mode==="tdm"||G.mode==="ffa"||G.mode==="type";
+        const reset=()=>{recent.length=0;};
+        function remember(x,z,time){
+          if(!applicable()||!Number.isFinite(x+z+time))return;
+          if(recent.length>=20)recent.shift();
+          recent.push({x,z,time});
+        }
+        function safeCell(x,z){
+          if(!walkableXZ(x,z))return false;
+          const i=cellIdx(cellOf(x),cellOf(z));
+          if(!W.reach[i] || W.step[i])return false;
+          const probe={x,z,y:0,vx:0,vy:0,vz:0,crouch:false};
+          if(groundAt(probe)>.06 || ceilAt(probe)<1.88)return false;
+          collideActor(probe);
+          return Math.abs(probe.x-x)+Math.abs(probe.z-z)<.001;
+        }
+        function hazard(x,z){
+          for(const f of FX.areas){
+            if(!["fire","toxic","poop"].includes(f.type) || f.age>=f.dur || Math.abs(f.y)>3)continue;
+            if((f.x-x)**2+(f.z-z)**2<(f.r+1)**2)return true;
+          }
+          for(const n of FX.nades){
+            const r=TacticalV14.DANGER[n.type];
+            if(r && Math.abs(n.y)<5 && (n.x-x)**2+(n.z-z)**2<r*r)return true;
+          }
+          return false;
+        }
+        function score(a,x,z){
+          let nearest=60,visible=0,watched=0,near=0,density=0,occupied=false;
+          const hot=hazard(x,z);
+          for(const t of G.actors){
+            if(t===a || !t.alive || Math.abs(t.y)>7)continue;
+            const dx=x-t.x,dz=z-t.z,d=Math.hypot(dx,dz);
+            if(d<1.25 && Math.abs(t.y)<1.9)occupied=true;
+            if(t.team===a.team){
+              if(d<4)density+=4-d;
+              continue;
+            }
+            nearest=Math.min(nearest,d);
+            if(d<9)near+=9-d;
+            if(d>62)continue;
+            const y=eyeY(t);
+            if(!los(t.x,y,t.z,x,EYE,z))continue;
+            const looking=(-dx*Math.sin(t.yaw)-dz*Math.cos(t.yaw))>.45*d;
+            const cover=smokeBlocks(t.x,y,t.z,x,EYE,z) ? .45 : 1;
+            visible+=cover;
+            if(looking)watched+=cover;
+          }
+          let heat=0;
+          for(const p of recent){
+            const age=G.time-p.time;
+            if(age<0||age>=10)continue;
+            const d=Math.hypot(x-p.x,z-p.z);
+            if(d<10)heat+=(1-age/10)*(10-d);
+          }
+          const last=Math.hypot(x-a.x,z-a.z);
+          // Valid empty tiles outside hazards take priority, even when closer.
+          const tier=(occupied?2:0)+(hot?1:0);
+          const value=Math.min(nearest,36)*1.45 - 18*visible - 24*watched -
+            11*near - 4*density - 3*heat - 4*Math.max(0,8-last);
+          return {tier,value,hot,occupied,nearest,visible,watched,heat};
+        }
+        function choose(a){
+          if(!a||a.alive||a.zombie||a.clone||!applicable()||Net.client)return null;
+          const ffa=isFfaTeam(a.team),list=ffa?W.reachList:spawnList(a.team);
+          if(!list?.length)return null;
+          let best=null,bv=-Infinity,bt=Infinity;
+          const n=Math.min(ffa?36:28,list.length);
+          const offset=Math.floor(Math.random()*list.length);
+          for(let j=0;j<n;j++){
+            // A rotated stratified sample avoids drawing the same spawn repeatedly.
+            const p=list[(offset+Math.floor(j*list.length/n))%list.length];
+            const [x,z]=ffa?cellCenter(p[0],p[1]):p;
+            if(!safeCell(x,z))continue;
+            const s=score(a,x,z);
+            if(s.tier<bt || (s.tier===bt && s.value>bv)){
+              best=[x,z];bt=s.tier;bv=s.value;
+            }
+          }
+          // Multi-level maps can contain reachable cells on steps. If the
+          // bounded sample misses the ground floor, use a legal cell first.
+          if(!best && ffa){
+            for(const [i,j] of list){
+              const p=cellCenter(i,j);
+              if(safeCell(...p))return p;
+            }
+          }
+          return best;
+        }
+        return {choose,score,remember,safeCell,reset,applicable};
+      })();
+
+      // v5.21. An immutable row is replaced only on a hit or life change.
+      // Link518 compares rows by reference, so unchanged books send no delta.
+      const Recap521 = (() => {
+        const human=a=>a && (a.isPlayer||a.remote) && !a.zombie && !a.clone;
+        const label=s=>String(s??"").slice(0,48);
+        const count=v=>Math.max(0,Math.min(9999999,Math.round(Number.isFinite(v)?v:0)));
+        const active=r=>Array.isArray(r)&&r[0]===0;
+        let painted=null;
+        function reset(){
+          painted=null;
+          const el=$("death521");
+          el.hidden=true;el.innerHTML="";$("hud").classList.remove("recap-on521");
+          $("rMvp521").innerHTML="";
+          $("rDeath521").innerHTML="";
+          G.mvp521=undefined;Spawn521.reset();
+        }
+        // [0, life, total taken, hits, total given, hits, ...groups of 5]
+        // Per counterpart: ID, HP received, hits received, HP dealt, hits dealt.
+        function add(a,id,loss,offset){
+          if(!human(a)||!a.alive)return;
+          const prev=a.book521;
+          const row=active(prev)&&prev[1]===a.spawnSeq?prev.slice():[0,a.spawnSeq,0,0,0,0];
+          row[2+offset]+=loss;row[3+offset]++;
+          let i=6;
+          while(i<row.length&&row[i]!==id)i+=5;
+          if(i===row.length){
+            // Keep recent counterparts bounded even in long zombie waves.
+            if(i>=66){row.splice(6,5);i-=5;}
+            row.push(id,0,0,0,0);
+          }
+          row[i+1+offset]+=loss;row[i+2+offset]++;
+          if(i+5<row.length)row.push(...row.splice(i,5));
+          a.book521=row;
+        }
+        function hit(v,k,dmg){
+          if(Net.client)return;
+          const loss=Math.min(dmg,Math.max(0,v.hp));
+          if(!Number.isFinite(loss)||loss<=0)return;
+          add(v,k?.id??-1,loss,0);
+          if(k && k!==v && k.team!==v.team)add(k,v.id,loss,2);
+        }
+        function weapon(key){
+          if(key==="typer")return "Counter Type";
+          if(key==="bomb")return "Bomb";
+          if(Object.prototype.hasOwnProperty.call(WEAPONS,key))return WEAPONS[key].name;
+          if(Object.prototype.hasOwnProperty.call(SKILL_KF,key))return SKILL_KF[key];
+          return "Environment";
+        }
+        function finish(v,k,key,head){
+          Spawn521.remember(v.x,v.z,G.time);
+          if(!human(v)){
+            v.book521=Spawn521.applicable()?[2,v.spawnSeq,G.time]:null;
+            return;
+          }
+          const row=v.book521;
+          const kind=k===v?1:k?0:2;
+          const duel=active(row)&&row[1]===v.spawnSeq?row:[0,v.spawnSeq,0,0,0,0];
+          let i=6;
+          while(i<duel.length && duel[i] !== (k?.id??-1))i+=5;
+          const dist=kind===0 && !["ghost","prophunt","type"].includes(G.mode)?
+            Math.round(Math.hypot(v.x-k.x,v.z-k.z,v.y-k.y)):-1;
+          // Store the label once. A rename, disconnect or respawn cannot rewrite history.
+          v.book521=[1,v.spawnSeq,G.time,kind,
+            kind===1?"Self damage":kind===2?"Environment":label(k.name),
+            label(weapon(key)),Number.isFinite(dist)?dist:-1,head?1:0,
+            count(duel[i+1]),count(duel[i+2]),count(duel[i+3]),count(duel[i+4]),
+            count(duel[2]),count(duel[3]),count(duel[4]),count(duel[5])];
+        }
+        function sync(a,e,t){
+          const r=e[37];
+          const before=a.book521;
+          a.book521=null;
+          if(!Array.isArray(r)||r[1]!==e[10])return;
+          if(a.alive){
+            if(r[0]===0 && r.length>=6 && r.length<=66 && (r.length-6)%5===0 &&
+              r.every(Number.isFinite))a.book521=r;
+            return;
+          }
+          if(!Number.isFinite(r[2])||!Number.isFinite(t))return;
+          if(r[0]===1 && r.length===16 && typeof r[4]==="string" && typeof r[5]==="string" &&
+              r.every((v,i)=>i===4||i===5||Number.isFinite(v)))a.book521=r;
+          else if(r[0]===2&&r.length===3)a.book521=r;
+          if(!a.book521)return;
+          const elapsed=clamp(t-r[2],0,3600);
+          if(!before||before[0]!==r[0]||before[1]!==r[1]){
+            Spawn521.remember(e[1],e[3],G.time-elapsed);
+            a.deadT=elapsed;
+          }else if(Math.abs(a.deadT-elapsed)>.35)a.deadT=elapsed;
+        }
+        function current(a){
+          const r=a?.book521;
+          return !a?.alive && r?.[0]===1 && r[1]===a.spawnSeq?r:null;
+        }
+        const hits=n=>count(n)+(n===1?" hit":" hits");
+        function markup(r){
+          const duel=r[3]===0, who=esc(label(r[4])), how=esc(label(r[5]));
+          const type=duel?"ELIMINATED BY":"ELIMINATED";
+          const range=r[6]<0?"":' · '+(r[6]===0?"&lt;1":count(r[6]))+' m';
+          const mark=r[7]?' <b class="d521-head">HEADSHOT</b>':"";
+          const metric=(title,hp,n,cls)=>'<div class="d521-stat '+cls+'"><small>'+title+
+            '</small><strong>'+count(hp)+' <i>HP</i></strong><span>'+hits(n)+'</span></div>';
+          return '<div class="d521-top"><span>DEATH RECAP</span>'+mark+
+            '<span class="d521-life">LIFE TOTAL &nbsp; '+count(r[12])+' HP LOST</span></div>'+
+            '<div class="d521-info"><div class="d521-name"><small>'+type+'</small>'+
+            '<strong>'+who+'</strong><span>'+how+range+'</span></div>'+
+            metric(duel?"FROM THEM":"TAKEN",duel?r[8]:r[12],duel?r[9]:r[13],"taken")+
+            metric(duel?"TO THEM":"DEALT",duel?r[10]:r[14],duel?r[11]:r[15],"dealt")+'</div>';
+        }
+        function hud(p){
+          const r=S.recap521 && !G.keys.Tab && p.deadT<(Spawn521.applicable()?3.2:6) ? current(p) : null;
+          const el=$("death521");
+          if(!r){
+            if(painted){el.hidden=true;el.innerHTML="";$("hud").classList.remove("recap-on521");painted=null;}
+            return;
+          }
+          // A full network snapshot may replace an unchanged row instance.
+          if(!painted||painted[1]!==r[1]||painted[2]!==r[2]){
+            el.innerHTML=markup(r);el.hidden=false;painted=r;
+            $("hud").classList.add("recap-on521");
+          }
+        }
+        function result(){
+          const p=G.player,r=current(p);
+          $("rDeath521").innerHTML=S.recap521&&r&&p.deadT<3.2?
+            '<div class="d521-panel">'+markup(r)+'</div>':"";
+        }
+        return {reset,hit,finish,sync,current,hud,result,markup};
+      })();
+
       /* ---------------- Spawning helpers ---------------- */
       function spawnList(team) {
         return team === "T" ? W.spawnT : W.spawnC;
@@ -22623,7 +22949,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         return [(W.w * CS) / 2, (W.h * CS) / 2];
       }
       function respawn(a) {
-        const [x, z] = spawnPoint(a.team);
+        const [x,z]=(a.deaths>0 && Spawn521.choose(a)) || spawnPoint(a.team);
         const c = mapCenter();
         spawnActor(a, x, z, faceYawToward(x, z, c[0], c[1]));
         applyEqSpawn(a);
@@ -23386,7 +23712,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         G.roundOver = false;
         G.freeze = false;
         G.spectating = null;
-        UI.resetFeed();
+        UI.resetFeed(); Recap521.reset();
         G.botNames = shuffle(BOT_NAMES.slice());
         G.botNi = 0;
         if (Net.online) Net.buildActors();
@@ -23437,12 +23763,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       function endMatch(win, zOver) {
         if (G.state !== "play") return;
         if (Net.online && Net.isHost) {
-          netEv(["end", win, zOver ? 1 : 0]);
+          const leader=matchMvp();
+          netEv(["end",win,zOver?1:0,leader?.id??-1]);
           Net.sendSnap();
         }
         showEnd(win, zOver);
       }
-      function showEnd(win, zOver) {
+      function showEnd(win, zOver, winnerId) {
+        G.mvp521=Number.isSafeInteger(winnerId)?winnerId:(matchMvp()?.id??-1);
         G.state = "over";
         document.exitPointerLock && document.exitPointerLock();
         const P = G.player || { kills: 0, team: "T" };
@@ -25167,6 +25495,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             hint = Net.client
               ? "🛡 <b>Spawn protection</b> · ends when you shoot"
               : `🛡 <b>Spawn protection ${Math.max(0, P.prot).toFixed(1)}s</b> · ends when you shoot`; // v4.4
+          Recap521.hud(P);
           this.set("hint", hint);
           $("progress").style.display = prog > 0 ? "block" : "none";
           if (prog > 0) {
@@ -26784,6 +27113,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ["footIK519", "Foot IK on steps", "check"],
               ["ragdoll519", "Ragdoll falls", "check"],
               ["vault519", "Vault low obstacles", "check"],
+              ["recap521", "Death recap", "check"],
+              ["showcase521", "MVP showcase", "check"],
               ["hitSound", "Hit & kill sounds", "check"],
               [
                 "hitFx",
@@ -27385,7 +27716,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           (a.zombie ? 256 : 0) |
           (a.hurtT > 0 ? 512 : 0) |
           (a.boss ? 1024 : 0) |
-          (a.tacOff ? 0 : 2048) // v4.8 flashlight / laser on
+          (a.tacOff ? 0 : 2048) | // v4.8 flashlight / laser on
+          (a.clone ? 4096 : 0)
         );
       }
 
@@ -28649,6 +28981,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             a.name = p.name;
             a.animal = p.animal || a.animal;
             a.spawnSeq++;
+            a.book521=null;a.lastAttacker=null;
             setEq(a, this.peerEq[p.id] || DEF_EQ);
             a.net = { x: a.x, y: a.y, z: a.z, yaw: a.yaw, pitch: a.pitch };
             a.planting = a.defusing = 0;
@@ -28688,6 +29021,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.netId = null;
           a.ai = newAI();
           a.name = a.name + " (bot)";
+          a.book521=null;
           Bot520.clearLife(a);
           Bot520.assign();
           a.useKey = false;
@@ -28760,6 +29094,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             a.phDecoys | 0,
             a.vaultPose | 0,
             a.ai && !a.zombie && !a.clone ? a.persona520|0 : 0,
+            a.book521 || 0,
           ]);
           const B = G.bomb,
             sc = G.score || { T: 0, CT: 0 };
@@ -29187,7 +29522,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             beepT: 0,
             site: "",
           };
-          UI.resetFeed();
+          UI.resetFeed(); Recap521.reset();
           this.meta = {};
           this.applyMeta(d.meta);
           this.clockInit = false;
@@ -29287,6 +29622,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             const a =
               G.actors.find((x) => x.id === e[0]) || this.createProxy(e);
             this.applyActor(a, e, s.t);
+            Recap521.sync(a,e,s.t);
           }
           G.actors = G.actors.filter((a) => seen.has(a.id));
           const m = s.m;
@@ -29384,6 +29720,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.carrying = !!(f & 8);
           a.prot = f & 32 ? 1 : 0;
           a.zombie = !!(f & 256);
+          a.clone = !!(f & 4096);
           a.boss = !!(f & 1024);
           if (e.length > 21) {
             a.skillCd = e[20] / 10;
@@ -29426,6 +29763,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               // host (re)spawned us
               Motion519.cancel(a);
               a.vaultReady=0;
+              a.lastAttacker=null;
               a.spawnSeq = seq;
               a.x = e[1];
               a.y = e[2];
@@ -29568,6 +29906,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               const k = ev[1] >= 0 ? A(ev[1]) : null,
                 v = A(ev[2]);
               if (!v) break;
+              if(ev.length>6 && v.spawnSeq!==ev[6])break;
               KA.cur = ev[5] >= 0 ? A(ev[5]) || null : null;
               UI.killfeed(k, v, ev[3], !!ev[4]);
               KA.cur = null;
@@ -29629,7 +29968,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               showRoundWin(ev[1], ev[2]);
               break;
             case "end":
-              showEnd(ev[1], !!ev[2]);
+              showEnd(ev[1], !!ev[2], ev[3]);
               break;
             case "t":
               if (P && ev[1] === P.id) {
@@ -31368,18 +31707,41 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           (a.dmgDone || 0) / 400
         );
       }
-      function matchMvp() {
-        let best = null,
-          bs = -1;
-        for (const a of G.actors) {
-          if (a.zombie || a.clone || / clone$/.test(a.name)) continue;
-          const s = mvpScore(a);
-          if (s > bs) {
-            bs = s;
-            best = a;
+      // Keep the v2.2 match formula and existing round awards/XP. Use a stable
+      // tie order and suppress empty awards during free roam or scoreless games.
+      function matchMvp(){
+        let best=null,points=0;
+        for(const a of G.actors){
+          if(a.zombie||a.clone)continue;
+          const s=mvpScore(a);
+          if(!(s>0))continue;
+          if(!best || s>points || (s===points &&
+            (a.kills>best.kills || (a.kills===best.kills &&
+              (a.deaths<best.deaths || (a.deaths===best.deaths && a.id<best.id)))))){
+            best=a;points=s;
           }
         }
         return best;
+      }
+      function showcase521(a){
+        if(!a)return "";
+        const animal=ANIMALS[a.animal]||ANIMALS.cow;
+        const team=isFfaTeam(a.team)?"FFA":a.team==="CT"?"CT":"T";
+        const identity=a.isPlayer?"YOU":isHuman(a)?"PLAYER":"BOT";
+        const stat=(title,n)=>'<div><strong>'+Math.max(0,n|0)+'</strong><small>'+title+'</small></div>';
+        const cup='<svg class="m521-cup" aria-hidden="true" viewBox="0 0 76 76" fill="none">'+
+          '<path d="M15 16H6Q6 38 25 38M61 16H70Q70 38 51 38M38 42V59M23 63H53" stroke="#f2a937" stroke-width="5" stroke-linecap="round"/>'+
+          '<path fill="#ffcf57" d="M15 8H61V18Q61 45 38 50Q15 45 15 18Z"/>'+
+          '<path fill="#ffab34" d="M38 8H61V18Q61 45 38 50Z"/>'+
+          '<path fill="#fff2bd" d="M12 7H64V13H12Z"/>'+
+          '<path fill="#492b12" d="M38 16L42 24L51 25L44 32L46 41L38 36L30 41L32 32L25 25L34 24Z"/>'+
+          '<path fill="#ffcf57" d="M23 56H53L58 68H18Z"/></svg>';
+        return '<section class="m521" aria-label="Match MVP">'+cup+
+          '<div class="m521-main"><small>MATCH MVP</small><strong>'+esc(String(a.name).slice(0,48))+
+          '</strong><span>'+animal.emoji+' '+esc(animal.name)+' &nbsp;·&nbsp; '+team+
+          ' &nbsp;·&nbsp; '+identity+'</span></div><div class="m521-score">'+
+          stat("KILLS",a.kills)+stat("ASSISTS",a.assists)+stat("DEATHS",a.deaths)+
+          stat(a.mvps?"RD MVP":"HS",a.mvps||a.hs)+'</div></section>';
       }
       {
         const B = Mode.bomb,
@@ -31426,19 +31788,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         };
         const _res = UI.results;
         UI.results = function (title, sub) {
-          const m = matchMvp();
-          if (m)
-            sub +=
-              "   ·   ⭐ MATCH MVP: " +
-              m.name +
-              " (" +
-              m.kills +
-              " / " +
-              (m.assists || 0) +
-              " / " +
-              m.deaths +
-              ")";
-          return _res.call(this, title, sub);
+          const m=G.mvp521===undefined ? matchMvp() :
+            G.actors.find(a=>a.id===G.mvp521 && !a.zombie && !a.clone);
+          $("rMvp521").innerHTML=S.showcase521?showcase521(m):"";
+          if(m&&!S.showcase521)sub+=" · ⭐ MATCH MVP: "+m.name;
+          Recap521.result();
+          $("results").scrollTop=0;
+          return _res.call(this,title,sub);
         };
         const _start = startMatch;
         startMatch = function () {
@@ -36174,6 +36530,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {
+          v: "5.21", title: "Smart Respawn, Death Recap & MVP Showcase", date:"2026-12-17",
+          items:[
+            "TDM, Free For All and Counter Type now compare respawn points for space, exposure, nearby hazards and recent deaths. The respawn timer and protection are unchanged.",
+            "Death Recap shows the final opponent, cause and actual HP exchanged during your life. The last elimination can also appear on the results screen.",
+            "A new Match MVP card highlights the leading player or bot. All clients follow the host's selection. Existing XP and round awards stay the same.",
+            "Death recap and MVP showcase can be turned off separately in Settings → Game feel."
+          ]
+        },
+        {
           v: "5.20", title:"Smart AI & bot personalities", date:"2026-12-17",
           items:[
             "Choose Smart or Classic in the room. Tab shows each bot's personality and the difficulty.",
@@ -36692,6 +37057,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             <h4>Getting into a match</h4>
             <ol><li><b>QUICK START</b> — joins the busiest public room of the selected mode (or creates one).</li>
             <li><b>🤖 BOT</b> — offline room against bots, no server needed.</li>
+            <li><b>Smart Respawn</b> chooses among valid positions in TDM, FFA and Counter Type. You still respawn after 3 seconds.</li>
+            <li><b>Death Recap</b> shows the HP lost to your last opponent and dealt back since you spawned. Life total includes all sources.</li>
+            <li><b>Match MVP</b> uses kills, assists, round MVPs and damage. Toggle the showcase or recap in Settings → Game feel.</li>
             <li><b>Bot AI</b> — choose Smart for team roles or Classic for the previous style. Hold Tab to see personalities.</li>
             <li><b>Adaptive</b> — optional offline difficulty in TDM, FFA, Bomb Mission and Counter Type. Each match begins at Normal.</li>
             <li><b>🏠 Create room</b> — choose mode, map, password and bots.</li>
@@ -40274,7 +40642,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.20</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.21</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -40322,7 +40690,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.20-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.21-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -40372,7 +40740,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.20]', type, e);
+            console.warn('[AnimalStrike v5.21]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -40427,7 +40795,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.20', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.21', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

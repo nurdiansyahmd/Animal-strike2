@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.21 — Smart Respawn, Death Recap & MVP Showcase (2026-12-17)
+
+- TDM, Free For All and Counter Type now compare respawn points for space, exposure, nearby hazards and recent deaths. The respawn timer and protection are unchanged.
+- Death Recap shows the final opponent, cause and actual HP exchanged during your life. The last elimination can also appear on the results screen.
+- A new Match MVP card highlights the leading player or bot. All clients follow the host's selection. Existing XP and round awards stay the same.
+- Death recap and MVP showcase can be turned off separately in Settings → Game feel.
+
 ## v5.20 — Smart AI & bot personalities (2026-12-17)
 
 - Choose Smart or Classic in the room. Tab shows each bot's personality and the difficulty.
