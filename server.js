@@ -640,6 +640,7 @@ function roomInfo(r) {
     name: r.name,
     lock: !!r.pw,
     bots: r.bots !== false,
+    smart520: r.smart520, difficulty:r.difficulty, ai520:AI_ENABLED,
     kl: r.kl,
     br: r.br,
     zr: r.zr,
@@ -710,6 +711,8 @@ function createRoom(c, mode, map, pub, name, pw, bots, m) {
     name: cleanRoom(name) || (c.name + "'s room").slice(0, 24),
     pw: cleanPw(pw),
     bots: bots !== false,
+    smart520: m.smart520!==false,
+    difficulty:["easy","normal","hard"].includes(m.difficulty)?m.difficulty:"normal",
     kl: pickOpt(m.kl, KL_OPTS, 40),
     br: pickOpt(m.br, BR_OPTS, 7),
     zr: pickOpt(m.zr, ZR_OPTS, 10),
@@ -899,7 +902,7 @@ function handle(c, m) {
       try {
         const decision = hybridAI.decide(m.state);
         AI_LOG.observe(r, String(botId), m.state, decision); // v2.0: only valid states are logged
-        return send(c, { t: "bot_ai_result", botId, ...decision });
+        return send(c, { t: "bot_ai_result", botId, qid:Number.isSafeInteger(m.qid)?m.qid:undefined, ...decision });
       } catch (_) { return; } // Ignore malformed bot state; do not disrupt room.
     }
     case "ping":
@@ -996,7 +999,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.18."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.20."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
@@ -1038,6 +1041,8 @@ function handle(c, m) {
       if (!mapModeOk(r.map, r.mode)) r.map = randomModeMap(r.mode);
       if (typeof m.pub === "boolean") r.public = m.pub;
       if (typeof m.bots === "boolean") r.bots = m.bots;
+      if (typeof m.smart520 === "boolean") r.smart520=m.smart520;
+      if (["easy","normal","hard"].includes(m.difficulty)) r.difficulty=m.difficulty;
       if (KL_OPTS.includes(m.kl)) r.kl = m.kl;
       if (BR_OPTS.includes(m.br)) r.br = m.br;
       if (ZR_OPTS.includes(m.zr)) r.zr = m.zr;

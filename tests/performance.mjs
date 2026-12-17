@@ -50,7 +50,7 @@ const inputs={},capture=(k,fn)=>inputs[k]=fn;
 // The sandbox below stubs drawing, browser audio, and networking. Tests verify calls and timing only.
 const box={canvas:{addEventListener:capture},Chat:{open:false},WTab:{open:false},isLocked:()=>true,isRoundMode:()=>false,console,window:{AudioContext:Context,addEventListener:capture},performance:{now:()=>now},document:{hidden:false,addEventListener:capture},
  G, S:{volume:.6,fpsCap:0,resScale:1,autoPerf:true,autoTarget:60,particles:'high',shadows:'high',bloom:'high'}, WEAPONS:{test:weapon},WKEYS:['test'],ANIMAL_KEYS:[],TEAMS:[],W:{items:[]},FX:{parts:[],tracers:[],flash:0,shake:0,rockets:[],nades:[],areas:[],shots:[],beams:[]}, aflags:()=>0,
- Diag5161:noopGroup,UI:noopGroup,Music:noopGroup,TC:noopGroup,PH:noopGroup,PerfHint:noopGroup,BigMap:noopGroup,Skills:noopGroup,Mode:noopGroup,ZD:{snap:()=>null,update:noop},r2:v=>v||0,r3:v=>v||0,
+ Bot520:noopGroup,Diag5161:noopGroup,UI:noopGroup,Music:noopGroup,TC:noopGroup,PH:noopGroup,PerfHint:noopGroup,BigMap:noopGroup,Skills:noopGroup,Mode:noopGroup,ZD:{snap:()=>null,update:noop},r2:v=>v||0,r3:v=>v||0,
  clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t,rand:(a,b)=>(a+b)*.5,
  wmod:()=>({rof:1,recoil:1}),recoilStep:()=>[0,0],curSpread:()=>0,fireBullet:()=>null,sent};
 for (const k of ['requestAnimationFrame','gfLowAmmo','tickOver','render','updateActor','separateActors','updateRockets','updateBullets','updateNades','updateAreas','spotEnemies'])box[k]=noop;

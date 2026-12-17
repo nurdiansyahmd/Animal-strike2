@@ -95,7 +95,7 @@ async function checkSockets() {
   await new Promise(resolve=>listener.close(resolve));
   const url="ws://127.0.0.1:"+port+"/ws";
   const server=spawn(process.execPath,["server.js"],{
-    cwd:new URL("../",import.meta.url),env:{PATH:process.env.PATH,PORT:String(port)},
+    cwd:new URL("../",import.meta.url),env:{PATH:process.env.PATH,PORT:String(port),ANIMALSTRIKE_AI:process.env.CHECK_AI520==="1"?"1":"0"},
     stdio:["ignore","pipe","inherit"]
   });
   const instances=[];
@@ -138,12 +138,19 @@ async function checkSockets() {
     let started=false;server.stdout.on("data",()=>{started=true});
     await until(()=>started,"server startup");
     const a=await client("Alice"), b=await client("Budi");
-    a.run('Net.send({t:"create",pub:false,mode:"tdm",map:0,bots:false,pw:"test"})');
+    a.run('Net.send({t:"create",pub:false,mode:"tdm",map:0,bots:false,pw:"test",smart520:false,difficulty:"easy"})');
     await until(()=>players(a)===1,"room");
     b.ctx.roomCode=a.run("Net.room.code");
     b.run('Net.send({t:"join",code:roomCode,pw:"test"})');
     await until(()=>players(a)===2 && players(b)===2,"two clients");
     assert.equal(b.run("Net.room.pw"),undefined);
+    assert(b.run("!Bot520.enabled() && Bot520.level()==='easy'"));
+    b.run('Net.send({t:"cfg",smart520:true,difficulty:"hard"}); S.difficulty="hard";S.adapt520=true');
+    await sleep(60);
+    assert(b.run("!Bot520.enabled() && Bot520.level()==='easy' && !Bot520.adaptive()"));
+    a.run('Net.send({t:"cfg",difficulty:"auto",smart520:1,kl:40})');
+    await sleep(50);
+    assert(a.run("!Bot520.enabled() && Bot520.level()==='easy'"));
     a.run("Net.ping=190;G.fps=26;Link518.pulse()");
     b.run("Net.ping=20;G.fps=90;Link518.pulse()");
     await until(()=>a.run("Link518.hostFPS!==null") && b.run("Link518.hostRTT!==null"),"network probes");
@@ -152,6 +159,7 @@ async function checkSockets() {
     assert.equal(a.run("Net.isOwner && !Net.isHost"),true);
     assert.equal(b.run("Net.isHost && !Net.isOwner"),true);
     assert.equal(b.run("Net.room.pw"),undefined);
+    assert(b.run("!Bot520.enabled() && Bot520.level()==='easy' && !Bot520.adaptive()"));
     tick(a);tick(b,12);
     await until(()=>a.run("Link518.deltas>0"),"deltas");
     const aid=id(a),bid=id(b);
@@ -183,11 +191,25 @@ async function checkSockets() {
     await until(()=>a.run("Net.room.state==='lobby'")&&b.run("Net.room.state==='lobby'"),"lobby");
     // Intentionally stop the host's simulation (socket stays open).
     // Only clients with a current baseline may take the live role.
-    a.run('Net.send({t:"cfg",mode:"tdm",map:0,bots:true})');
-    await until(()=>b.run("Net.room.bots"),"bots enabled");
+    a.run('Net.send({t:"cfg",mode:"tdm",map:0,bots:true,difficulty:"hard",smart520:true})');
+    await until(()=>b.run("Net.room.bots && Bot520.enabled() && Bot520.level()==='hard'"),"bots enabled");
     a.run("Net.hostStart()");
     await until(()=>ready(a)&&ready(b),"second start");
     const frozen=a.run("Net.isHost")?a:b, next=frozen===a?b:a;
+    tick(frozen,9);
+    const roster=g=>g.run("JSON.stringify(G.actors.filter(p=>!isHuman(p)&&!p.zombie).map(p=>[p.id,p.persona520]).sort())");
+    const stable=roster(frozen);
+    assert.equal(JSON.parse(stable).length,8);
+    assert(JSON.parse(stable).every(r=>r[1]>=1&&r[1]<=4));
+    await until(()=>roster(next)===stable,"replicated personalities");
+    assert(next.run("scoreboardHTML().includes('Support') && Bot520.level()==='hard'"));
+    frozen.run('Net.send({t:"cfg",difficulty:"easy",smart520:false})');
+    const usingAI=process.env.CHECK_AI520==="1";
+    assert.equal(frozen.run('Net.room.ai520'),usingAI);
+    frozen.advance(530);
+    frozen.run("for(const a of G.actors)if(a.ai)HybridBot.request(a)");
+    if(usingAI)await until(()=>frozen.run("HybridBot.decisions.size>0"),"server model reply");
+    else assert.equal(frozen.run("HybridBot.pending520.size"),0);
     for (let i=0;i<9 && !next.run("Net.isHost");i++) {
       next.advance(500); next.run("G.fps=60;Link518.pulse()");
       await sleep(525);
@@ -196,6 +218,10 @@ async function checkSockets() {
     tick(next,6);
     await until(()=>ready(frozen),"demotion");
     assert.equal(next.run("Link518.warnings>0"),true);
+    assert.equal(roster(next),stable);
+    assert.equal(roster(frozen),stable);
+    assert(next.run("Bot520.enabled() && Bot520.level()==='hard' && !Bot520.adaptive()"));
+    console.log("Room AI policy, validation, owner and host split, role sync, migration and optional model",usingAI?"on":"off","OK");
     assert.equal(frozen.run("G.actors.filter(a=>a.isPlayer).length"),1);
     next.run("endMatch('CT')");
     await until(()=>frozen.run("G.state==='over'"),"end after host stall");
@@ -240,6 +266,8 @@ async function checkSockets() {
     tick(last,6);
     await until(()=>ready(c),"late full sync");
     assert.equal(c.run("G.actors.filter(a=>a.isPlayer).length"),1);
+    await until(()=>roster(c)===roster(last),"late join bot roles");
+    assert(c.run("G.actors.filter(a=>isHuman(a)).every(a=>!Bot520.badge(a))"));
     // Check transmission of the new visual phase from a client through the
     // authoritative host and back to a third participant in a delta frame.
     absent.run("G.player.vaultPose=45; Net.clientTick(.05)");

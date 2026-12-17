@@ -33,7 +33,7 @@ function element() {
     setAttribute: noop, getAttribute: noop, removeAttribute: noop,
     listeners: {}, addEventListener(k, cb) { this.listeners[k] = cb; },
     removeEventListener: noop, querySelectorAll: () => [], querySelector: get,
-    append: noop, appendChild: noop, removeChild: noop, remove: noop,
+    prepend: noop, append: noop, appendChild: noop, removeChild: noop, remove: noop,
     focus: noop, blur: noop, closest: get, insertAdjacentHTML: noop,
     children: [], options: [], selectedOptions: [], play: async () => {}, pause: noop, load: noop, cloneNode: element
   };

@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.20 — Smart AI & bot personalities (2026-12-17)
+
+- Choose Smart or Classic in the room. Tab shows each bot's personality and the difficulty.
+- Support, Scout, Anchor and Flanker move at different rhythms and reserve separate destinations. Allies investigate recent sightings.
+- One bot handles a dropped objective or a defuse. Teammates escort the carrier and guard nearby routes. Survivors regroup around human players.
+- Adaptive is optional in offline TDM, FFA, Bomb Mission and Counter Type. It starts at Normal and adjusts in small steps.
+- Online difficulty and AI selection follow the room owner through host changes. A local model estimates short-term HP loss for Smart TDM and FFA bots.
+
 ## v5.19 — Movement & character animation (2026-12-16)
 
 - Smooth start and stop for Responsive movement. Classic and ghost hopping are preserved.

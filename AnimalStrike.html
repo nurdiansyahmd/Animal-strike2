@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.19</title>
+    <title>Animal Strike · v5.20</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4628,6 +4628,10 @@
                   <label>Bot Difficulty</label>
                   <div class="pb-step" id="lDiffS"></div>
                 </div>
+                <div class="pb-f" id="lSmartWrap" title="Smart gives bots different personalities and team roles. Use Tab in a match to see them.">
+                  <label>Bot AI</label>
+                  <div class="pb-step" id="lSmartS"></div>
+                </div>
               </div>
             </section>
             <section class="pb-box pb-chat pb-room-chat" data-chat="l">
@@ -6894,6 +6898,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         gyroAxis: "auto", // v4.0.1: auto · ios · std (sensor axis order)
         gyroSwap: false, // v4.0.1: swap horizontal <-> vertical
         difficulty: "normal",
+        smart520: true,
+        adapt520: false,
         viewBob: true,
         camBob: true, // v4.6 camera bob + strafe tilt
         fireShake: true, // v4.6 screen kick per shot
@@ -6967,7 +6973,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           {};
         Object.assign(S, SAVED_S);
       } catch (e) {}
-      const GAME_VERSION = "5.19"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.20"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -16409,6 +16415,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.hoff = null;
         }
         if (a.ai) {
+          Bot520.clearLife(a);
           a.ai.path = null;
           a.ai.target = null;
           a.ai.goal = null;
@@ -17215,7 +17222,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               !a.remote &&
               !hit.zombie &&
               (hit.isPlayer || hit.remote) &&
-              Math.random() > (DIFF[S.difficulty]?.headHit ?? 1)
+              Math.random() > (DIFF[Bot520.level()]?.headHit ?? 1)
             )
               part = "body";
             const ex = x + dx * ht,
@@ -21478,6 +21485,305 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         G.actors.filter((a) => !a.zombie && (a.isPlayer || a.remote));
 
       /* ---------------- AI ---------------- */
+      // v5.20. Only the simulation host assigns jobs or steers bots. A personality
+      // belongs to an actor slot, independently of its animal and Bomb site role.
+      const Bot520 = (() => {
+        const styles = [null,
+          {name:"Support", color:"#84e4bb",wait:1.05, pause:.14, hold:.39, risk:.19},
+          {name:"Scout",   color:"#79d9ff",wait:.96, pause:.10, hold:.18, risk:.27},
+          {name:"Anchor",  color:"#ffd17d",wait:1.1, pause:.13, hold:.56, risk:.17},
+          {name:"Flanker", color:"#d3b2ff",wait:1.0, pause:.12, hold:.22, risk:.23}
+        ];
+        // One step = 450 ms. Ordering and validation live in ai/train520.mjs.
+        const riskWeights520 = [-2.981315,0.63426,-1.650437,0.57934,0.370648,-0.337171,1.025058,1.011081];
+        const autoModes=["tdm","ffa","type","bomb"];
+        const levels=["easy","normal","hard"];
+        let nextPlan=0, auto, bombState, humanUse;
+        const enabled = () => Net.online ? Net.room?.smart520!==false : S.smart520!==false;
+        const adaptive = () => !Net.online && S.bots && enabled() && !!S.adapt520 && autoModes.includes(G.mode);
+        function level(){
+          const v=Net.online?Net.room?.difficulty:adaptive()?"normal":S.difficulty;
+          return levels.includes(v)?v:"normal";
+        }
+        function clearLife(b){
+          const ai=b.ai;
+          if(!ai||b.zombie||b.clone)return;
+          ai.job520=null;ai.seen520=null;ai.local520=null;ai.nextRisk520=0;
+          ai.alert=null;ai.lastSeen=null;ai.v14cov=ai.v14c=ai.v13r=null;
+          ai.v14hitT=undefined;ai.v14cd=0;ai.err520=1;ai.risk520=null;ai.riskTarget520=null;
+          ai.goalKind=null;ai.sitePt=null;ai.ctTarget=null;ai.blindT=0;
+          ai.ghTarget=null;ai.ghHeard=null;ai.ghT=0;
+          ai.ramp=null;ai.rampT=0;ai.unstuck=ai.stuckT=0;ai.lx=b.x;ai.lz=b.z;
+          HybridBot.decisions.delete(String(b.id));
+          HybridBot.lastSent.delete(String(b.id));
+          HybridBot.pending520.delete(String(b.id));
+          TacticalV13.state.delete(b);
+          nextPlan=0;
+        }
+        function reset(){
+          nextPlan=0;
+          bombState=null;humanUse=false;
+          auto={rank:0,until:30,kills:0,deaths:0,changes:0};
+          HybridBot.clear();
+        }
+        function assign(){
+          if(!enabled())return;
+          for(const a of G.actors){
+            if(!a.ai||a.zombie||a.clone||styles[a.persona520])continue;
+            const count=[0,0,0,0,0];
+            for(const p of G.actors)if(p!==a && p.ai && !p.zombie && !p.clone &&
+              (p.team===a.team||G.mode==="ffa") && styles[p.persona520])count[p.persona520]++;
+            const min=Math.min(...count.slice(1));
+            const order=G.mode==="ffa"?[2,4,3,1]:[1,2,3,4];
+            a.persona520=order.find(k=>count[k]===min);
+          }
+        }
+        function personality(b){
+          return enabled()&&b.ai&&!b.zombie&&!b.clone?styles[b.persona520]||null:null;
+        }
+        function adapt(){
+          const p=G.player;
+          if(!adaptive()||!p||G.time<auto.until||G.freeze||G.roundOver)return;
+          const k=p.kills-auto.kills,d=p.deaths-auto.deaths;
+          if(k+d<4){auto.until=G.time+5;return;}
+          const delta=k-d>=2?1:d-k>=2?-1:0;
+          const rank=clamp(auto.rank+delta,-3,3);
+          if(rank!==auto.rank)auto.changes++;
+          Object.assign(auto,{rank,kills:p.kills,deaths:p.deaths,until:G.time+30});
+        }
+        const factor=b=>adaptive()&&(!b||b.team!==G.player?.team)?1-(auto?.rank||0)*.06:1;
+        function encounter(b,D){
+          const ai=b.ai,style=personality(b);
+          ai.react=D.react*rand(.8,1.4);ai.err520=1;
+          if(!style)return;
+          const cautious=(b.hp<.35*b.maxHp)?.05:0;
+          const hesitation=Math.random()<style.pause+cautious;
+          ai.react=ai.react*style.wait*factor(b)+(hesitation?rand(.1,.25):0);
+          ai.err520=factor(b)*(hesitation?1.24:1)*rand(.97,1.09);
+        }
+        // Locations in memory are snapshots, never live references to hidden players.
+        function observe(b,t){
+          if(!personality(b)||!["tdm","type","ffa","bomb"].includes(G.mode))return;
+          b.ai.seen520={x:t.x,z:t.z,until:G.time+2.6};
+        }
+        function risk(s){
+          const w=riskWeights520;
+          const z=w[0]+w[1]*s.hp/100+w[2]*Math.min(120,s.enemy_distance)/120+
+             w[3]*s.enemy_visible+w[4]*s.cover_available+w[5]*Math.min(30,s.ammo)/30+
+             w[6]*s.under_fire+w[7]*s.grenade_near;
+          return 1/(1+Math.exp(-z));
+        }
+        function local(b){
+          const ai=b.ai,style=personality(b);
+          if(!style||!ai.target?.alive||!["tdm","ffa"].includes(G.mode))return null;
+          if(G.time>=ai.nextRisk520||ai.riskTarget520!==ai.target.id){
+            const s=HybridBot.sensors(b);
+            ai.riskTarget520=ai.target.id;
+            ai.nextRisk520=G.time+.45;
+            ai.risk520=risk(s);
+            ai.local520=s.hp<24?"RETREAT":
+              s.cover_available && (s.under_fire||s.hp<55) && ai.risk520>style.risk?"COVER":null;
+          }
+          return ai.local520;
+        }
+        // Reserve reachable points. In a sparse area use the nearest free tile
+        // instead of the old global random fallback for a missed radius.
+        function reserve(b,x,z,rad,used,label,ttl,height){
+          const ai=b.ai,last=ai.job520;
+          const valid=(px,pz)=>walkableXZ(px,pz)&&W.reach[cellIdx(cellOf(px),cellOf(pz))];
+          const free=(px,pz)=>!used.some(q=>(px-q[0])**2+(pz-q[1])**2<5.3);
+          if(last && last.label===label && last.until>G.time &&
+             Math.hypot(x-last.x,z-last.z)<3.5&&free(...last.point)&&
+             valid(...last.point)) {
+            used.push(last.point);return;
+          }
+          let best=Infinity,g=null;
+          const ph=b.id*2.39996+Math.floor(G.time/ttl)*.57;
+          for(let i=0;i<24;i++){
+            const angle=ph+i*2.39996,d=rad*(.48+.25*(i%4));
+            const px=x+Math.cos(angle)*d,pz=z+Math.sin(angle)*d;
+            if(!valid(px,pz))continue;
+            const value=Math.abs(rad-d)+(free(px,pz)?0:40)+.018*Math.hypot(px-b.x,pz-b.z);
+            if(value<best){best=value;g=[px,pz];}
+          }
+          if(!g){
+            const cx=cellOf(x),cz=cellOf(z);
+            for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
+              if(!inB(cx+i,cz+j))continue;
+              const [px,pz]=cellCenter(cx+i,cz+j);
+              if(!valid(px,pz))continue;
+              const v=Math.abs(rad-Math.hypot(x-px,z-pz))+(free(px,pz)?0:40);
+              if(v<best){best=v;g=[px,pz];}
+            }
+          }
+          if(!g){
+            // Keep the unique objective slot even on maps without local nav cells.
+            ai.job520=label==="Guard"?{label,x,z,point:[b.x,b.z],until:G.time+.4}:null;
+            return;
+          }
+          ai.job520={label,x,z,point:g,height,until:G.time+ttl};
+          used.push(g);
+        }
+        const distance=(b,a)=>Math.hypot(a.x-b.x,a.z-b.z);
+        function nearest(list,p,exclude){
+          let min=Infinity,ans=null;
+          for(const q of list)if(q!==exclude){
+            const d=distance(q,p);if(d<min){min=d;ans=q;}
+          }
+          return ans;
+        }
+        // Rotate between reachable cells in a sector. The selector only reads map
+        // topology, the bot and its allies. FFA has no shared contacts.
+        function patrol(b,used){
+          const ai=b.ai,old=ai.job520,role=b.persona520;
+          if(old?.label==="Patrol" && old.until>G.time &&
+             Math.hypot(old.point[0]-b.x,old.point[1]-b.z)>1.3 &&
+             !used.some(p=>Math.hypot(p[0]-old.point[0],p[1]-old.point[1])<3)){
+            used.push(old.point);return;
+          }
+          const cx=W.w*CS/2,cz=W.h*CS/2,len=Math.max(1,Math.hypot(cx,cz));
+          const spawn=b.team==="T"?W.spawnT[0]:W.spawnC[0];
+          const hx=G.mode==="ffa"||!spawn?b.x:spawn[0],hz=G.mode==="ffa"||!spawn?b.z:spawn[1];
+          const ux=(cx-hx)/len,uz=(cz-hz)/len;
+          let best=-Infinity,point=null;
+          for(let i=0;i<20;i++){
+            const [ix,iz]=pick(W.reachList);
+            const p=cellCenter(ix,iz),x=p[0],z=p[1];
+            if(!walkableXZ(x,z))continue;
+            const d=Math.hypot(x-b.x,z-b.z),side=Math.abs((x-cx)*uz-(z-cz)*ux);
+            const fwd=(x-cx)*ux+(z-cz)*uz;
+            let score=role===4?side*.78-Math.abs(fwd)*.2:
+              role===2?fwd*.48-Math.hypot(x-cx,z-cz)*.13:
+              role===3?-Math.abs(fwd+len*.12)-side*.3:-Math.hypot(x-cx,z-cz)*.45;
+            score+=Math.min(11,d)*.33-Math.max(0,d-32)*.35+Math.random()*4;
+            if(d<4)score-=12;
+            for(const q of used)score-=Math.max(0,10-Math.hypot(q[0]-x,q[1]-z))*2;
+            if(score>best){best=score;point=p;}
+          }
+          ai.job520=point?{label:"Patrol",point,until:G.time+rand(6,10)}:null;
+          if(point)used.push(point);
+        }
+        function teamPlan(team,bots,humans){
+          const used=[],B=G.mode==="bomb"?G.bomb:null;
+          if(B){
+            // The carrier and one retriever/defuser keep the original interaction
+            // checks. Switch immediately when a human starts defusing or a bot dies.
+            const active=team==="CT"&&B.state==="planted";
+            const dropped=team==="T"&&B.state==="dropped";
+            let specialist=null;
+            if(active||dropped){
+              const humanBusy=humans.some(h=>active?h.defusing>0:distance(h,B)<1.1);
+              if(!humanBusy)specialist=bots.find(b=>active&&b.defusing>0)||
+                bots.find(b=>b.ai.job520?.task===B.state&&!b.ai.target&&distance(b,B)<10)||
+                nearest(bots.filter(b=>!b.ai.target),B)||nearest(bots,B);
+            }
+            const escort=team==="T"&&B.state==="carried"&&B.carrier?
+              nearest(bots.filter(a=>a.persona520===1&&a!==B.carrier),B.carrier)||
+              nearest(bots,B.carrier,B.carrier):null;
+            for(const b of bots){
+              const ai=b.ai;
+              if(active&&b!==specialist)b.defusing=0;
+              if(b===specialist){
+                ai.job520={label:active?"Defuse":"Recover",task:B.state,point:[B.x,B.z]};
+              }else if(active||dropped||B.state==="planted"){
+                reserve(b,B.x,B.z,b.persona520===3?6:3.6,used,"Guard",3);
+              }else if(b.carrying){
+                ai.job520=null;
+              }else if(b===escort){
+                reserve(b,B.carrier.x,B.carrier.z,3.6,used,"Escort",1.8,B.carrier.y);
+              }else if(team==="CT"&&b.persona520===3&&bots.length>1){
+                const p=ai.role==="B"?W.siteBC:W.siteAC;
+                if(p)reserve(b,p[0],p[1],3,used,"Hold site",5);
+                else ai.job520=null;
+              }else ai.job520=null;
+            }
+            return;
+          }
+          const support=bots.find(b=>b.persona520===1)||bots[0];
+          const shared=new Set();
+          for(const b of bots){
+            const ai=b.ai,mode=G.mode;
+            if(mode==="prophunt"){
+              if(team==="CT"&&!(ai.phSearch&&G.time-ai.phSearch.t<14))patrol(b,used);
+              else ai.job520=null;
+              continue;
+            }
+            if(mode==="ghost"&&team==="T"){ai.job520=null;continue;}
+            if(ai.alert&&G.time-ai.alert.t<2.4&&mode!=="zombie"){
+              reserve(b,ai.alert.x,ai.alert.z,1.9,used,"Investigate",1.7);continue;
+            }
+            if(ai.seen520?.until>G.time){
+              reserve(b,ai.seen520.x,ai.seen520.z,2.5,used,"Search",2);continue;
+            }
+            if(mode==="ffa"){patrol(b,used);continue;}
+            const h=nearest(humans,b);
+            if(mode==="zombie"||mode==="ghost"){
+              const ally=h||nearest(bots,b,b);
+              if(ally)reserve(b,ally.x,ally.z,mode==="zombie"?3.4:5,used,"Regroup",2,ally.y);
+              else ai.job520=null;
+              continue;
+            }
+            if(h&&b===support){
+              reserve(b,h.x,h.z,3.8,used,"Support",2.5,h.y);continue;
+            }
+            const call=bots.find(q=>q!==b && !shared.has(q) &&
+              q.ai.seen520?.until>G.time+.55 && distance(q,b)<23);
+            if(call&&b.persona520!==3){
+              shared.add(call);
+              const s=call.ai.seen520;
+              reserve(b,s.x,s.z,b.persona520===4?6:3,used,"Respond",2);
+            }else patrol(b,used);
+          }
+        }
+        function step(){
+          if(!enabled()||Net.client||G.roundOver||(!Net.online&&!S.bots))return;
+          adapt();
+          if(G.mode==="bomb"&&G.bomb){
+            const state=G.bomb.state;
+            const busy=state==="planted"&&G.actors.some(h=>h.alive&&!h.ai&&h.team==="CT"&&h.defusing>0);
+            if(state!==bombState||humanUse!==busy){nextPlan=0;bombState=state;humanUse=busy;}
+          }
+          if(G.freeze)return;
+          if(G.time<nextPlan)return;
+          nextPlan=G.time+.4;
+          assign();
+          const teams=new Map();
+          for(const a of G.actors){
+            if(!a.alive||a.clone||a.zombie)continue;
+            if(!teams.has(a.team))teams.set(a.team,{bots:[],humans:[]});
+            const list=teams.get(a.team);
+            if(a.ai)list.bots.push(a);
+            else if(a.isPlayer||a.remote)list.humans.push(a);
+          }
+          for(const [k,t] of teams)if(t.bots.length)teamPlan(k,t.bots,t.humans);
+        }
+        function job(b){
+          const ai=b.ai,j=ai.job520;
+          if(!j||!personality(b))return null;
+          if(G.mode==="bomb"){
+            const B=G.bomb;
+            if(!B||b.carrying||j.task&&B.state!==j.task)return null;
+            if(j.label==="Defuse"&&Math.hypot(b.x-B.x,b.z-B.z)<1.2)return null;
+            if(j.label==="Escort"&&B.state!=="carried")return null;
+          }
+          if(G.mode==="prophunt"&&ai.phSearch&&G.time-ai.phSearch.t<14)return null;
+          return j;
+        }
+        function badge(b){
+          if(!enabled()||b.zombie||b.clone||isHuman(b))return "";
+          const p=styles[b.persona520];
+          if(!p)return "";
+          return ' <small style="white-space:nowrap;color:'+p.color+'">· '+p.name+'</small>';
+        }
+        function summary(){
+          if(!(Net.online?Net.room?.bots!==false:S.bots))return "";
+          const label=adaptive()?"Adaptive "+(auto?.rank>0?"+":"")+(auto?.rank||0):level();
+          return '<div class="tag">'+(enabled()?"Smart bots":"Classic bots")+' · '+label+'</div>';
+        }
+        return {assign,reset,clearLife,step,job,observe,encounter,personality,enabled,level,
+          adaptive,factor,badge,summary,local,risk,levels,autoModes,stats:()=>({...auto})};
+      })();
+
       function newAI() {
         return {
           path: null,
@@ -21506,7 +21812,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         };
       }
       function findTarget(b) {
-        const D = DIFF[S.difficulty];
+        const D = DIFF[Bot520.level()];
         let best = null,
           bd = 1e9;
         const ey = eyeY(b),
@@ -21682,19 +21988,24 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       // Hybrid AI v1.2: host-only server decision bridge; legacy bot AI is fallback.
       const HybridBot = {
-        decisions: new Map(), lastSent: new Map(),
+        decisions: new Map(), lastSent: new Map(), pending520: new Map(), seq520: 0,
         enabled() {
           return Net.connected && Net.online && Net.isHost && Net.inMatch &&
             Net.room && Net.room.state === "playing" && Net.room.bots !== false &&
             Net.ws && Net.ws.readyState === 1 && G.state === "play";
         },
         request(b) {
-          if (!this.enabled() || !b.alive || b.zombie) return;
+          if (!this.enabled() || Net.room.ai520===false || !b.alive || b.zombie || b.clone || G.freeze) return;
           const id = String(b.id);
           if (!/^[a-zA-Z0-9_-]{1,32}$/.test(id)) return;
           const now = performance.now();
           if (now - (this.lastSent.get(id) || 0) < 450) return;
           this.lastSent.set(id, now);
+          const qid=++this.seq520;
+          this.pending520.set(id,qid);
+          Net.send({t:"bot_ai_decide",botId:id,qid,state:this.sensors(b)});
+        },
+        sensors(b) {
           const t = b.ai.target;
           const s = b.inv && b.inv[b.cur];
           const distance = t && t.alive ? Math.hypot(t.x - b.x, t.z - b.z) : 120;
@@ -21709,13 +22020,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             under_fire: TacticalV14.underFire(b) ? 1 : 0,
             grenade_near: TacticalV14.nadeThreat(b) ? 1 : 0
           };
-          Net.send({ t: "bot_ai_decide", botId: id, state });
+          return state;
         },
         receive(m) {
           if (!this.enabled()) return;
           if (!m || !["ATTACK", "RETREAT", "COVER", "RELOAD", "SEARCH"].includes(m.action)) return;
           const id = String(m.botId);
-          if (!this.lastSent.has(id)) return;
+          if (!this.lastSent.has(id) || (Net.room.ai520===true && (!this.pending520.has(id)||m.qid!==this.pending520.get(id)))) return;
+          if(performance.now()-this.lastSent.get(id)>1250)return;
+          this.pending520.delete(id);
           this.decisions.set(id, { action: m.action, time: performance.now() });
         },
         action(b) {
@@ -21723,11 +22036,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const d = this.decisions.get(String(b.id));
           return d && performance.now() - d.time < 1300 ? d.action : null;
         },
-        clear() { this.decisions.clear(); this.lastSent.clear(); }
+        clear() { this.decisions.clear(); this.lastSent.clear(); this.pending520.clear(); }
       };
       function botUpdate(b, dt) {
         const ai = b.ai,
-          D = DIFF[S.difficulty];
+          D = DIFF[Bot520.level()];
         b.wishX = b.wishZ = 0;
         b.wantJump = false;
         b.walk = false;
@@ -21749,7 +22062,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const t = findTarget(b);
           if (t !== ai.target) {
             ai.target = t;
-            ai.react = D.react * rand(0.8, 1.4);
+            Bot520.encounter(b,D);
             ai.headPref = Math.random() < D.head;
             ai.burst = 0;
             ai.engageT = G.time; // v2.4: aim starts loose and settles over D.settle seconds
@@ -21757,6 +22070,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           if (t) {
             ai.lastSeen = { x: t.x, z: t.z, t: G.time };
+            Bot520.observe(b,t);
             if (
               G.mode === "bomb" &&
               b.team === "CT" &&
@@ -21808,7 +22122,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         )
           switchWeapon(b, b.primary);
         // Apply fresh server decisions only; otherwise preserve the original bot logic.
-        const hybridAction = HybridBot.action(b);
+        const important = G.mode==="bomb" && Bot520.personality(b) &&
+          (b.carrying || (ai.job520?.task && ai.job520.task===G.bomb?.state));
+        const hybridAction = important ? null : HybridBot.action(b) || Bot520.local(b);
+        if(important){ai.v13r=null;ai.v14c=null;}
         // v1.4: grenade avoidance overrides everything (local, no server round-trip).
         if (TacticalV14.evade(b, dt)) return;
         // v1.4: smart cover (continues until hold/peek finishes).
@@ -21831,9 +22148,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (wd.type !== "melee" && ws.mag < wd.mag * 0.4 && ws.res > 0)
           startReload(b);
         b.scoped = 0;
-        const goal = Mode.botGoal(b);
+        const task = Bot520.job(b);
+        const goal = task ? task.point : Mode.botGoal(b);
         if (goal) {
-          const reached = navigateTo(b, goal[0], goal[1], dt);
+          const reached = navigateTo(b, goal[0], goal[1], dt, task?.height);
           if (reached && Mode.botReached) Mode.botReached(b);
         }
         const sp = Math.hypot(b.wishX, b.wishZ);
@@ -21875,6 +22193,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             bSp = Math.hypot(b.vx || 0, b.vz || 0),
             dd = Math.hypot(t.x - b.x, t.z - b.z);
           const mul =
+            (ai.err520 || 1) *
             (1 + 1.8 * fresh) *
             (1 + 0.9 * clamp(tSp / 5, 0, 1)) *
             (1 + 0.5 * clamp(bSp / 4, 0, 1)) *
@@ -21910,7 +22229,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       // Legacy navigation/combat remains authoritative for movement and shooting.
       const TacticalV13 = {
         state: new WeakMap(),
-        active(b) { return HybridBot.enabled() && !b.zombie && b.alive && !G.freeze; },
+        active(b) {
+          return (HybridBot.enabled() || (Bot520.personality(b) && ["tdm","ffa"].includes(G.mode))) &&
+            !b.zombie && b.alive && !G.freeze;
+        },
         motion(b, t, dt, dist) {
           if (!this.active(b) || !t || !t.alive || b.planting > 0 || b.defusing > 0) return;
           const ai = b.ai;
@@ -22044,7 +22366,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             for (const off of [1.57, -1.57, 0.8, -0.8, 2.3, -2.3, 0]) {
               const ang = base + off;
               const gx = b.x + Math.sin(ang) * rad, gz = b.z + Math.cos(ang) * rad;
-              if (clearLine(threat.x, threat.z, gx, gz)) continue; // still exposed
+              if (!walkableXZ(gx,gz) || clearLine(threat.x, threat.z, gx, gz)) continue; // still exposed
               if (!clearLine(b.x, b.z, gx, gz) && !needPath) continue;
               if (needPath) {
                 const p = findPath(b.x, b.z, gx, gz);
@@ -22184,7 +22506,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (ai.strafeT <= 0) {
           ai.strafeT = rand(0.35, 1.0);
           ai.strafe = Math.random() < 0.5 ? -1 : 1;
-          ai.stand = Math.random() < 0.35;
+          ai.stand = Math.random() < (Bot520.personality(b)?.hold ?? .35);
         }
         const rx = Math.cos(b.yaw),
           rz = -Math.sin(b.yaw);
@@ -23059,6 +23381,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         G.actors = [];
         nextId = 1;
         G.time = 0;
+        Bot520.reset();
         G.profRec = false; // v5.6: profile is recorded once per match
         G.roundOver = false;
         G.freeze = false;
@@ -23093,6 +23416,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         if (Net.online) Net.events = [];
         Mode.init();
+        Bot520.assign();
         ShotTiming.reset();
         Perf517.reset();
         Diag5161.resetMatch();
@@ -23638,6 +23962,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (Net.client) return clientUpdate(dt);
         const P = G.player;
         playerControl(P, dt);
+        Bot520.step();
         for (const a of G.actors) if (a.ai) botUpdate(a, dt);
         for (const a of G.actors) updateActor(a, dt);
         separateActors();
@@ -24920,7 +25245,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       function scoreboardHTML() {
         const row = (a) =>
-          `<tr class="${a.isPlayer ? "me" : ""}${a.alive ? "" : " dead"}"><td>${ANIMALS[a.animal].emoji} ${esc(a.name)}${Net.online && isHuman(a) ? ' <span class="hum">★</span>' : ""}</td><td>${a.kills}</td><td>${a.assists || 0}</td><td>${a.deaths}</td><td>${a.hs}</td><td>${Math.round(a.dmgDone)}</td><td>${a.mvps ? "⭐" + a.mvps : ""}</td></tr>`;
+          `<tr class="${a.isPlayer ? "me" : ""}${a.alive ? "" : " dead"}"><td>${ANIMALS[a.animal].emoji} ${esc(a.name)}${Bot520.badge(a)}${Net.online && isHuman(a) ? ' <span class="hum">★</span>' : ""}</td><td>${a.kills}</td><td>${a.assists || 0}</td><td>${a.deaths}</td><td>${a.hs}</td><td>${Math.round(a.dmgDone)}</td><td>${a.mvps ? "⭐" + a.mvps : ""}</td></tr>`;
         const head =
           "<tr><th>Player</th><th>K</th><th>A</th><th>D</th><th>HS</th><th>DMG</th><th>MVP</th></tr>";
         if (G.mode === "ffa")
@@ -24930,7 +25255,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
               .map(row)
               .join("")}</table>` +
-            (Net.online
+            Bot520.summary() + (Net.online
               ? '<div class="tag">★ = human player · others are bots</div>'
               : "")
           );
@@ -24965,7 +25290,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   .join("")}</table>`,
             )
             .join("") +
-          (Net.online
+          Bot520.summary() + (Net.online
             ? '<div class="tag">★ = human player · others are bots</div>'
             : "")
         );
@@ -25734,7 +26059,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         /* ----- bots read & type with a difficulty-based delay ----- */
         botTick(dt) {
           if (Net.client) return;
-          const D = CT_BOT[S.difficulty] || CT_BOT.normal;
+          const D = CT_BOT[Bot520.level()] || CT_BOT.normal;
           for (const b of G.actors) {
             if (!b.ai || !b.alive || b.zombie) continue;
             const ai = b.ai;
@@ -25769,7 +26094,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
               if (best) {
                 ai.ctTarget = best;
-                ai.ctT = D.t * rand(0.75, 1.3);
+                ai.ctT = D.t * rand(0.75, 1.3) * Bot520.factor(b) * (Bot520.personality(b)?.wait || 1);
                 ai.ctLost = 0;
               }
             }
@@ -28163,6 +28488,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             this.inMatch = true;
             this.events = [];
             this.snapT = 0;
+            Bot520.reset();
             this.syncRoster(); // the old host's animal becomes a bot (or is removed when bots are off)
             // ---- mode state that only the host keeps ----
             if (G.mode === "bomb") {
@@ -28315,6 +28641,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             : null;
           if (a) {
             // take over a bot (keeps teams balanced)
+            Bot520.clearLife(a);
+            a.persona520=0;
             a.ai = null;
             a.remote = true;
             a.netId = p.id;
@@ -28360,6 +28688,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.netId = null;
           a.ai = newAI();
           a.name = a.name + " (bot)";
+          Bot520.clearLife(a);
+          Bot520.assign();
           a.useKey = false;
           a.planting = a.defusing = 0;
           a.net = null;
@@ -28429,6 +28759,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             a.phChanges | 0,
             a.phDecoys | 0,
             a.vaultPose | 0,
+            a.ai && !a.zombie && !a.clone ? a.persona520|0 : 0,
           ]);
           const B = G.bomb,
             sc = G.score || { T: 0, CT: 0 };
@@ -29122,6 +29453,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.tacOff = !(f & 2048);
           a.onGround = !!(f & 64);
           a.vaultPose=clamp(e[35]|0,0,100);
+          a.persona520=clamp(e[36]|0,0,4);
           a.reloadT = f & 128 ? 1 : 0;
           if (f & 512) a.hurtT = Math.max(a.hurtT, 0.1);
           const wk = WKEYS[e[7]];
@@ -29631,6 +29963,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               Net.pendingQuick = true;
               Net.send({
                 t: "quick",
+                smart520: S.smart520, difficulty: S.difficulty,
                 mode: $("oMode").value,
                 map: -1,
                 bots: !!S.onlineBots,
@@ -30267,6 +30600,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   saveSettings();
                   const msg = {
                     t: "create",
+                    smart520: S.smart520, difficulty: S.difficulty,
                     mode: st.mode,
                     map: +$("dMap").value,
                     pub: st.pub,
@@ -30846,22 +31180,24 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             (v) => Net.send({ t: "cfg", pub: v }),
           );
           $("lTeamRow").style.display = z ? "none" : "";
-          $("lDiffWrap").style.display = host && bots ? "" : "none";
-          this.stepper(
-            "lDiffS",
-            [
-              ["easy", "Easy"],
-              ["normal", "Normal"],
-              ["hard", "Hard"],
-            ],
-            S.difficulty || "normal",
-            edit,
-            (v) => {
-              S.difficulty = v;
+          // Room settings use the owner's choice even when another player hosts.
+          const smart=L?S.smart520!==false:r.smart520!==false;
+          const canAdapt=L&&smart&&Bot520.autoModes.includes(r.mode);
+          const choices=[["easy","Easy"],["normal","Normal"],["hard","Hard"]];
+          if(canAdapt)choices.push(["auto","Adaptive"]);
+          $("lDiffWrap").style.display=$("lSmartWrap").style.display=bots?"":"none";
+          $("lDiffWrap").title=canAdapt?"Adaptive starts at Normal and follows your recent score in this match.":"Fixed for the match";
+          this.stepper("lDiffS",choices,L?(canAdapt&&S.adapt520?"auto":S.difficulty):(r.difficulty||"normal"),
+            edit,(v)=>{
+              if(L)S.adapt520=v==="auto";
+              if(v!=="auto")S.difficulty=v;
               saveSettings();
-              this.renderLobby();
-            },
-          );
+              if(L)this.renderLobby();else Net.send({t:"cfg",difficulty:v});
+            });
+          this.stepper("lSmartS",[[true,"Smart"],[false,"Classic"]],smart,edit,(v)=>{
+            S.smart520=v;saveSettings();
+            if(L)this.renderLobby();else Net.send({t:"cfg",smart520:v});
+          });
           const meP = r.players.find((p) => p.id === Net.myId) || {};
           this.stepper(
             "lTeamS",
@@ -30909,7 +31245,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           $("lWait").innerHTML = !lobby
             ? "Match in progress — joining…"
             : L
-              ? `Offline match vs ${bots ? (S.difficulty || "normal") + " bots" : "nobody (free roam)"} · press <b>START</b>`
+              ? `Offline match vs ${bots ? (canAdapt && S.adapt520 ? "adaptive" : S.difficulty || "normal") + " bots" : "nobody (free roam)"} · press <b>START</b>`
               : host
                 ? `Room owner · Ready <b>${readyN}/${others.length}</b>${bots ? " · bots fill empty slots" : " · humans only"}`
                 : `Waiting for <b>${esc(r.players.find(p=>p.id===r.ownerId)?.name || "the owner")}</b> to start · Ready ${readyN}/${others.length}`;
@@ -34887,6 +35223,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               z = o.z + Math.sin(an) * rr;
             if (!walkableXZ(x, z)) continue;
             let sc = Math.random() * 12;
+            // Hiders reserve different kinds of scenery. No extra detection data.
+            if(Bot520.personality(b)){
+              const radius=Math.hypot(x-b.x,z-b.z);
+              const edge=Math.min(x,z,W.w*CS-x,W.h*CS-z);
+              if(b.persona520===3)sc-=radius*.38;
+              if(b.persona520===2)sc+=Math.min(radius,22)*.3;
+              if(b.persona520===4)sc-=Math.min(edge,18)*.45;
+              if(b.persona520===1&&G.player?.team===b.team&&G.player.alive)
+                sc-=Math.abs(7-Math.hypot(x-G.player.x,z-G.player.z))*.36;
+            }
             for (const a of G.actors) {
               if (!a.alive || a === b) continue;
               const d = Math.hypot(a.x - x, a.z - z);
@@ -35487,7 +35833,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (G.ph.hide > 0) return null;
           const ai = b.ai,
             ey = eyeY(b),
-            D = DIFF[S.difficulty] || DIFF.normal,
+            D = DIFF[Bot520.level()] || DIFF.normal,
             f = dirFrom(b.yaw, 0);
           let best = null,
             bd = 1e9;
@@ -35827,6 +36173,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {
+          v: "5.20", title:"Smart AI & bot personalities", date:"2026-12-17",
+          items:[
+            "Choose Smart or Classic in the room. Tab shows each bot's personality and the difficulty.",
+            "Support, Scout, Anchor and Flanker move at different rhythms and reserve separate destinations. Allies investigate recent sightings.",
+            "One bot handles a dropped objective or a defuse. Teammates escort the carrier and guard nearby routes. Survivors regroup around human players.",
+            "Adaptive is optional in offline TDM, FFA, Bomb Mission and Counter Type. It starts at Normal and adjusts in small steps.",
+            "Online difficulty and AI selection follow the room owner through host changes. A local model estimates short-term HP loss for Smart TDM and FFA bots."
+          ]
+        },
         {
           v: "5.19",
           date: "2026-12-16",
@@ -36336,6 +36692,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             <h4>Getting into a match</h4>
             <ol><li><b>QUICK START</b> — joins the busiest public room of the selected mode (or creates one).</li>
             <li><b>🤖 BOT</b> — offline room against bots, no server needed.</li>
+            <li><b>Bot AI</b> — choose Smart for team roles or Classic for the previous style. Hold Tab to see personalities.</li>
+            <li><b>Adaptive</b> — optional offline difficulty in TDM, FFA, Bomb Mission and Counter Type. Each match begins at Normal.</li>
             <li><b>🏠 Create room</b> — choose mode, map, password and bots.</li>
             <li>Double-click a room in the list to join · <b>🔑</b> joins with a 5-letter room code.</li></ol>
             <h4>In the room</h4>
@@ -39916,7 +40274,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.19</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.20</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -39964,7 +40322,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.19-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.20-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -39999,6 +40357,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             actors: safe(() => G.actors.length), audioState: audio(),
             shotTiming: ShotTiming.read(), network: Link518.report(),
             performance: Perf517.report(),
+            bots: safe(()=>({smart:Bot520.enabled(),level:Bot520.level(),
+              adaptive:Bot520.adaptive(),adjustments:Bot520.stats().changes||0,rank:Bot520.stats().rank||0})),
             models: safe(() => Renderer.modelStats?.()),
             effectPools: { particles: particlePool.stats(), tracers: tracerPool.stats() },
             heapMB: heap === null ? null : +(heap / 1048576).toFixed(1),
@@ -40012,7 +40372,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.19]', type, e);
+            console.warn('[AnimalStrike v5.20]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -40067,7 +40427,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.19', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.20', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };
