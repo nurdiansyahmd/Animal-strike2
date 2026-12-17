@@ -31,7 +31,7 @@
         color: #eef;
         user-select: none;
       }
-      #game {
+      #game, #game-webgpu {
         position: fixed;
         inset: 0;
         width: 100%;
@@ -5408,7 +5408,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null;
-        import("./weapon-sync.mjs?v=5.17")
+        import("./weapon-sync.mjs?v=5.21gpu1")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE);
             if (primeId) syncedWeapons.prime(primeId);
@@ -6438,8 +6438,48 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         let lastShadow = 0,
           lastLights = 0;
+        // v5.21 optional WebGPU. The two paths share the camera, TLayer arrays,
+        // weapon pool and sun fit. Keep the input canvas and WebGL context alive.
+        let gpu = null, revision = 0, gpuShown = false, scale = 1;
+        const glName = "three.js r" + THREE.REVISION + " · WebGL 2";
+        function gpuActive() { return !!gpu && !oceanRequested && !externalWanted; }
+        function stopGPU(e) {
+          gpu?.dispose();
+          gpu = null;
+          gpuShown = false;
+          PP.hasPrev = false;
+          pr = 0;
+          renderChoice.reason = String(e?.message || "GPU error").slice(0,140);
+          console.warn("[WebGPU] Using WebGL 2", e);
+        }
         const R = {
-          backend: "three.js r" + THREE.REVISION,
+          get backend() {
+            return gpuActive() ? "three.js · WebGPU" + (gpu.software ? " (software)" : "") : glName;
+          },
+          get fallbackInfo() {
+            if (gpu && !gpuActive()) return oceanRequested ? "Oceanliner uses WebGL 2" : "GLB map uses WebGL 2";
+            return renderChoice.reason;
+          },
+          async enableGPU(auto) {
+            const ac = new AbortController();
+            let timer;
+            try {
+              const timeout = new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                  ac.abort();
+                  reject(Error("WebGPU initialization timed out"));
+                }, 8000);
+              });
+              const start = import("./src/render/webgpu.mjs").then(m => m.startWebGPU({
+                aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers,
+                cube: RendererGL.cubeData(), looks: LOOKS
+              }, ac.signal, stopGPU));
+              gpu = await Promise.race([start, timeout]);
+            } catch (e) {
+              ac.abort();
+              stopGPU(e);
+            } finally { clearTimeout(timer); }
+          },
           layers,
           ready: false,
           three: THREE,
@@ -6585,7 +6625,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               shapeLayers[k].n = 1;
               shapeLayers[k].sync();
             }
-            makeShadowRT(Math.min(1024, maxTex));
+            // sampler2DShadow must point to a real comparison depth texture even when
+            // the first WebGL frame has shadows off (indoor maps or GPU fallback).
+            makeShadowRT(1);
+            renderer.initRenderTarget(shadowRT);
             // compile everything now so a broken driver falls back to the classic renderer instead of a black screen
             layers.static.n = 1;
             layers.static.sync();
@@ -6627,15 +6670,31 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           modelStats() { return syncedWeapons?.stats() || null; },
           beginWeaponVisuals() { syncedWeapons?.begin(); },
           holdWeaponVisual(batch, matrix, id, ads) {
+            if (gpuActive() && !syncedWeapons?.visitMeshes) return false;
             if (!syncedWeapons || (batch !== layers.dynamic && batch !== layers.viewmodel)) return false;
             return syncedWeapons.hold(matrix, id, batch === layers.viewmodel, ads);
           },
           commitStatic() {
+            revision++;
             layers.static.sync();
           },
           resize(pixelScale) {
+            scale = pixelScale;
             const cw = Math.max(1, canvas.clientWidth),
               ch = Math.max(1, canvas.clientHeight);
+            if (gpuShown !== gpuActive()) {
+              gpuShown = gpuActive();
+              try { gpu?.show(gpuShown); } catch (e) { stopGPU(e); }
+              PP.hasPrev = false;
+              pr = 0;
+            }
+            if (gpuShown) {
+              try {
+                const vp = gpu.resize(cw * pixelScale, ch * pixelScale);
+                width = vp.width; height = vp.height;
+                return vp;
+              } catch (e) { stopGPU(e); }
+            }
             if (pixelScale !== pr || cw !== cw0 || ch !== ch0) {
               pr = pixelScale;
               cw0 = cw;
@@ -6663,6 +6722,24 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             cam.rotation.set(c.pitch, c.yaw, c.roll || 0, "YXZ");
             cam.updateMatrixWorld(true);
             VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+            if (gpuActive()) {
+              try {
+                const sunSize = wb ? (SHADOW_SIZE[q.shadows] || 0) : 0;
+                if (sunSize) fitSun(L.dir, wb);
+                INV.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+                if (f.viewmodel) {
+                  vmCam.fov = (f.viewmodel.vfov * 180) / Math.PI;
+                  vmCam.aspect = asp;
+                  vmCam.updateProjectionMatrix();
+                }
+                gpu.render(f, { vp: VP.elements, inv: INV.elements, sun: LVP.elements,
+                  vm: vmCam.projectionMatrix.elements }, sunSize, revision, syncedWeapons);
+                return;
+              } catch (e) {
+                stopGPU(e);
+                this.resize(scale);
+              }
+            }
             layers.dynamic.sync();
             for (const k in shapeLayers) shapeLayers[k].sync();
             let ghostN = 0;
@@ -6889,6 +6966,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return cw <= 0.1 ? null : [cx / cw, cy / cw];
           },
           stats() {
+            if (gpuActive()) return { ...gpu.stats(), backend: this.backend };
             return {
               objects:
                 layers.static.n +
@@ -6914,6 +6992,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
 
       /* active backend (chosen at boot: Three.js by default, Classic as fallback / option) */
       let Renderer = RendererGL;
+      const renderChoice = { requested: "three", reason: "" };
     </script>
 
     <script>
@@ -27250,8 +27329,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 "Renderer (applies after reload)",
                 "select",
                 [
-                  ["three", "Three.js (default)"],
-                  ["classic", "Classic WebGL2 (fallback)"],
+                  ["three", "Three.js · WebGL 2 (default)"],
+                  ["auto", "Auto · try WebGPU first"],
+                  ["webgpu", "WebGPU (experimental)"],
+                  ["classic", "Classic WebGL 2"],
                 ],
               ],
               ["aa", "Anti-aliasing (applies after reload)", "check"],
@@ -27439,8 +27520,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
               if (sec === "Game feel")
                 h += '<div style="font-size:12px;line-height:1.55;color:#afc4db;padding:8px 0">Move forward and press Jump at a low obstacle to vault. Open ground keeps the normal jump. Foot IK follows steps when Character motion is on. Ghost hops and Prop Hunt keep their original movement.</div>';
-              if (sec === "Graphics & FPS")
+              if (sec === "Graphics & FPS") {
+                h += '<div id="render521" style="font-size:12px;color:#79dfcb;line-height:1.5;overflow-wrap:anywhere"></div><div style="font-size:12px;line-height:1.5;color:#afc4db;padding:5px 0">WebGPU is experimental. Reload after changing renderer. Oceanliner and GLB maps use WebGL 2. Bloom, SSAO, motion blur and sun shafts require Three.js WebGL 2. F8 shows the active renderer.</div>';
                 h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:8px 0">Auto Performance uses Render scale as the upper limit. It lowers effects and resolution during sustained slowdowns, then restores them. Max FPS limits the target.</div>';
+              }
               if (sec === "Realistic graphics (Three.js)")
                 h += `<div class="presets">Presets: <button data-rpre="off">Off</button><button data-rpre="balanced">Balanced</button><button data-rpre="realistic">Realistic</button><button data-rpre="cinematic">Cinematic</button><button data-rpre="tactical">Tactical</button></div>`;
               if (sec === "Touch / Mobile")
@@ -27578,6 +27661,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           TC.gyroStatus();
         },
         sync() {
+          const activeRender = $("render521");
+          if (activeRender) activeRender.textContent = "Active · " + Renderer.backend +
+            ((Renderer.fallbackInfo || renderChoice.reason) ? "  ·  " + (Renderer.fallbackInfo || renderChoice.reason) : "") +
+            (S.renderer !== renderChoice.requested ? "  ·  Reload to apply selection" : "");
           $("s_autoTarget").disabled = !S.autoPerf;
           $("s_footIK519").disabled = !S.animate519;
           $("s_smooth519").disabled = S.moveFeel==="classic";
@@ -36535,7 +36622,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             "TDM, Free For All and Counter Type now compare respawn points for space, exposure, nearby hazards and recent deaths. The respawn timer and protection are unchanged.",
             "Death Recap shows the final opponent, cause and actual HP exchanged during your life. The last elimination can also appear on the results screen.",
             "A new Match MVP card highlights the leading player or bot. All clients follow the host's selection. Existing XP and round awards stay the same.",
-            "Death recap and MVP showcase can be turned off separately in Settings → Game feel."
+            "Death recap and MVP showcase can be turned off separately in Settings → Game feel.",
+            "WebGPU is available as an experimental option in Graphics & FPS. WebGL 2 remains the default. Press F8 to check which renderer is active."
           ]
         },
         {
@@ -40567,12 +40655,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       /* =================== BOOT =================== */
       (async function boot() {
-        // ?renderer=classic|three in the URL overrides the setting (handy for testing)
-        const want = (
-          new URLSearchParams(location.search).get("renderer") ||
-          S.renderer ||
-          "three"
-        ).toLowerCase();
+        // URL overrides are temporary. A bad or stale preference must never block boot.
+        const raw = String(new URLSearchParams(location.search).get("renderer") || S.renderer || "three").toLowerCase();
+        const want = ["webgpu", "auto", "classic", "three"].includes(raw) ? raw : "three";
+        renderChoice.requested = want;
         let ok = false;
         if (want !== "classic") {
           try {
@@ -40581,6 +40667,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if (R3.init(canvas, { antialias: !!S.aa })) {
               Renderer = R3;
               ok = true;
+              if (want === "auto" || want === "webgpu") {
+                if (!window.isSecureContext || !navigator.gpu) {
+                  renderChoice.reason = window.isSecureContext ? "WebGPU unavailable" : "WebGPU needs HTTPS or localhost";
+                } else await R3.enableGPU(want === "auto");
+              }
             }
           } catch (e) {
             console.warn(
@@ -40590,6 +40681,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
         }
         if (!ok) {
+          if (want !== "classic") renderChoice.reason = "Three.js unavailable";
           Renderer = RendererGL;
           ok = Renderer.init(canvas, { antialias: !!S.aa });
         }
@@ -40663,6 +40755,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             state: G.state, mode: G.mode, online: !!(typeof Net !== 'undefined' && Net.online),
             map: W.mapName || (MAPS[G.mapIdx] && MAPS[G.mapIdx].name) || 'unknown',
             fps: G.fps || 0, frameMs: Number((typeof perfMs === 'number' ? perfMs : 0).toFixed(2)),
+            rendererRequested: renderChoice.requested, rendererFallback: Renderer.fallbackInfo || renderChoice.reason || "",
             renderer: rs.backend || 'unknown', resolution: [rs.width || 0, rs.height || 0],
             drawCalls: rs.calls ?? 0, triangles: rs.triangles ?? null, objects: rs.objects ?? 0,
             lights: rs.lights ?? null, shadows: rs.shadows ?? null,
@@ -40678,7 +40771,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           try {
             last = collect();
             const d = last;
-            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
+            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nRequested   ${d.rendererRequested}${d.rendererFallback ? "\nFallback    " + d.rendererFallback : ""}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
           } catch (e) { msg.textContent = 'Diagnostics unavailable: ' + e.message; }
         }
         panel.querySelector('#as-dev-close').addEventListener('click', () => toggle(false));
@@ -40719,6 +40812,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             timestamp: new Date().toISOString(),
             state: G.state, mode: G.mode, online: !!safe(() => Net.online, false),
             map: W.mapName || 'unknown', fps: G.fps || 0,
+            renderer: rs.backend || "unknown", rendererRequested: safe(() => renderChoice.requested),
+            rendererFallback: safe(() => Renderer.fallbackInfo || renderChoice.reason, ""),
+            resolution: [rs.width || 0, rs.height || 0], msaaSamples: rs.samples ?? null,
             gapMs: Math.round(gap), workMs: Math.round(work),
             drawCalls: rs.calls ?? null, triangles: rs.triangles ?? null,
             objects: rs.objects ?? null, particles: safe(() => FX.parts.length),

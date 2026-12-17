@@ -9,6 +9,7 @@ The in-game **📰 News** popup shows the same list.
 - Death Recap shows the final opponent, cause and actual HP exchanged during your life. The last elimination can also appear on the results screen.
 - A new Match MVP card highlights the leading player or bot. All clients follow the host's selection. Existing XP and round awards stay the same.
 - Death recap and MVP showcase can be turned off separately in Settings → Game feel.
+- WebGPU is available as an experimental option in Graphics & FPS. WebGL 2 remains the default. Press F8 to check which renderer is active.
 
 ## v5.20 — Smart AI & bot personalities (2026-12-17)
 

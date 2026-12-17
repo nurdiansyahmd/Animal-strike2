@@ -292,6 +292,13 @@ export function makeWeaponRuntime(T){
    if(Number.isFinite(brightness))L.bright=Math.min(2,Math.max(0.3,brightness));
    applyLights();
   },
+  // The native path reads the exact same pooled clones and ADS poses as WebGL.
+  visitMeshes(pov,visit){
+   if(!used[pov?1:0])return;
+   const scene=pov?vm:world;
+   scene.updateMatrixWorld(true);
+   scene.traverseVisible(o=>{if(o.isMesh) visit(o);});
+  },
   draw(renderer,camera,pov){
    if(!used[pov?1:0])return;
    ensureEnv(renderer);
