@@ -61,7 +61,7 @@ run(`
   assert(ranges.every((v,i)=>v<=max+.0001 && (!i || v>=ranges[i-1]-.00001)));
   assert(Math.abs(ranges.at(-1)-max)<.001);
   G.keys={}; for(let i=0;i<8;i++)simStep();assert(Math.abs(hero.vz)<.001);
-  assert.equal(Object.keys(Motion519.styles).length,9);
+  assert.equal(Object.keys(Motion519.styles).length,10);
   const samples=new Set();
   const draw={
     box(){},pushM(m){assert(m.every(Number.isFinite));},
@@ -82,7 +82,7 @@ run(`
     assert.deepEqual([hero.x,hero.y,hero.z,hero.yaw,hero.eyeH,hero.hp],pos);
     samples.add(Array.from(hero.motion519.head).join(","));
   }
-  assert.equal(samples.size,9);
+  assert.equal(samples.size,10);
   setup(0);hero.x=hero.px=14;hero.y=hero.py=.5;hero.z=hero.pz=15;
   W.hm[tile]=.5; W.step[tile]=1;
   for(let i=0;i<30;i++)Motion519.tick(hero,STEP);
@@ -91,7 +91,7 @@ run(`
   const joint=Motion519.solve({x:0,y:.74,z:0},{x:0,y:.1,z:0},0,1,.36,{});
   assert(Math.abs(Math.hypot(joint.y-.1,joint.z)-.36)<1e-6);
   assert(joint.z<0);
-  console.log("Movement ramp, matching speed, 9 distinct poses, two model paths and foot IK OK");
+  console.log("Movement ramp, matching speed, 10 distinct poses, two model paths and foot IK OK");
 
   for(const species of ANIMAL_KEYS) {
     setup(0);hero.animal=species;hero.alive=false;hero.deathYaw=.36;

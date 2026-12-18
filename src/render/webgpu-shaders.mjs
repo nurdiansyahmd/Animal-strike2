@@ -276,6 +276,34 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
   if(alpha<0.009){discard;}
   return vec4f(mix(rgb,fog,mist)*bright,alpha);
 }
+// Local coordinates keep patterns attached to each animated part.
+fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
+  if(m<4.52 || m>5.49 || dist>13.0){return c;}
+  var detail=1.0-smoothstep(4.0,13.0,dist);
+  var w=abs(face);
+  var uv=p.xy;
+  if(w.x>w.y && w.x>w.z){uv=p.zy;}
+  if(w.y>w.x && w.y>w.z){uv=p.xz;}
+  var value=1.0;
+  if(m<4.66){
+    var brush=vec2f(uv.x+0.067*sin(uv.y*5.0+uv.x*4.0),uv.y);
+    var strands=n522(brush*vec2f(91.0,16.0));
+    value=0.88+0.15*strands+0.09*n522(uv*18.0);
+  }else if(m<4.76){
+    var cell=uv*vec2f(13.0,10.0);
+    cell.x+=0.5*floor(cell.y)+0.12*n522(cell);
+    var d=abs(fract(cell)-0.5);
+    var edge=length(d*d);
+    value=1.09-0.27*smoothstep(0.146,0.26,edge)-0.16*h522(floor(cell));
+  }else if(m<4.86){
+    var f=uv*154.0;
+    value=0.96+0.035*sin(f.x+f.y)*sin(f.x-f.y)+0.085*n522(uv*41.0);
+  }else if(m<4.96){
+    var tuft=fb522(uv*14.0);
+    value=0.78+tuft*0.44;
+  }
+  return c*mix(1.0,value,detail);
+}
 @fragment fn mainFS(v: Surface) -> @location(0) vec4f {
   var c=v.color.rgb; let m=v.color.w;
   if (m < -0.5) {return env522(v.world,v.local,v.localN,v.color,u.eyeFog.xyz,u.fogSpec.rgb,u.sunBrightness.xyz,u.sunColorFlash.rgb,u.ambientCount.rgb,fogFactor(v.world),u.sunBrightness.w);}
@@ -291,6 +319,7 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
   if (m>3.5 && m<4.5) { return vec4f(tone(c),1.0); }
   if (m>0.5 && m<1.5) { return vec4f(tone(mix(c*1.12,u.fogSpec.rgb,fogFactor(v.world)*0.55)),1.0); }
   let rounded=m>4.5;
+  if(rounded){c=coat523(c,v.local,v.localN,m,distance(u.eyeFog.xyz,v.world));}
   if (!rounded) {
     if (m>1.5 && m<2.5) {
       let uv=select(select(v.world.xy,v.world.zy,abs(n.x)>0.5),v.world.xz,abs(n.y)>0.5);
@@ -310,7 +339,12 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
     let edges=select((0.5-abs(v.local))*v.scale,vec3f(1000.0),abs(v.localN)>vec3f(0.5));
     c*=mix(0.72,1.0,smoothstep(0.0,0.045,min(edges.x,min(edges.y,edges.z))));
   }
-  return vec4f(shade(c,n,v.world,rounded),1.0);
+  var result=shade(c,n,v.world,rounded);
+  if(m>5.22 && m<5.5){
+    let halfVector=normalize(u.sunBrightness.xyz+normalize(u.eyeFog.xyz-v.world));
+    result+=vec3f(0.61,0.73,0.84)*pow(max(dot(n,halfVector),0.0),88.0)*0.78;
+  }
+  return vec4f(result,1.0);
 }
 struct WeaponOut {
   @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f,

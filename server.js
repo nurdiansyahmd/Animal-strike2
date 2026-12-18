@@ -124,6 +124,7 @@ const ANIMALS = [
   "cat",
   "fox",
   "panda",
+  "crocodile",
 ]; // v5.7: + cat, fox, panda
 // v4.5: match settings live in the room, so they survive a host change
 const KL_OPTS = [40, 60, 80, 100, 200],
@@ -1005,7 +1006,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.22."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.23."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });

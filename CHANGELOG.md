@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.23 — Meet the squad (2026-12-18)
+
+- Crocodile joins the roster at level 1. Its animated tail and snout are cosmetic. All ten animals keep the same hitboxes and movement rules.
+- Three.js now renders all ten animals with detailed faces, fitted headgear, articulated limbs, boots and gloves. Choose adaptive or high detail in Graphics & FPS. Classic blocks remain available.
+- Use Inspect 3D in the lobby or Locker → Animals to rotate a character, view the face and hide headgear temporarily. Level requirements still apply to selection.
+- The weapon editor includes the full roster and updated grip poses. Offline rooms retain animal changes even without a server connection.
+
 ## v5.22 — Living environments (2026-12-17)
 
 - Room owners can choose weather and time of day. Changing weather transitions every 75 seconds. Try rain on Harbor Docks or dusk on Grand Valley.

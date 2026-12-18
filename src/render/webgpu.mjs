@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=522";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=523";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -157,7 +157,8 @@ function build(device, context, canvas, format, samples, p, src) {
   const dynamic = [set(layers.dynamic), ...Object.keys(shapes).map((k) => set(shapes[k], geo[k]))];
   const world = [terrain, ...dynamic];
   const spirit = Object.keys(ghosts).map((k) => set(ghosts[k], geo[k]));
-  const hands = [set(layers.viewmodel)],
+  const hands = [set(layers.viewmodel), ...Object.keys(layers).filter(k=>k.startsWith("hand_"))
+    .map(k=>set(layers[k],geo[k.slice(5)]))],
     glass = [set(layers.vmGlass)];
   const haze = [set(layers.env)];
   let breezeBuffer, breezeGroup;
@@ -446,7 +447,7 @@ function build(device, context, canvas, format, samples, p, src) {
     }
     for (const b of movable) sync(b);
     if (f.viewmodel) {
-      sync(hands[0]);
+      for(const b of hands) sync(b);
       sync(glass[0]);
     }
     weaponCount = 0;
@@ -462,7 +463,7 @@ function build(device, context, canvas, format, samples, p, src) {
     calls = triangles = 0;
     objects = terrain.layer.n + weaponCount;
     for (const b of movable) objects += b.layer.n;
-    if (f.viewmodel) objects += layers.viewmodel.n + layers.vmGlass.n;
+    if (f.viewmodel) objects += hands.reduce((n,b)=>n+b.layer.n,0) + layers.vmGlass.n;
     const cmd = device.createCommandEncoder({ label: "Animal Strike" });
     if (layers.env.n) {
       if (breezeBuffer !== haze[0].buffer) {

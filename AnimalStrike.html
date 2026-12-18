@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.22</title>
+    <title>Animal Strike · v5.23</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4387,9 +4387,38 @@
         #hud.recap-on521 #hint {bottom:49px;font-size:11px}
         body.touch #death521,#death521 {bottom:83px}
       }
+      .pb-hero{position:relative;inset:auto;transform:none;width:100%;flex:1;min-height:0;align-self:center;aspect-ratio:auto;pointer-events:auto}
+      .pb-card{align-self:center}
+      .pb-anim{display:grid;grid-template-columns:repeat(5,1fr)}
+      .pb-hero.live523 span{display:none}
+      .pb-hero .pb-btn{position:absolute;bottom:6px;right:0;z-index:3;height:27px;padding:0 9px;font-size:11px}
+      .pb-hero canvas,#castStage523 canvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;cursor:grab;touch-action:none}
+      .pb-hero canvas:active,#castStage523 canvas:active{cursor:grabbing}
+      #castDialog523{background:#0c1729;color:#edf7ff;margin:auto;border:1px solid #465f7d;border-radius:14px;width:min(92vw,510px);max-height:96dvh;padding:0;box-shadow:0 20px 50px #0009}
+      #castDialog523::backdrop{background:#020710cc;backdrop-filter:blur(5px)}
+      #castStage523{height:clamp(140px,64dvh,600px);position:relative;background:radial-gradient(ellipse at 50% 42%,#405b72,#172a41 59%,#0c1729);overflow:hidden}
+      #castStage523:before{content:"";position:absolute;bottom:3%;left:21%;width:58%;height:7%;background:radial-gradient(ellipse,#010810c9,transparent 69%)}
+      #castDialog523 .castLine523{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px;flex-wrap:wrap}
+      #castDialog523 button{cursor:pointer;background:#172a42;border:1px solid #38516c;padding:8px 12px;border-radius:6px;color:#e3f0ff;font:600 13px system-ui}
+      #castDialog523 button:hover{border-color:#7ddefc}
+      #castDialog523 #castPick523{background:#76dcff;color:#07162a}
+      #castDialog523 button:disabled{opacity:.63;cursor:default}
+      #castDialog523 strong{font-size:20px;margin-right:auto;padding:0 4px}
+      #castDialog523 p{font:12px system-ui;color:#a4c5dc;text-align:center;margin:2px 0}
     </style>
   </head>
   <body>
+    <dialog id="castDialog523" aria-labelledby="castName523">
+      <div class="castLine523"><strong id="castName523"></strong>
+        <button id="castPrev523" aria-label="Previous animal">◀</button>
+        <button id="castNext523" aria-label="Next animal">▶</button>
+        <button id="castExit523" aria-label="Close preview">✕</button>
+      </div>
+      <div id="castStage523"></div>
+      <p>Drag to rotate · Preview all 10 animals</p>
+      <div class="castLine523"><button id="castHat523"></button><button id="castZoom523"></button><button id="castPick523"></button></div>
+    </dialog>
+    <script src="./src/render/character-meshes.js?v=523"></script>
     <canvas id="game"></canvas>
 
     <div id="hud">
@@ -5017,6 +5046,35 @@
      Renderer.stats()                      -> { objects, width, height, backend }
    The game never calls WebGL directly.
    ===================================================================== */
+      const coat523GL = `// Local coordinates keep patterns attached to each animated part.
+vec3 coat523(vec3 c,vec3 p,vec3 face,float m,float dist){
+  if(m<4.52 || m>5.49 || dist>13.0){return c;}
+  float detail=1.0-smoothstep(4.0,13.0,dist);
+  vec3 w=abs(face);
+  vec2 uv=p.xy;
+  if(w.x>w.y && w.x>w.z){uv=p.zy;}
+  if(w.y>w.x && w.y>w.z){uv=p.xz;}
+  float value=1.0;
+  if(m<4.66){
+    vec2 brush=vec2(uv.x+0.067*sin(uv.y*5.0+uv.x*4.0),uv.y);
+    float strands=n522(brush*vec2(91.0,16.0));
+    value=0.88+0.15*strands+0.09*n522(uv*18.0);
+  }else if(m<4.76){
+    vec2 cell=uv*vec2(13.0,10.0);
+    cell.x+=0.5*floor(cell.y)+0.12*n522(cell);
+    vec2 d=abs(fract(cell)-0.5);
+    float edge=length(d*d);
+    value=1.09-0.27*smoothstep(0.146,0.26,edge)-0.16*h522(floor(cell));
+  }else if(m<4.86){
+    vec2 f=uv*154.0;
+    value=0.96+0.035*sin(f.x+f.y)*sin(f.x-f.y)+0.085*n522(uv*41.0);
+  }else if(m<4.96){
+    float tuft=fb522(uv*14.0);
+    value=0.78+tuft*0.44;
+  }
+  return c*mix(1.0,value,detail);
+}
+`;
       const surface522 = `uniform vec4 uClimate,uField;
 // Shared procedural material library. Climate = seconds, clouds, wetness, night.
 // Field = quality, wind X/Z, precipitation. Output is in the game's display space.
@@ -5227,6 +5285,7 @@ uniform vec3 uLight, uLightCol, uAmb, uGround, uFog, uCam; uniform float uFogD, 
 out vec4 o;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
 ${surface522}
+${coat523GL}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-dist*uFogD),0.0,1.0);
@@ -5908,6 +5967,7 @@ float shadowF(vec3 n, float ndl){
   return s/9.0;                                                          // 9 hardware-filtered taps = soft edges
 }
 ${surface522}
+${coat523GL}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
@@ -5920,13 +5980,14 @@ void main(){
   if(m > 3.5 && m < 4.5){ o = vec4(tone(c)*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(tone(mix(c*1.12,uFog,f*0.55))*uBright,1.0); return; }
   bool smoothM = m > 4.5;
+  if(smoothM)c=coat523(c,vLocal,vLN,m,dist);
   vec3 n = normalize(vNor);
   if(m > 1.5 && m < 2.5){
     vec2 uv = abs(n.y)>0.5 ? vWorld.xz : (abs(n.x)>0.5 ? vWorld.zy : vWorld.xy);
     vec2 g = fract(uv*0.5); float ln = min(min(g.x,1.0-g.x),min(g.y,1.0-g.y));
     c *= mix(0.8,1.0,smoothstep(0.0,0.025,ln));
     c *= 0.9 + 0.18*h(floor(vec3(uv*0.5,1.0)));
-  } else if(m > 2.5){
+  } else if(m > 2.5 && !smoothM){
     vec2 uv = abs(vLN.y)>0.5 ? vLocal.xz*vScale.xz : (abs(vLN.x)>0.5 ? vLocal.zy*vScale.zy : vLocal.xy*vScale.xy);
     float pl = fract(uv.y*2.5+0.5); c *= mix(0.78,1.0,smoothstep(0.0,0.07,min(pl,1.0-pl)));
     if(uDetail > 0.5){ float gr = vn(vec3(uv.x*0.7, uv.y*16.0, floor(uv.y*2.5+0.5)*3.1)); c *= 0.92 + 0.14*gr; }
@@ -5949,6 +6010,7 @@ void main(){
   vec3 amb = mix(uGround,uAmb,n.y*0.5+0.5)*1.08;                         // slightly brighter fill = clean look
   vec3 lit = c*(uLightCol*ndl*sh + amb) + c*uFlash;
   vec3 V = normalize(uCam-vWorld); vec3 H = normalize(uLight+V);
+  if(m>5.22 && m<5.5)lit+=vec3(0.61,0.73,0.84)*pow(max(dot(n,H),0.0),88.0)*0.78;
   if(wet522>0.01)lit+=wet522*(uFog*0.28*pow(1.0-clamp(V.y,0.0,1.0),2.0)+uLightCol*pow(max(dot(n,H),0.0),110.0)*sh*0.42);
   lit += uLightCol*pow(max(dot(n,H),0.0),40.0)*uSpec*sh*ndl;            // subtle sheen
   if(smoothM) lit += c*uAmb*0.35*pow(1.0-max(dot(n,V),0.0),2.5);         // soft rim light on rounded models
@@ -6573,6 +6635,19 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             new THREE.ConeGeometry(0.5, 1, 12),
           ),
         };
+        const castMeshes=characterMeshes523(THREE);
+        for (const [kind,g] of Object.entries(castMeshes)) {
+          shapeLayers[kind]=new TLayer(512,world,1,g);
+          ghostLayers[kind]=new TLayer(128,ghostScene,1,g.clone());
+        }
+        const handKinds=["orb","dot","pad","snug","limb"];
+        for(const kind of handKinds) layers["hand_"+kind]=new TLayer(48,vmScene,0,castMeshes[kind].clone());
+        layers.viewmodel.shape=(kind,...args)=>layers["hand_"+kind].pushM(...args);
+        const resetHand=layers.viewmodel.reset.bind(layers.viewmodel);
+        layers.viewmodel.reset=()=>{
+          resetHand();
+          for(const k of handKinds)layers["hand_"+k].reset();
+        };
         for (const k in ghostLayers) {
           const L = ghostLayers[k],
             bd = L.build.bind(L),
@@ -6742,7 +6817,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=522").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=523").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -6878,6 +6953,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             layers.static.mat = matStatic;
             layers.dynamic.mat = matDyn;
             layers.viewmodel.mat = matVM;
+            for (const k of handKinds) layers["hand_"+k].mat=matVM;
             const matVMGlass = mk();
             matVMGlass.uniforms = matVM.uniforms;
             matVMGlass.transparent = true;
@@ -6916,6 +6992,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             layers.viewmodel.sync();
             layers.vmGlass.n = 1;
             layers.vmGlass.sync();
+              for (const k of handKinds) layers["hand_"+k].sync();
             renderer.compile(world, cam);
             renderer.compile(vmScene, vmCam);
             renderer.compile(skyScene, cam);
@@ -6936,6 +7013,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             layers.static.sync();
             layers.vmGlass.n = 0;
             layers.vmGlass.sync();
+              for (const k of handKinds) layers["hand_"+k].sync();
             layers.viewmodel.sync();
             if (failed) {
               renderer.dispose();
@@ -7191,6 +7269,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               const V = matVM.uniforms;
               layers.viewmodel.sync();
               layers.vmGlass.sync();
+              for (const k of handKinds) layers["hand_"+k].sync();
               setCommon(V, f, L);
               vmCam.fov = (f.viewmodel.vfov * 180) / Math.PI;
               vmCam.aspect = asp;
@@ -7256,9 +7335,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 layers.dynamic.n +
                 layers.viewmodel.n +
                 layers.env.n +
-                shapeLayers.sphere.n +
-                shapeLayers.cyl.n +
-                shapeLayers.cone.n,
+                Object.values(shapeLayers).reduce((n,l)=>n+l.n,0) +
+                handKinds.reduce((n,k)=>n+layers["hand_"+k].n,0),
               calls: renderer ? renderer.info.render.calls : 0,
               triangles: renderer ? renderer.info.render.triangles : 0,
               width,
@@ -7450,7 +7528,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.22"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.23"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -7881,7 +7959,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         crown: ["Crown", 58, "👑", true],
         halo: ["Halo", 75, "😇", false],
       };
-      // v5.7: animals unlocked by level (the original six are free)
+      // v5.7: animals unlocked by level (the original six and Crocodile are free)
       const ANIMAL_LV = { cat: 5, fox: 12, panda: 20 };
       const DEF_EQ = {
         helmet: "bucket",
@@ -12797,6 +12875,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           dark: [0.08, 0.08, 0.09],
           snout: [0.96, 0.96, 0.95],
           hoof: [0.08, 0.08, 0.09],
+        },
+        crocodile: {
+          name: "Crocodile", emoji:"🐊",
+          skin: [.36,.53,.245], dark:[.135,.265,.136],
+          snout:[.87,.79,.52], hoof:[.18,.29,.135]
         },
       };
       const ANIMAL_KEYS = Object.keys(ANIMALS);
@@ -19496,6 +19579,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           cat:     [0.75, .026, 2.6, .039, .020],
           fox:     [0.81, .038, 2.8, .049, .028],
           panda:   [0.84, .034, 1.8, .031, .057],
+          crocodile: [.895, .028, 1.65, .036, .037],
         };
         const ease = x => x*x*(3-2*x);
         const saturate = x => Math.max(0,Math.min(1,x));
@@ -19824,6 +19908,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             case "horse": push=-.05*rise;nod+=.054*step;break;
             case "pig": nod-=.056*idle*Math.max(0,breath);break;
             case "cow": look+=.065*Math.sin(clock*.64)*idle;break;
+            case "crocodile": look+=.092*Math.sin(clock*.51)*idle;
+              push=-.034*run;bank-=.023*step;nod-=.025*breath;break;
           }
           mTRS(local,0,0,0,look,nod-pitch*.54,bank,1,1,1);
           local[12]=-local[4]*1.54;
@@ -19883,6 +19969,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               angle=.17*active*run-.3*m.air;
             }
             const leg=chick?hoof:skin;
+            if (rounded && typeof rounded === "function") {
+              rounded(p,k,q,i,angle,bs);
+              continue;
+            }
             segment(b,p,k,w,w*1.04,leg,rounded);
             segment(b,k,q,w*.89,w,leg,rounded);
             if(rounded) solid(b,k,0,w,w,w,leg,true);
@@ -20498,419 +20588,1053 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
         }
       }
-      /* =====================================================================
-         v2.3 · Fase 4a — smooth (rounded) character models
-         Built from instanced spheres / cylinders / cones in the Three.js renderer
-         (mode 5 = smooth lit). Classic renderer or "Classic blocks" setting -> old boxes.
-         4a: Cow only. Hitbox, equipment, team colours, zombie / ghost tint unchanged.
-         ===================================================================== */
-      const SMOOTH_ANIMALS = new Set(["cow"]);
-      function useSmooth(a) {
-        return (
-          S.charModel !== "classic" &&
-          SMOOTH_ANIMALS.has(a.animal) &&
-          !!(Renderer.layers.dynamic && Renderer.layers.dynamic.shape)
-        );
-      }
-      // like part(), but draws a rounded primitive: kind = 'sphere' | 'cyl' | 'cone' (unit size, centred)
-      function sp(
-        b,
-        kind,
-        base,
-        px,
-        py,
-        pz,
-        pitch,
-        ox,
-        oy,
-        oz,
-        sx,
-        sy,
-        sz,
-        col,
-        mode,
-        roll,
-        yaw,
-      ) {
-        const c = Math.cos(pitch),
-          s = Math.sin(pitch);
-        mTRS(
-          _L,
-          px + ox,
-          py + c * oy - s * oz,
-          pz + s * oy + c * oz,
-          yaw || 0,
-          pitch,
-          roll || 0,
-          sx,
-          sy,
-          sz,
-        );
-        mMul(_P, base, _L);
-        b.shape(
+      // v5.23 • Procedural animal rigs. All coordinates in metres.
+      // Shared draw-list writer for the arena, lobby display and weapon editor.
+      // Only the render transforms are changed. Never write to an actor or its collider.
+      const Cast523 = (() => {
+        const sides = [-1, 1],
+          PI = Math.PI;
+        const FUR = 4.6,
+          SCALE = 4.7,
+          CLOTH = 4.8,
+          WOOL = 4.9,
+          SATIN = 5,
+          GLOSS = 5.3;
+        const ink = [0.029, 0.042, 0.066],
+          irisBlack = [0.015, 0.014, 0.023],
+          pale = [1, 0.952, 0.815],
+          white = [1, 0.997, 0.95],
+          leather = [0.102, 0.122, 0.148],
+          plate = [0.175, 0.216, 0.254],
+          steel = [0.44, 0.5, 0.55],
+          trim = [0.77, 0.828, 0.85],
+          flash = [1, 0.576, 0.084],
+          gum = [0.31, 0.095, 0.085],
+          rose = [0.91, 0.475, 0.445],
+          brass = [0.84, 0.58, 0.22],
+          cold = [0.13, 0.67, 0.84],
+          hair = [0.975, 0.87, 0.68],
+          moss = [0.51, 0.648, 0.318];
+        const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+        const make = () => new Float32Array(16),
+          temp = make(),
+          world = make(),
+          head = make(),
+          joint = make(),
+          toe = make(),
+          arm = make();
+        const coatBy = { crocodile: SCALE, sheep: WOOL, pig: SATIN };
+        const eyes = {
+          cow: [0.52, 0.285, 0.125],
+          pig: [0.37, 0.46, 0.57],
+          chicken: [0.93, 0.44, 0.07],
+          horse: [0.62, 0.317, 0.098],
+          monkey: [0.53, 0.29, 0.109],
+          sheep: [0.31, 0.554, 0.605],
+          panda: [0.347, 0.51, 0.62],
+          cat: [0.21, 0.755, 0.5],
+          fox: [0.96, 0.577, 0.06],
+          crocodile: [1, 0.76, 0.096],
+        };
+        let batch,
+          actor,
+          base,
+          lod,
+          near,
+          mid,
+          clock,
+          beat,
+          ears,
           kind,
-          _P,
-          col[0],
-          col[1],
-          col[2],
-          mode === undefined ? 5 : mode,
-        );
-      }
-      function drawCowSmooth(b, a, o) {
-        const { t, A, sw, pose, es, skin, team, hoof, dark, shoe } = o;
-        const SPH = "sphere",
-          CYL = "cyl",
-          CON = "cone";
-        const pink = t(A.snout),
-          cream = t([0.96, 0.9, 0.74]),
-          white = t([0.98, 0.98, 0.96]);
-        if (pose) Motion519.legs(b,a,pose,skin,hoof,shoe,true);
-        else for (const s of [-1, 1]) {
-          sp(
-            b,
-            CYL,
-            _B,
-            s * 0.15,
-            0.78,
+          skin,
+          dark,
+          snout,
+          hoof,
+          team,
+          coat,
+          armor,
+          dead,
+          preview;
+        const use = (parent, x, y, z, rx, rz, ry, out) => {
+          mTRS(temp, x, y, z, ry, rx, rz, 1, 1, 1);
+          mMul(out, parent, temp);
+          base = out;
+        };
+        function put(mesh, c, x, y, z, w, h, d, rx = 0, rz = 0, ry = 0, mode = SATIN) {
+          if (!near) {
+            if (mesh === "shell" || mesh === "sphere") mesh = mid ? "orb" : "dot";
+            else if (mesh === "pad") mesh = "snug";
+            else if (mesh === "blade" && !mid) mesh = "tusk";
+            else if (mesh === "orb" || mesh === "limb") mesh = "dot";
+          }
+          mTRS(temp, x, y, z, ry, rx, rz, w, h, d);
+          mMul(world, base, temp);
+          const color = tint(c, actor);
+          batch.shape(mesh, world, color[0], color[1], color[2], mode);
+        }
+        const o = (...args) => put("orb", ...args),
+          d = (...args) => put("dot", ...args),
+          box = (...args) => put("pad", ...args),
+          tab = (...args) => put("snug", ...args),
+          leaf = (...args) => put("blade", ...args),
+          fang = (...args) => put("tusk", ...args),
+          hull = (...args) => put("shell", ...args),
+          ball = (...args) => put("sphere", ...args);
+        function stroke(c, x, y, z, u, v, w, r, mesh = "dot", mat = SATIN) {
+          const dx = u - x,
+            dy = v - y,
+            dz = w - z;
+          put(
+            mesh,
+            c,
+            (x + u) * 0.5,
+            (y + v) * 0.5,
+            (z + w) * 0.5,
+            r,
+            Math.hypot(dx, dy, dz) + r * 0.56,
+            r,
+            Math.atan2(Math.hypot(dx, dz), dy),
             0,
-            sw * s,
-            0,
-            -0.32,
-            0,
-            0.19,
-            0.62,
-            0.19,
-            skin,
-          );
-          sp(
-            b,
-            SPH,
-            _B,
-            s * 0.15,
-            0.78,
-            0,
-            sw * s,
-            0,
-            -0.06,
-            0,
-            0.2,
-            0.16,
-            0.2,
-            skin,
-          );
-          sp(
-            b,
-            CYL,
-            _B,
-            s * 0.15,
-            0.78,
-            0,
-            sw * s,
-            0,
-            -0.7,
-            -0.01,
-            0.22,
-            0.13,
-            0.24,
-            shoe,
+            Math.atan2(dx, dz),
+            mat,
           );
         }
-        // body + team shirt + spots
-        sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.13, 0.02, 0.64, 0.8, 0.5, skin);
-        if (!a.zombie)
-          sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.03, 0.02, 0.68, 0.42, 0.54, team);
-        else
-          sp(
-            b,
-            SPH,
-            _B,
+        // Eyelid timing is per actor and stable across frame rates. Reflective eyes
+        // have a separate iris, pupil and corneal highlight even on dark maps.
+        function eye(s, x, y, z, r = 1, slit = false) {
+          const phase = S.animate519 ? (clock + actor.id * 1.233) % 4.85 : 0;
+          const shut = dead ? 1 : Math.max(0, 1 - Math.abs(phase - 2.26) / 0.105);
+          const h = (1 - shut) * r;
+          const iris = actor.zombie ? [1, 0.11, 0.025] : eyes[kind];
+          const pupilX = s * x + 0.0035 * Math.sin(clock * 1.39);
+          const croc = kind === "crocodile";
+          if (!mid) {
+            o(actor.zombie ? iris : irisBlack, s * x, y, z, 0.092 * r, 0.108 * r, 0.047);
+            return;
+          }
+          o(irisBlack, s * x, y, z, 0.106 * r, 0.104 * h + 0.009, 0.052 * r, 0, 0.065 * s);
+          if (shut > 0.93) return;
+          if (!croc) o(white, s * x, y - 0.005, z - 0.009, 0.094 * r, 0.096 * h, 0.05 * r, 0, s * 0.07);
+          o(iris, pupilX, y - 0.002, z - 0.025 * r - 0.008, 0.077 * r, 0.092 * h, 0.029 * r, 0, 0, 0, GLOSS);
+          o(
+            irisBlack,
+            pupilX,
+            y,
+            z - 0.037 * r - 0.008,
+            slit ? 0.021 * r : 0.052 * r,
+            (slit ? 0.089 : 0.074) * h,
+            0.018 * r,
             0,
             0,
             0,
-            0,
-            0.1,
-            1.0,
-            -0.21,
-            0.25,
-            0.2,
-            0.05,
-            [0.4, 0.05, 0.05],
+            GLOSS,
           );
-        sp(b, SPH, _B, 0, 0, 0, 0, 0.13, 1.34, 0.2, 0.24, 0.2, 0.09, dark);
-        sp(b, SPH, _B, 0, 0, 0, 0, -0.3, 1.22, 0.06, 0.06, 0.24, 0.22, dark);
-        sp(b, SPH, _B, 0, 0, 0, 0, 0.28, 1.4, -0.04, 0.07, 0.16, 0.16, dark);
-        if (es) {
-          const vc = t(es.v.col);
-          sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.13, -0.21, 0.52, 0.46, 0.12, vc);
-          sp(b, SPH, _B, 0, 0, 0, 0, 0, 1.13, 0.23, 0.52, 0.46, 0.12, vc);
-        }
-        // tail with a dark tuft
-        const tp = 0.35 + sw * 0.25 + Math.sin(G.time * 3 + a.id) * 0.06;
-        sp(b, CYL, _B, 0, 1.22, 0.24, tp, 0, -0.24, 0, 0.05, 0.48, 0.05, skin);
-        sp(b, SPH, _B, 0, 1.22, 0.24, tp, 0, -0.5, 0, 0.11, 0.16, 0.11, dark);
-        // arms
-        const melee = meleeLike(WEAPONS[a.cur]);
-        const ap = a.zombie
-          ? 1.5 + Math.sin(G.time * 6 + a.id) * 0.1
-          : melee
-            ? 1.0 + (a.swingT > 0 ? Math.sin(a.swingT * Math.PI) * 0.9 : 0)
-            : 1.35 + a.pitch * 0.8;
-        if (pose?.rag) Motion519.arms(b,a,pose,skin,hoof,true);
-        else for (const s of [-1, 1]) {
-          if (s===-1 && Motion519.brace(b,a,pose,skin,hoof,true)) continue;
-          const pa = a.alive
-            ? s === 1 || !melee || a.zombie
-              ? ap
-              : 0.2 - sw * 0.5
-            : 0.2;
-          sp(
-            b,
-            SPH,
-            _B,
-            s * 0.34,
-            1.36,
-            0,
-            pa,
-            0,
-            0,
-            0,
-            0.19,
-            0.19,
-            0.19,
-            skin,
-          );
-          sp(
-            b,
-            CYL,
-            _B,
-            s * 0.34,
-            1.36,
-            0,
-            pa,
-            0,
-            -0.25,
-            0,
-            0.14,
-            0.46,
-            0.14,
-            skin,
-          );
-          sp(
-            b,
-            CYL,
-            _B,
-            s * 0.34,
-            1.36,
-            0,
-            pa,
-            0,
-            -0.5,
-            0,
-            0.16,
-            0.1,
-            0.16,
-            hoof,
-          );
-        }
-        // weapon in hand (still box models until Fase 4c)
-        if (a.alive && !a.zombie) {
-          const pitchW = melee
-            ? a.swingT > 0
-              ? -Math.sin(a.swingT * Math.PI) * 1.4 + 0.5
-              : a.throwT > 0
-                ? -Math.sin(a.throwT * Math.PI) * 1.6 + 0.5
-                : 0.5
-            : a.pitch;
-          mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
-          mMul(_G, _B, _L);
-          if (!Renderer.holdWeaponVisual?.(b, _G, a.cur, 0))
-            drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
-          if (a.flashT > 0 && !melee)
-            part(
-              b,
-              _G,
+          if (near) {
+            d(
+              white,
+              pupilX + 0.012 * r,
+              y + 0.021 * h,
+              z - 0.048 * r - 0.009,
+              0.022 * r,
+              0.021 * h,
+              0.009,
               0,
               0,
               0,
-              0,
-              0,
-              0.03,
-              -0.95,
-              0.16,
-              0.16,
-              0.2,
-              [1, 0.85, 0.4],
-              1,
+              1.25,
             );
+            d(trim, pupilX - 0.016 * r, y - 0.019 * h, z - 0.047 * r - 0.009, 0.008, 0.009 * h, 0.008);
+          }
         }
-        // head (follows the aim pitch)
-        const flh = gfFlinchK(a), // v5.10
-          hp = a.alive ? a.pitch * 0.5 + (flh ? flh[2] : 0) : 0,
-          HY = 1.68;
-        const hd = (k, ox, oy, oz, sx, sy, sz, col, mode, roll, yaw) =>
-          sp(
-            b,
-            k,
-            pose?.head || _B,
-            0,
-            HY,
-            0,
-            hp,
-            ox,
-            oy,
-            oz,
-            sx,
-            sy,
-            sz,
-            col,
-            mode,
-            roll,
-            yaw,
-          );
-        sp(b, CYL, _B, 0, 0, 0, 0, 0, 1.52, -0.02, 0.24, 0.18, 0.24, skin); // neck
-        hd(SPH, 0, 0.02, 0, 0.46, 0.44, 0.46, skin);
-        hd(SPH, 0, -0.1, -0.2, 0.38, 0.24, 0.24, pink); // muzzle
-        hd(SPH, -0.07, -0.08, -0.315, 0.06, 0.05, 0.03, [0.25, 0.1, 0.12]);
-        hd(SPH, 0.07, -0.08, -0.315, 0.06, 0.05, 0.03, [0.25, 0.1, 0.12]);
-        const eyeC = a.zombie ? [1, 0.1, 0.05] : [0.04, 0.04, 0.05];
-        for (const s of [-1, 1]) {
-          hd(
-            SPH,
-            s * 0.12,
-            0.08,
-            -0.185,
-            0.12,
-            0.13,
-            0.08,
-            a.zombie ? t([0.6, 0.7, 0.4]) : white,
-          );
-          hd(
-            SPH,
-            s * 0.125,
-            0.07,
-            -0.215,
-            0.065,
-            0.075,
-            0.04,
-            eyeC,
-            a.zombie ? 1 : 5,
-          );
-          hd(SPH, s * 0.105, 0.095, -0.232, 0.022, 0.022, 0.015, [1, 1, 1], 4); // eye shine
-          hd(CON, s * 0.17, 0.27, 0.0, 0.08, 0.2, 0.08, cream, 5, -s * 0.45);
-          hd(SPH, s * 0.28, 0.08, 0.03, 0.2, 0.08, 0.13, skin, 5, -s * 0.35);
-          hd(
-            SPH,
-            s * 0.285,
-            0.075,
-            0.015,
-            0.13,
-            0.04,
-            0.08,
-            pink,
-            5,
-            -s * 0.35,
-          );
-        }
-        hd(SPH, 0.11, 0.14, 0.17, 0.18, 0.16, 0.12, dark); // head spot
-        hd(SPH, 0, 0.21, -0.02, 0.16, 0.06, 0.12, skin);
-        // helmets (rounded versions)
-        drawAcc(b, a, HY, hp, 0.5, t); // v5.7
-        if (a.helmet && !a.zombie && !accHidesHelmet(a)) {
-          const hk = es ? a.eq.helmet : "combat",
-            hc = es ? t(es.h.col) : [0.24, 0.3, 0.18],
-            hw = 0.5;
-          if (hk === "cap") {
-            hd(SPH, 0, 0.17, 0.02, hw, 0.28, hw, hc);
-            hd(CYL, 0, 0.14, -0.22, hw * 0.75, 0.025, 0.22, hc);
-          } else if (hk === "goggles") {
-            hd(SPH, 0, 0.17, 0.01, hw, 0.26, hw, hc);
-            hd(
-              CYL,
+        function feline(s, cat) {
+          const outer = cat ? skin : dark;
+          const lean = s * (cat ? -0.42 : -0.36) + ears * 0.09;
+          if (actor.helmet && !accHidesHelmet(actor) && !actor.zombie) use(head, 0.027 * s, 0.05, -0.036, 0, 0, 0, joint);
+          leaf(outer, s * 0.174, 0.212, 0.015, 0.187, 0.3, 0.156, 0.06, lean);
+          leaf(cat ? rose : snout, s * 0.176, 0.218, -0.023, 0.132, 0.222, 0.104, 0.08, lean);
+          if (near) {
+            leaf(cat ? [0.66, 0.26, 0.19] : [0.49, 0.24, 0.13], s * 0.177, 0.214, -0.053, 0.085, 0.15, 0.045, 0.09, lean);
+            leaf(snout, s * 0.195, 0.175, -0.072, 0.06, 0.098, 0.038, 0.13, -0.61 * s);
+          }
+          base = head;
+          o(snout, s * 0.145, -0.085, -0.122, 0.205, 0.14, 0.177, 0, s * 0.2, 0, FUR);
+          for (let j = 0; j < (mid ? 3 : 1); j++)
+            leaf(
+              j === 0 ? skin : snout,
+              s * (0.205 - j * 0.015),
+              -0.033 - j * 0.033,
+              -0.083,
+              0.082,
+              0.164,
+              0.11,
+              0.11,
+              -s * (1.48 + j * 0.32),
               0,
-              0.07,
-              -0.02,
-              hw + 0.02,
-              0.08,
-              hw + 0.02,
-              [0.12, 0.13, 0.15],
+              FUR,
             );
-            hd(SPH, -0.11, 0.08, -0.235, 0.15, 0.1, 0.06, [0.2, 0.75, 0.95], 5);
-            hd(SPH, 0.11, 0.08, -0.235, 0.15, 0.1, 0.06, [0.2, 0.75, 0.95], 5);
-          } else if (hk === "knight") {
-            hd(SPH, 0, 0.1, 0.01, hw + 0.06, 0.52, hw + 0.06, hc);
-            hd(CYL, 0, 0.06, -0.255, 0.3, 0.03, 0.02, [0.08, 0.08, 0.1]);
-            hd(SPH, 0, 0.34, 0.04, 0.08, 0.2, 0.34, [0.75, 0.15, 0.15]);
-          } else if (hk === "bucket") {
-            hd(CYL, 0, 0.25, 0.01, hw * 0.9, 0.18, hw * 0.9, hc);
-            hd(
-              CYL,
+          if (cat) {
+            for (let j = 0; j < (mid ? 3 : 1); j++)
+              leaf(
+                dark,
+                s * (0.047 + j * 0.063),
+                0.157 - j * 0.015,
+                -0.174 + j * 0.016,
+                0.045,
+                0.114 - j * 0.014,
+                0.026,
+                2.6,
+                s * 0.16,
+              );
+            if (mid)
+              for (let j = 0; j < 2; j++)
+                o(dark, s * 0.216, 0.044 - j * 0.05, -0.088, 0.05, 0.022, 0.128, -0.08, s * 0.24);
+          } else {
+            o([0.72, 0.246, 0.047], s * 0.122, 0.056, -0.163, 0.154, 0.133, 0.082, 0, 0.33 * s);
+            leaf(white, s * 0.155, -0.005, -0.191, 0.038, 0.113, 0.044, 0, -s * 1.16);
+          }
+          eye(s, 0.108, 0.03, -0.206, 0.99, cat);
+          o(cat ? dark : ink, s * 0.112, 0.094, -0.203, 0.102, 0.022, 0.028, 0.08, s * 0.2);
+        }
+        function face() {
+          const croc = kind === "crocodile",
+            chick = kind === "chicken",
+            horse = kind === "horse",
+            ram = kind === "sheep",
+            monk = kind === "monkey";
+          const bare =
+            !(actor.helmet && !actor.zombie && !accHidesHelmet(actor)) &&
+            !(
+              !actor.zombie &&
+              actor.eq &&
+              ["beanie", "viking", "party", "cowboy", "tophat", "pirate"].includes(actor.eq.acc)
+            );
+          const skull = ram ? [0.31, 0.267, 0.233] : skin;
+          hull(
+            skull,
+            0,
+            0.013,
+            0.006,
+            chick ? 0.404 : horse ? 0.432 : croc ? 0.491 : 0.483,
+            croc ? 0.359 : 0.44,
+            chick ? 0.416 : 0.446,
+            0,
+            0,
+            0,
+            ram ? FUR : coat,
+          );
+          if (croc) {
+            // Hinged jaw, two rows of teeth and raised nostrils.
+            const gap = dead
+              ? 0.035
+              : 0.025 + 0.039 * (1 + Math.sin(clock * 1.79)) * 0.5 + (actor.flashT > 0 ? 0.025 : 0);
+            hull(skin, 0, -0.025, -0.257, 0.391, 0.162, 0.391, -0.043, 0, 0, SCALE);
+            hull(mul(skin, 1.053), 0, -0.03, -0.385, 0.345, 0.14, 0.176, 0, 0, 0, SCALE);
+            o(gum, 0, -0.104, -0.301, 0.349, 0.05, 0.303);
+            use(head, 0, -0.099, -0.108, -gap, 0, 0, joint);
+            hull(snout, 0, -0.031, -0.171, 0.353, 0.088, 0.36);
+            if (mid) o([0.63, 0.22, 0.16], 0, 0.008, -0.19, 0.309, 0.019, 0.328);
+            base = head;
+            for (const s of sides) {
+              o(dark, s * 0.103, 0.03, -0.407, 0.083, 0.051, 0.083);
+              o(ink, s * 0.104, 0.041, -0.427, 0.046, 0.025, 0.049, 0.36);
+              o(moss, s * 0.139, 0.071, -0.143, 0.183, 0.177, 0.173, 0, s * 0.23, 0, SCALE);
+              eye(s, 0.135, 0.071, -0.217, 0.943, true);
+              o(dark, s * 0.14, 0.132, -0.204, 0.153, 0.039, 0.068, 0.23, s * 0.225);
+              o(moss, s * 0.122, 0.145, -0.172, 0.169, 0.052, 0.091, 0, s * 0.24);
+              for (let j = 0; j < (near ? 7 : mid ? 4 : 2); j++) {
+                const theta = ((j + 0.6) * 1.68) / (near ? 7 : mid ? 4 : 2);
+                const x = Math.sin(theta) * 0.178,
+                  z = -0.293 - 0.168 * Math.cos(theta);
+                fang(pale, s * x, -0.109 - (j % 2) * 0.003, z, 0.032, 0.068 - (j % 3) * 0.009, 0.034, PI, 0, 0.1);
+                if (near && j % 2 === 0) fang(white, s * (x + 0.023), -0.129, z + 0.009, 0.021, 0.052, 0.022, 0.07);
+              }
+              if (near)
+                for (let j = 0; j < 5; j++) {
+                  o(moss, s * 0.226, 0.04 - j * 0.021, 0.097 - j * 0.049, 0.038, 0.044, 0.065, 0, -0.4 * s, 0, SCALE);
+                  d(dark, s * (0.094 + j * 0.016), -0.018, -0.464 + j * 0.014, 0.011, 0.01, 0.01);
+                }
+            }
+            if (bare) for (const x of [-0.09, 0, 0.09]) leaf(dark, x, 0.192, 0.072, 0.078, 0.11, 0.14, 0.4);
+          } else if (kind === "cat" || kind === "fox") {
+            const cat = kind === "cat";
+            for (const s of sides) feline(s, cat);
+            const tip = cat ? -0.304 : -0.359;
+            if (!cat) hull(skin, 0, -0.033, -0.222, 0.141, 0.137, 0.215, 0.31, 0, 0, FUR);
+            for (const s of sides) {
+              o(snout, 0.056 * s, -0.077, tip + 0.058, 0.15, 0.117, cat ? 0.149 : 0.204, 0.0, 0.08 * s, 0, FUR);
+              if (near) {
+                for (let i = 0; i < 3; i++) {
+                  d(
+                    dark,
+                    (0.057 + i * 0.016) * s,
+                    -0.073 - (i % 2) * 0.013,
+                    tip - 0.016 + i * 0.003,
+                    0.008,
+                    0.008,
+                    0.005,
+                  );
+                  stroke(pale, 0.074 * s, -0.085 + i * 0.012, tip, 0.314 * s, -0.112 + 0.029 * i, tip + 0.035, 0.0037);
+                }
+              }
+            }
+            o(white, 0, -0.137, tip + 0.061, 0.152, 0.068, 0.11);
+            o(ink, 0, -0.111, tip + 0.009, 0.083, 0.018, 0.03);
+            leaf(cat ? [0.47, 0.16, 0.13] : ink, 0, -0.055, tip - 0.018, 0.101, 0.074, 0.058, PI, 0, 0, GLOSS);
+            if (cat && near) d(rose, 0, -0.045, tip - 0.041, 0.047, 0.022, 0.015);
+          } else if (chick) {
+            if (bare) {
+              for (let i = 0; i < 4; i++)
+                o(
+                  dark,
+                  0,
+                  0.229 + Math.sin(i * 0.91) * 0.038,
+                  -0.101 + i * 0.084,
+                  0.093,
+                  0.163 - i * 0.012,
+                  0.115,
+                  -0.31,
+                );
+            }
+            for (const s of sides) {
+              eye(s, 0.087, 0.037, -0.181, 1.02);
+              o(dark, s * 0.037, -0.162, -0.155, 0.084, 0.159, 0.092, 0.19, 0.24 * s);
+              o([0.78, 0.082, 0.042], s * 0.191, -0.046, -0.041, 0.049, 0.088, 0.081);
+              if (mid)
+                for (let i = 0; i < 3; i++)
+                  leaf(pale, s * 0.176, -0.101 + i * 0.045, -0.032, 0.082, 0.122, 0.066, 0.5, s * 2.12, 0, FUR);
+            }
+            o(gum, 0, -0.084, -0.248, 0.193, 0.028, 0.165);
+            leaf(snout, 0, -0.037, -0.246, 0.253, 0.224, 0.118, -1.74, 0, 0, GLOSS);
+            leaf(hoof, 0, -0.101, -0.244, 0.2, 0.18, 0.068, -1.43);
+            if (near) for (const s of sides) d([0.55, 0.25, 0.044], 0.052 * s, -0.015, -0.269, 0.019, 0.01, 0.028);
+          } else if (monk) {
+            for (const s of sides) {
+              o(skin, 0.237 * s, 0.018, 0.024, 0.188, 0.202, 0.13, 0, 0, s * 0.34);
+              o(snout, 0.241 * s, 0.018, -0.021, 0.141, 0.148, 0.117, 0, 0, s * 0.34);
+              o(dark, 0.248 * s, 0.017, -0.064, 0.077, 0.087, 0.053);
+              o(snout, 0.081 * s, 0.034, -0.166, 0.235, 0.238, 0.117, 0, 0.16 * s);
+              eye(s, 0.092, 0.033, -0.213, 1.017);
+              o(dark, s * 0.099, 0.107, -0.203, 0.11, 0.023, 0.032, 0, s * 0.17);
+              if (mid) leaf(skin, 0.212 * s, -0.069, -0.047, 0.082, 0.156, 0.113, 0.31, 2.78 * s, 0, FUR);
+            }
+            o(snout, 0, -0.085, -0.185, 0.344, 0.183, 0.172);
+            o(dark, 0, -0.035, -0.256, 0.097, 0.05, 0.05);
+            for (const s of sides) d(ink, s * 0.021, -0.034, -0.276, 0.025, 0.019, 0.014);
+            stroke(dark, -0.074, -0.102, -0.263, 0.063, -0.119, -0.263, 0.009);
+            if (bare)
+              for (let i = 0; i < 3; i++)
+                leaf(skin, 0.053 * (i - 1), 0.219, -0.041, 0.084, 0.133 - i * 0.015, 0.092, -0.5, 0.56, 0, FUR);
+          } else if (kind === "panda") {
+            for (const s of sides) {
+              o(dark, s * (bare ? 0.195 : 0.236), bare ? 0.176 : 0.212, -0.041, 0.191, 0.199, 0.151);
+              if (near)
+                o([0.255, 0.218, 0.227], s * (bare ? 0.201 : 0.242), bare ? 0.185 : 0.217, -0.079, 0.122, 0.126, 0.095);
+              o(dark, s * 0.119, 0.024, -0.179, 0.152, 0.192, 0.09, 0, s * 0.45);
+              eye(s, 0.108, 0.038, -0.215, 0.813);
+              if (near) o([0.91, 0.86, 0.8], s * 0.12, -0.074, -0.18, 0.141, 0.057, 0.061);
+            }
+            o(snout, 0, -0.092, -0.207, 0.242, 0.161, 0.135);
+            o(ink, 0, -0.055, -0.269, 0.103, 0.066, 0.051, 0, 0, 0, GLOSS);
+            stroke(ink, 0, -0.073, -0.272, 0, -0.107, -0.272, 0.009);
+            for (const s of sides) stroke(ink, 0, -0.11, -0.271, s * 0.055, -0.115, -0.259, 0.008);
+          } else {
+            const pig = kind === "pig",
+              cow = kind === "cow";
+            if (cow) {
+              o(dark, 0.137, 0.054, -0.163, 0.181, 0.227, 0.128, 0.12, 0.31);
+              o(dark, -0.125, 0.081, 0.169, 0.216, 0.198, 0.096);
+              o(dark, -0.216, -0.004, 0.062, 0.061, 0.154, 0.176, 0.017, -0.172);
+              if (mid) o(dark, 0.203, -0.038, 0.079, 0.096, 0.154, 0.211, -0.4);
+            }
+            if (ram) {
+              const cream = [0.926, 0.873, 0.742];
+              for (let j = 0; j < (mid ? 15 : 8); j++) {
+                const a = (j * TAU) / (mid ? 15 : 8);
+                o(
+                  j % 3 ? skin : cream,
+                  0.193 * Math.sin(a),
+                  0.198 * Math.cos(a) + 0.025,
+                  -0.079,
+                  0.151,
+                  0.147,
+                  0.165,
+                  0,
+                  0,
+                  0,
+                  WOOL,
+                );
+              }
+              if (mid)
+                for (let j = 0; j < 10; j++)
+                  o(
+                    j % 2 ? skin : cream,
+                    0.16 * Math.sin(j * 2.4),
+                    0.152,
+                    0.114 * Math.cos(j * 2.4),
+                    0.151,
+                    0.156,
+                    0.157,
+                    0,
+                    0,
+                    0,
+                    WOOL,
+                  );
+              o(skull, 0, 0.002, -0.151, 0.355, 0.336, 0.143, 0, 0, 0, FUR);
+            }
+            if (horse) {
+              o(hair, 0, 0.055, -0.197, 0.065, 0.235, 0.057, 0.021, 0, 0, FUR);
+              for (let j = 0; j < (mid ? 8 : 4); j++)
+                leaf(
+                  dark,
+                  0,
+                  0.224 - j * 0.047,
+                  0.15 + Math.sin(j * 0.41) * 0.067,
+                  0.12,
+                  0.189,
+                  0.122,
+                  1.97,
+                  -0.23,
+                  0,
+                  FUR,
+                );
+              if (bare)
+                for (let i = 0; i < 3; i++)
+                  leaf(dark, -0.063 + i * 0.044, 0.191, -0.167, 0.083, 0.177, 0.062, -2.54, 0.43, 0, FUR);
+            }
+            for (const s of sides) {
+              const x = horse ? 0.134 : ram ? 0.089 : 0.11;
+              eye(s, x, 0.038, ram ? -0.211 : horse ? -0.191 : -0.202, horse ? 0.91 : ram ? 0.85 : 0.98);
+              if (mid)
+                o(
+                  cow && s === 1 ? leather : dark,
+                  x * s,
+                  0.109,
+                  horse ? -0.172 : -0.192,
+                  0.095,
+                  0.019,
+                  0.026,
+                  0.04,
+                  s * 0.16,
+                );
+              if (cow || ram) {
+                const tilt = -s * (ram ? 1.97 : 1.31) + ears * 0.13;
+                o(cow ? dark : skull, s * 0.255, 0.091 + ears * 0.016, 0.004, 0.118, 0.238, 0.11, 0, tilt, 0, FUR);
+                if (mid)
+                  o(
+                    cow ? rose : [0.59, 0.356, 0.306],
+                    s * 0.264,
+                    0.09 + ears * 0.016,
+                    -0.036,
+                    0.071,
+                    0.169,
+                    0.051,
+                    0,
+                    tilt,
+                  );
+                if (cow) {
+                  o([0.6, 0.43, 0.222], s * 0.194, 0.162, 0.005, 0.118, 0.109, 0.116);
+                  leaf(pale, s * 0.224, 0.208, 0.006, 0.099, 0.195, 0.112, -0.13, -s * 0.54);
+                  fang(pale, s * 0.261, 0.268, -0.006, 0.061, 0.124, 0.072, -0.19, -s * 0.11);
+                }
+              } else {
+                if (!bare) use(head, 0.035 * s, 0.049, -0.049, 0, 0, 0, joint);
+                const t = -s * (pig ? 0.84 : 0.34) + ears * 0.086;
+                leaf(skin, s * 0.164, 0.197, 0.012, pig ? 0.187 : 0.117, pig ? 0.236 : 0.213, 0.117, 0.04, t);
+                leaf(pig ? snout : dark, s * 0.175, 0.199, -0.024, pig ? 0.142 : 0.083, 0.159, 0.062, 0.03, t);
+                if (pig) o(snout, s * 0.239, 0.23, -0.018, 0.1, 0.089, 0.124, -0.35, 0.34 * s);
+                base = head;
+              }
+            }
+            const z = horse ? -0.397 : cow ? -0.321 : pig ? -0.318 : -0.286;
+            if (horse) hull(skin, 0, -0.046, -0.206, 0.277, 0.223, 0.286, 0.43, 0, 0, FUR);
+            o(ram ? skull : mul(snout, 0.81), 0, -0.154, z + 0.084, horse ? 0.231 : 0.241, 0.087, 0.117);
+            if (pig) o(skin, 0, -0.081, -0.199, 0.326, 0.191, 0.129);
+            hull(
+              snout,
               0,
-              0.16,
-              0.01,
-              hw + 0.03,
-              0.03,
-              hw + 0.03,
-              t([0.5, 0.5, 0.54]),
+              -0.08,
+              z + (horse ? 0.076 : 0.063),
+              cow ? 0.338 : ram ? 0.196 : pig ? 0.241 : 0.272,
+              ram ? 0.115 : pig ? 0.151 : 0.163,
+              horse ? 0.185 : 0.142,
+              0,
+              0,
+              0,
+              SATIN,
             );
-          } else hd(SPH, 0, 0.17, 0.01, hw + 0.02, 0.3, hw + 0.02, hc);
+            for (const s of sides) {
+              const x = horse ? 0.081 : ram ? 0.033 : pig ? 0.051 : 0.078;
+              const col = ram ? ink : pig ? [0.48, 0.139, 0.17] : cow ? [0.41, 0.18, 0.167] : ink;
+              o(
+                col,
+                s * x,
+                -0.069,
+                z - (horse ? 0.004 : 0.003),
+                ram ? 0.024 : 0.047,
+                pig ? 0.072 : ram ? 0.024 : 0.05,
+                0.028,
+                0,
+                s * (pig ? 0.04 : 0.32),
+              );
+              if (near && cow) o(rose, s * 0.091, -0.105, z, 0.055, 0.012, 0.012);
+              if (!pig) stroke(dark, 0, -0.145, z + 0.026, 0.092 * s, -0.134, z + 0.043, 0.008);
+            }
+          }
+          cap();
         }
-        // markers (same as the classic model)
-        if (a.prot > 0 && a.alive)
-          b.box(a.x, a.y + 1.0, a.z, 0.9, 2.1, 0.9, [0.4, 0.8, 1], 1.25);
-        if (a.carrying && a.alive)
-          part(
-            b,
-            _B,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1.15,
-            0.29,
-            0.3,
-            0.32,
-            0.14,
-            [0.9, 0.2, 0.1],
-          );
-        if (a.alive && a.clone) {
-          b.box(
-            a.x,
-            a.y + 2.35 + Math.sin(G.time * 3 + a.id) * 0.06,
-            a.z,
-            0.18,
-            0.18,
-            0.18,
-            [0.4, 1, 0.55],
-            1.25,
-            G.time * 3,
-            0.785,
-          );
-          b.box(
-            a.x,
-            a.y + 0.03,
-            a.z,
-            1.1,
-            0.02,
-            1.1,
-            [0.35, 1, 0.45],
-            1.25,
-            G.time * 2,
-          );
+        function cap() {
+          if (actor.zombie) return;
+          const acc = actor.eq?.acc || "none",
+            k = actor.eq?.helmet || "bucket",
+            c = actor.eqs?.h.col || steel;
+          const w = kind === "chicken" ? 0.439 : kind === "sheep" ? 0.529 : 0.497,
+            top = kind === "crocodile" ? 0.192 : 0.181;
+          const equipped = actor.helmet && !accHidesHelmet(actor);
+          if (equipped) {
+            const bucket = k === "bucket",
+              knight = k === "knight";
+            hull(c, 0, top + 0.04, 0.026, w, bucket ? 0.172 : 0.216, 0.469, -0.113, 0, 0, k === "cap" ? CLOTH : SATIN);
+            hull(bucket ? plate : ink, 0, top - 0.014, 0.006, w + 0.023, 0.043, 0.497, -0.085);
+            if (k === "cap") o(c, 0, 0.15, -0.21, 0.395, 0.035, 0.245, 0.048);
+            if (knight) leaf([0.81, 0.08, 0.08], 0, 0.349, 0.051, 0.094, 0.2, 0.315, 0.27);
+            if (mid) {
+              box(leather, 0, top + 0.028, -0.224, 0.123, 0.092, 0.025, -0.075);
+              box(team, 0, top + 0.031, -0.241, 0.098, 0.061, 0.015, -0.075);
+              for (const s of sides) {
+                tab(white, s * 0.014, top + 0.032, -0.251, 0.011, 0.041, 0.008, 0, s * 0.67);
+                if (near) {
+                  box(plate, s * (w * 0.5 - 0.008), top + 0.027, 0.042, 0.035, 0.069, 0.145);
+                  for (let i = 0; i < 3; i++)
+                    d(trim, s * (w * 0.5 + 0.009), top + 0.03, -0.007 + i * 0.046, 0.012, 0.026, 0.024);
+                }
+              }
+            }
+            if (kind === "chicken" && bucket)
+              for (let j = 0; j < 3; j++) o(dark, 0, 0.303, -0.056 + j * 0.082, 0.066, 0.099, 0.101);
+          }
+          const shade = acc === "shades";
+          if (shade || (equipped && k === "goggles")) {
+            const y = kind === "crocodile" ? 0.089 : 0.048;
+            for (const s of sides) {
+              box(ink, s * 0.114, y, -0.247, 0.193, 0.112, 0.039, 0, 0.08 * s, 0.16 * s);
+              box(
+                shade ? [0.066, 0.109, 0.19] : cold,
+                s * 0.115,
+                y,
+                -0.256,
+                0.168,
+                0.091,
+                0.041,
+                0,
+                0.08 * s,
+                0.16 * s,
+                GLOSS,
+              );
+              stroke(ink, s * 0.2, y + 0.02, -0.232, s * 0.245, y + 0.017, 0.01, 0.026, "snug");
+              if (near) stroke(trim, s * 0.112, y + 0.018, -0.279, s * 0.129, y + 0.031, -0.278, 0.008);
+            }
+            tab(ink, 0, y + 0.018, -0.256, 0.062, 0.024, 0.028);
+          }
+          const red = [0.846, 0.109, 0.117],
+            gold = [1, 0.744, 0.17];
+          switch (acc) {
+            case "party":
+              leaf(rose, 0, 0.363, 0, 0.257, 0.355, 0.251);
+              o(cold, 0, 0.307, 0, 0.183, 0.057, 0.183);
+              o(white, 0, 0.54, 0.037, 0.074, 0.074, 0.074);
+              break;
+            case "bandana":
+              hull(red, 0, 0.146, 0, w + 0.019, 0.098, 0.48, -0.14, 0, 0, CLOTH);
+              for (const s of sides) leaf(red, 0.04 * s, 0.094, 0.252, 0.059, 0.223, 0.055, 2.83, 0.54 * s);
+              break;
+            case "headset":
+              for (const s of sides) {
+                stroke(ink, s * 0.235, 0.066, 0, s * 0.173, 0.288, 0, 0.049, "snug");
+                o(leather, s * 0.255, 0.052, 0, 0.102, 0.182, 0.183);
+                o(cold, s * 0.289, 0.052, 0, 0.055, 0.114, 0.117);
+              }
+              box(leather, 0, 0.313, 0, 0.37, 0.044, 0.075);
+              stroke(ink, -0.29, 0.041, -0.038, -0.209, -0.113, -0.261, 0.019);
+              o(ink, -0.201, -0.113, -0.265, 0.068, 0.045, 0.045);
+              break;
+            case "flower":
+              for (let j = 0; j < 7; j++)
+                o(
+                  rose,
+                  0.209 + Math.sin((j * TAU) / 7) * 0.052,
+                  0.223 + Math.cos((j * TAU) / 7) * 0.052,
+                  -0.16,
+                  0.055,
+                  0.081,
+                  0.053,
+                  0,
+                  (-j * TAU) / 7,
+                );
+              o(gold, 0.209, 0.223, -0.186, 0.069, 0.071, 0.044);
+              break;
+            case "cowboy":
+            case "tophat":
+            case "pirate": {
+              const cow = acc === "cowboy",
+                tall = acc === "tophat",
+                col = cow ? [0.5, 0.262, 0.099] : ink;
+              hull(col, 0, tall ? 0.333 : 0.267, 0, tall ? 0.357 : 0.421, tall ? 0.329 : 0.22, 0.393);
+              hull(col, 0, 0.196, 0, 0.633, 0.063, 0.59);
+              hull(cow ? leather : red, 0, 0.248, 0, 0.434, 0.06, 0.423);
+              if (!cow && !tall) {
+                box(ink, 0, 0.286, -0.199, 0.473, 0.22, 0.061);
+                o(white, 0, 0.298, -0.23, 0.094, 0.105, 0.044);
+                for (const s of sides) d(ink, s * 0.022, 0.307, -0.249, 0.027, 0.028, 0.018);
+              } else tab(brass, 0, 0.249, -0.214, 0.065, 0.056, 0.018);
+              break;
+            }
+            case "beanie":
+              hull(red, 0, 0.226, 0, w, 0.264, 0.473, 0, 0, 0, WOOL);
+              hull(white, 0, 0.171, 0, w + 0.029, 0.08, 0.496, 0, 0, 0, WOOL);
+              o(white, 0, 0.367, 0.061, 0.103, 0.119, 0.111);
+              break;
+            case "viking":
+              hull(steel, 0, 0.214, 0, w, 0.2, 0.46);
+              for (const s of sides) leaf(pale, s * 0.268, 0.291, 0, 0.119, 0.273, 0.154, 0, -0.845 * s);
+              hull(brass, 0, 0.164, 0, w + 0.035, 0.058, 0.488);
+              break;
+            case "crown":
+              hull(gold, 0, 0.206, 0, 0.451, 0.136, 0.461);
+              for (let i = 0; i < 8; i++)
+                leaf(gold, 0.184 * Math.sin((i * PI) / 4), 0.29, 0.184 * Math.cos((i * PI) / 4), 0.122, 0.189, 0.12);
+              o(red, 0, 0.235, -0.221, 0.078, 0.082, 0.037);
+              break;
+            case "halo":
+              for (let i = 0; i < 16; i++)
+                tab(
+                  gold,
+                  0.216 * Math.sin((i * PI) / 8),
+                  0.47 + 0.014 * beat,
+                  0.216 * Math.cos((i * PI) / 8),
+                  0.104,
+                  0.025,
+                  0.026,
+                  0,
+                  0,
+                  (i * PI) / 8,
+                  1.25,
+                );
+              break;
+          }
         }
-        if (a.alive && a.slowT > 0)
-          b.box(
-            a.x,
-            a.y + 0.04,
-            a.z,
-            1.1,
-            0.02,
-            1.1,
-            [0.45, 0.28, 0.08],
-            0,
-            -G.time * 2,
-          );
-      }
+        const identity = mTRS(make(), 0, 0, 0, 0, 0, 0, 1, 1, 1);
+        let pants, shoe, body;
+        function tail() {
+          if (kind === "panda" || kind === "sheep") {
+            o(skin, 0, 0.826, 0.228, 0.18, 0.171, 0.17, 0, 0, 0, coat);
+            return;
+          }
+          if (kind === "chicken") {
+            for (let j = -2; j <= 2; j++)
+              leaf(
+                j % 2 ? snout : white,
+                0.056 * j,
+                0.932,
+                0.309,
+                0.128,
+                0.419,
+                0.124,
+                0.822 + 0.1 * beat,
+                0.239 * j,
+                0,
+                FUR,
+              );
+            return;
+          }
+          const croc = kind === "crocodile",
+            pig = kind === "pig",
+            cat = kind === "cat",
+            fox = kind === "fox",
+            monk = kind === "monkey";
+          const n = near ? (pig ? 14 : 10) : mid ? 7 : 4;
+          let x = 0,
+            y = 0.846,
+            z = 0.141;
+          for (let j = 1; j <= n; j++) {
+            const t = j / n,
+              wave = Math.sin(clock * 2.49 - 3.2 * t + actor.id);
+            let u = t * (0.117 * wave + 0.111),
+              v = 0.843 - 0.576 * t,
+              w = 0.151 + 0.19 * Math.sin(t * 2.37);
+            let r = kind === "horse" ? 0.089 + 0.057 * Math.sin(PI * t) : 0.041,
+              col = kind === "horse" ? dark : skin;
+            if (croc) {
+              w = 0.134 + 0.772 * t;
+              v = 0.829 - 0.398 * Math.sin(t * 1.29);
+              r = 0.265 - 0.228 * t;
+              u *= 1.32;
+              if (near || mid) fang(dark, u, v + r * 0.502, w, r * 0.429, r * 0.571, r * 0.655, 0.46);
+            } else if (cat || fox || monk) {
+              u = t * (0.131 * wave + 0.278);
+              w = 0.131 + (monk ? 0.507 : 0.493) * Math.sin(2.25 * t);
+              v = 0.835 - 0.126 * Math.sin(4.38 * t) + t * (monk ? 0.414 : 0.21);
+              r = fox ? 0.116 + 0.158 * Math.sin(PI * t) : monk ? 0.076 : 0.094;
+              if (fox && t > 0.71) col = white;
+              if (cat && (j % 3 === 0 || j === n)) col = dark;
+            } else if (pig) {
+              u = 0.078 * Math.sin(t * 8.67);
+              v = 0.908 - 0.078 * Math.cos(t * 8.67);
+              w = 0.173 + t * 0.191;
+              r = 0.035;
+            }
+            stroke(col, x, y, z, u, v, w, r, "orb", coat);
+            if (near || croc) d(col, u, v, w, r * 0.92, r * 0.92, r * 0.92, 0, 0, 0, coat);
+            x = u;
+            y = v;
+            z = w;
+          }
+          if (kind === "cow") leaf(dark, x, y - 0.065, z, 0.104, 0.193, 0.11, 2.97, 0.2 * beat, 0, FUR);
+        }
+        function torso() {
+          const fat = kind === "panda" || kind === "pig" || kind === "sheep",
+            wide = fat ? 0.536 : kind === "chicken" ? 0.439 : 0.496;
+          hull(pants, 0, 0.775, 0, 0.485, 0.289, 0.365, 0, 0, 0, CLOTH);
+          put("limb", team, 0, 1.153, -0.011, wide + 0.056, 0.636, 0.376, 0, 0, 0, CLOTH);
+          o(skin, 0, 1.482, -0.011, 0.304, 0.341, 0.294, 0, 0, 0, coat);
+          hull(team, 0, 1.443, 0, 0.401, 0.142, 0.376, 0.07, 0, 0, CLOTH);
+          if (actor.zombie) {
+            hull(skin, 0, 1.105, 0, wide + 0.023, 0.508, 0.404, 0, 0, 0, coat);
+            return;
+          }
+          const croc = kind === "crocodile";
+          hull(armor, 0, 1.151, 0, wide + 0.026, 0.481, 0.431, 0, 0, 0, CLOTH);
+          box(leather, 0, 1.178, -0.198, 0.392, 0.343, 0.079);
+          box(armor, 0, 1.18, -0.216, 0.365, 0.302, 0.083, 0, 0, 0, CLOTH);
+          box(armor, 0, 1.154, 0.207, 0.381, 0.391, 0.108, 0, 0, 0, CLOTH);
+          hull(ink, 0, 0.904, 0, 0.551, 0.103, 0.427);
+          box(steel, 0, 0.909, -0.222, 0.137, 0.084, 0.031);
+          if (!mid) return;
+          // Side pockets and two-tone scabbard on the webbing.
+          for (const s of sides) {
+            box(leather, s * 0.244, 0.779, 0.013, 0.09, 0.177, 0.161, 0, -0.135 * s);
+            box(armor, s * 0.268, 0.819, 0.015, 0.075, 0.072, 0.168, 0, -0.135 * s);
+            if (near) tab(steel, s * 0.306, 0.818, 0.018, 0.015, 0.038, 0.036);
+          }
+          box(ink, 0, 0.91, -0.24, 0.091, 0.05, 0.012);
+          box(team, 0, 1.265, -0.263, 0.203, 0.073, 0.014);
+          box(team, 0, 1.24, 0.264, 0.265, 0.088, 0.014);
+          if (near) {
+            for (let i = -1; i <= 1; i++) tab(white, i * 0.047, 1.268, -0.273, 0.018, 0.046, 0.009, 0, -0.54);
+            for (let i = 0; i < 4; i++) tab(leather, 0, 1.001 + i * 0.048, 0.264, 0.336, 0.026, 0.022);
+            if (croc)
+              for (let i = 0; i < 6; i++) {
+                const z = i === 5 ? 0.155 : i === 4 ? 0.21 : 0.251;
+                leaf(dark, 0, 0.971 + i * 0.09, z, 0.103, 0.135, 0.096, 1.28);
+              }
+          }
+          for (const s of sides) {
+            box(leather, s * 0.196, 1.329, 0, 0.098, 0.193, 0.394, 0.145, 0.18 * s, 0, CLOTH);
+            box(plate, s * 0.176, 1.312, -0.201, 0.101, 0.085, 0.054, 0.205, 0.18 * s);
+            box(armor, s * 0.222, 0.931, -0.149, 0.128, 0.176, 0.117, 0, 0, -s * 0.48, CLOTH);
+            box(leather, s * 0.102, 1.095, -0.263, 0.171, 0.176, 0.084);
+            box(plate, s * 0.102, 1.147, -0.288, 0.171, 0.064, 0.054, 0.184, 0, 0, CLOTH);
+            if (near) {
+              tab(steel, s * 0.102, 1.129, -0.319, 0.029, 0.027, 0.017);
+              tab(ink, s * 0.102, 1.055, -0.307, 0.132, 0.016, 0.012);
+              tab(steel, s * 0.177, 1.322, -0.235, 0.068, 0.027, 0.021);
+              for (let i = 0; i < 6; i++)
+                tab(trim, s * 0.173, 1.208 + i * 0.033, -0.245 + i * 0.008, 0.008, 0.015, 0.012);
+              tab(brass, s * 0.223, 0.961, -0.216, 0.044, 0.026, 0.033);
+            }
+          }
+        }
+        function leg(p, k, q, i, angle, scale, parent = identity) {
+          base = parent;
+          const bird = kind === "chicken",
+            rot = parent === identity ? actor.yaw : 0;
+          const thick = (bird ? 0.162 : 0.229) * scale;
+          stroke(pants, p.x, p.y, p.z, k.x, k.y, k.z, thick, "limb", CLOTH);
+          stroke(bird ? hoof : pants, k.x, k.y, k.z, q.x, q.y, q.z, thick * (bird ? 0.494 : 0.839), "limb", CLOTH);
+          o(pants, k.x, k.y, k.z, thick, thick, thick);
+          if (mid && !bird) {
+            if (near) {
+              const mx = lerp(p.x, k.x, 0.52),
+                my = lerp(p.y, k.y, 0.52),
+                mz = lerp(p.z, k.z, 0.52);
+              stroke(
+                leather,
+                lerp(p.x, k.x, 0.4),
+                lerp(p.y, k.y, 0.4),
+                lerp(p.z, k.z, 0.4),
+                mx,
+                my,
+                mz,
+                thick * 0.985,
+                "pad",
+                CLOTH,
+              );
+            }
+            use(parent, k.x, k.y, k.z, 0.101, 0, rot, joint);
+            box(ink, 0, 0, -0.064 * scale, 0.159 * scale, 0.193 * scale, 0.084 * scale);
+            box(plate, 0, 0.007 * scale, -0.083 * scale, 0.136 * scale, 0.157 * scale, 0.079 * scale);
+            if (near)
+              for (let j = -1; j <= 1; j++)
+                tab(steel, 0, j * 0.039 * scale, -0.121 * scale, 0.079 * scale, 0.009 * scale, 0.009 * scale);
+          }
+          use(parent, q.x, q.y, q.z, angle, 0, rot, toe);
+          const h = bird ? 0.061 : 0.134;
+          box(shoe, 0, 0.01 * scale, -0.029 * scale, 0.193 * scale, h * scale, 0.317 * scale);
+          box(ink, 0, -0.386 * h * scale, -0.029 * scale, 0.207 * scale, 0.226 * h * scale, 0.329 * scale);
+          if (mid) {
+            hull(shoe, 0, h * 0.68 * scale, 0.009 * scale, 0.189 * scale, h * 1.321 * scale, 0.187 * scale);
+            tab(leather, 0, h * 1.112 * scale, 0, 0.192 * scale, 0.038 * scale, 0.192 * scale);
+            if (near) {
+              for (let j = 0; j < 3; j++)
+                tab(
+                  steel,
+                  0,
+                  (0.55 + 0.124 * j) * h * scale,
+                  (-0.118 + j * 0.022) * scale,
+                  0.11 * scale,
+                  0.016 * scale,
+                  0.017 * scale,
+                  0.28,
+                );
+              if (bird || kind === "crocodile")
+                for (let j = -1; j <= 1; j++)
+                  fang(
+                    bird ? hoof : pale,
+                    j * 0.055 * scale,
+                    0,
+                    -0.186 * scale,
+                    0.044 * scale,
+                    0.08 * scale,
+                    0.042 * scale,
+                    -1.56,
+                  );
+            }
+          }
+        }
+        function arms(pose, sw) {
+          const a = actor;
+          if (pose?.rag) {
+            Motion519.arms(batch, a, pose, skin, hoof, true);
+            return;
+          }
+          const w = WEAPONS[a.cur],
+            armed = !preview && !a.zombie && !dead && w,
+            melee = armed && meleeLike(w);
+          const pitch = melee
+            ? 0.5 - (a.swingT > 0 ? 1.4 * Math.sin(a.swingT * PI) : a.throwT > 0 ? 1.6 * Math.sin(a.throwT * PI) : 0)
+            : a.pitch || 0;
+          const reload = a.reloadT > 0 && a.reloadDur > 0 ? Math.sin((PI * a.reloadT) / a.reloadDur) : 0;
+          const sin = Math.sin(pitch),
+            cos = Math.cos(pitch);
+          for (const s of sides) {
+            if (s === -1 && pose && Motion519.brace(batch, a, pose, skin, hoof, true)) continue;
+            base = body;
+            const grip = armed && (s === 1 || w.lh != null);
+            const gz = grip ? (s === 1 ? 0.02 : w.lh) : 0;
+            const x = grip ? (s === 1 ? 0.205 : 0.164 - 0.215 * reload) : s * 0.349;
+            const y = grip
+              ? 1.3 - 0.049 * cos - gz * sin - (s === 1 ? 0 : 0.193 * reload)
+              : a.zombie
+                ? 1.333 + s * sw * 0.18
+                : 0.816 + 0.029 * beat;
+            const z = grip
+              ? -0.38 - 0.049 * sin + gz * cos + (s === 1 ? 0 : 0.205 * reload)
+              : a.zombie
+                ? -0.614
+                : -0.091 + s * sw * 0.407;
+            const ex = s * (grip ? 0.356 : 0.398),
+              ey = 0.5 * (1.317 + y) - (grip ? 0.17 : 0.043),
+              ez = grip ? z * 0.393 + 0.024 : z * 0.393 + 0.062;
+            o(team, s * 0.299, 1.336, 0.002, 0.213, 0.223, 0.264, 0, 0, 0, CLOTH);
+            stroke(team, s * 0.306, 1.319, 0, ex, ey, ez, 0.172, "limb", CLOTH);
+            stroke(skin, ex, ey, ez, x, y, z, 0.132, "limb", coat);
+            if (mid) {
+              box(armor, s * 0.368, 1.353, 0, 0.111, 0.156, 0.233, 0, s * 0.257);
+              tab(team, s * 0.426, 1.36, 0, 0.019, 0.084, 0.135, 0, s * 0.237);
+              if (near) {
+                tab(white, s * 0.436, 1.355, 0, 0.011, 0.025, 0.09, 0, s * 0.237);
+                if (kind === "chicken")
+                  for (let i = 0; i < 3; i++)
+                    leaf(skin, s * 0.427, 1.246, 0.041 * i, 0.063, 0.18, 0.073, 2.72, -0.12 * s, 0, FUR);
+                if (kind === "sheep")
+                  for (let i = 0; i < 3; i++)
+                    o(skin, s * 0.42, 1.255, 0.058 * i - 0.061, 0.079, 0.087, 0.087, 0, 0, 0, WOOL);
+              }
+              o(skin, ex, ey, ez, 0.144, 0.155, 0.147, 0, 0, 0, coat);
+              stroke(
+                ink,
+                lerp(x, ex, 0.125),
+                lerp(y, ey, 0.125),
+                lerp(z, ez, 0.125),
+                lerp(x, ex, 0.292),
+                lerp(y, ey, 0.292),
+                lerp(z, ez, 0.292),
+                0.147,
+                "pad",
+              );
+            }
+            use(body, x, y, z, grip ? pitch : 0, 0, 0, arm);
+            box(a.zombie ? hoof : leather, 0, 0, 0, 0.141, 0.157, 0.153);
+            if (near) {
+              box(armor, 0.066 * s, 0.016, 0.003, 0.029, 0.081, 0.124);
+              for (let j = 0; j < 4; j++) {
+                tab(plate, 0, 0.058 - j * 0.037, -0.067, 0.124, 0.035, 0.064, 0.049);
+                if (a.zombie) fang(pale, 0, 0.066 - j * 0.037, -0.121, 0.047, 0.128, 0.042, -1.61);
+              }
+              o(plate, -0.058 * s, 0.037, -0.009, 0.06, 0.081, 0.113, 0.45);
+            }
+          }
+          if (armed) {
+            mTRS(_L, 0.2, 1.3, -0.38, 0, pitch, 0, 1, 1, 1);
+            mMul(_G, body, _L);
+            if (!Renderer.holdWeaponVisual?.(batch, _G, a.cur, 0))
+              drawWeaponParts(batch, _G, a.cur, undefined, a.eq?.skin);
+            if (a.flashT > 0 && !melee) part(batch, _G, 0, 0, 0, 0, 0, 0.03, -0.95, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
+          }
+        }
+        function markers() {
+          if (dead || preview) return;
+          const a = actor;
+          base = body;
+          if (a.carrying) {
+            box([0.89, 0.12, 0.056], 0, 1.155, 0.297, 0.302, 0.312, 0.13);
+            tab(ink, 0, 1.158, 0.366, 0.212, 0.105, 0.02);
+            tab(flash, 0, 1.161, 0.38, 0.152, 0.05, 0.008, 0, 0, 0, 1.25);
+          }
+          base = identity;
+          if (a.clone)
+            box(
+              [0.4, 1, 0.55],
+              a.x,
+              a.y + 2.35 + Math.sin(clock * 3) * 0.06,
+              a.z,
+              0.18,
+              0.18,
+              0.18,
+              0,
+              0.785,
+              clock * 3,
+              1.25,
+            );
+          if (a.prot > 0 || a.clone || a.slowT > 0) {
+            const col = a.prot > 0 ? [0.4, 0.8, 1] : a.clone ? [0.35, 1, 0.45] : [0.64, 0.37, 0.09];
+            for (let j = 0; j < 8; j++) {
+              const t = clock * 2 + (j * PI) / 4;
+              tab(
+                col,
+                a.x + 0.493 * Math.sin(t),
+                a.y + 0.04,
+                a.z + 0.493 * Math.cos(t),
+                0.287,
+                0.038,
+                0.039,
+                0,
+                0,
+                t,
+                1.25,
+              );
+            }
+          }
+        }
+        function selectDetail(a) {
+          const hi = S.charModel === "high",
+            penalty = hi ? 1 : 1 + 0.252 * Perf517.step();
+          const c = G.camPos,
+            d = (Math.hypot(a.x - c[0], a.y + 1 - c[1], a.z - c[2]) * penalty) / (a.boss ? 1.8 : 1);
+          return d < (hi ? 15 : 8) ? 2 : d < (hi ? 29 : 17) ? 1 : d < 36 ? 0 : -1;
+        }
+        function init(b, a, quality, view) {
+          actor = a;
+          batch = b;
+          preview = !!view;
+          dead = !a.alive;
+          lod = quality;
+          near = lod >= 2;
+          mid = lod >= 1;
+          kind = a.animal;
+          const A = ANIMALS[kind];
+          skin = A.skin;
+          snout = A.snout;
+          dark = A.dark;
+          hoof = A.hoof;
+          team = TEAM_COL[a.team] || TEAM_COL.T;
+          coat = coatBy[kind] || FUR;
+          armor = a.zombie ? skin : a.eqs?.v.col || plate;
+          shoe = a.zombie ? hoof : a.eqs?.s.col || hoof;
+          pants = a.zombie ? dark : [0.165 + team[0] * 0.094, 0.187 + team[1] * 0.095, 0.222 + team[2] * 0.101];
+          clock = dead || !S.animate519 ? 0 : view ? view.t : G.time;
+          beat = Math.sin(clock * 2.46 + a.id);
+          ears =
+            Math.sin(clock * 3.58 + a.id) * 0.352 +
+            Math.pow(Math.max(0, Math.sin(clock * 1.237)), 18) * Math.sin(clock * 21.1);
+          body = view ? view.body : _B;
+        }
+        function draw(b, a, pose, sw, view) {
+          init(b, a, view ? 2 : selectDetail(a), view);
+          base = body;
+          if (lod >= 0) tail();
+          if (pose) Motion519.legs(b, a, pose, skin, hoof, shoe, leg);
+          else
+            for (const s of sides) {
+              const x = 0.142 * s;
+              leg(
+                { x, y: 0.789, z: 0 },
+                { x, y: 0.416, z: -0.061 - sw * s * 0.208 },
+                { x, y: kind === "chicken" ? 0.037 : 0.067, z: -sw * s * 0.473 },
+                s,
+                0,
+                1,
+                body,
+              );
+            }
+          base = body;
+          if (lod < 0) {
+            hull(team, 0, 1.147, 0, 0.57, 0.689, 0.412);
+            box(armor, 0, 1.157, -0.037, 0.433, 0.429, 0.427);
+          } else torso();
+          arms(pose, sw);
+          const hp = dead ? 0 : (a.pitch || 0) * 0.5 + (preview ? 0 : gfFlinchK(a)?.[2] || 0);
+          use(pose?.head || body, 0, 1.68, 0, hp, 0, preview ? 0.058 * beat : 0, head);
+          if (lod < 0) {
+            hull(skin, 0, 0.01, 0, 0.489, 0.454, 0.469);
+            hull(
+              snout,
+              0,
+              -0.061,
+              kind === "crocodile" ? -0.252 : -0.213,
+              0.309,
+              0.162,
+              kind === "crocodile" ? 0.409 : 0.201,
+            );
+            for (const s of sides) d(ink, s * 0.112, 0.059, -0.209, 0.082, 0.08, 0.053);
+            if (a.helmet && !a.zombie) hull(a.eqs?.h.col || steel, 0, 0.184, 0, 0.516, 0.185, 0.467);
+          } else face();
+          markers();
+        }
+        // View-space gloves use the same weapon origin and left grip as the old arms.
+        function hands(b, a, w) {
+          init(b, a, 2, null);
+          base = _B;
+          for (const s of sides) {
+            if (s === -1 && w.lh == null) continue;
+            const x = s === 1 ? 0.01 : -0.012,
+              z = s === 1 ? 0.02 : w.lh,
+              offset = s === 1 ? 0.051 : -0.098;
+            box(team, offset, -0.197, z + 0.278, 0.112, 0.117, 0.207, 0.526, 0, 0, CLOTH);
+            put("limb", skin, (x + offset) * 0.5, -0.116, z + 0.139, 0.086, 0.211, 0.086, 2.098, 0, 0, coat);
+            box(leather, x + 0.019 * s, -0.081, z + 0.077, 0.107, 0.104, 0.062, 0.502);
+            tab(armor, x + 0.021 * s, -0.076, z + 0.078, 0.113, 0.081, 0.042, 0.502);
+            box(leather, x, -0.043, z, 0.094, 0.096, 0.103, 0.14);
+            tab(plate, x + 0.043 * s, -0.037, z, 0.018, 0.061, 0.083, 0.23);
+            for (let j = 0; j < 4; j++) {
+              tab(plate, x, -0.008 - j * 0.022, z - 0.043, 0.089, 0.021, 0.041);
+              d(armor, x + 0.034 * s, -0.008 - j * 0.022, z - 0.04, 0.025, 0.017, 0.029);
+            }
+            o(leather, x - 0.038 * s, -0.02, z + 0.009, 0.046, 0.044, 0.084, 0.633);
+          }
+        }
+        return { draw, hands, selectDetail };
+      })();
+
       /* ---------- v3.3 Counter Type: 3D code plate on the head (readable from the front only) ---------- */
       const SEG7 = [
         "abcdef",
@@ -20933,7 +21657,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           rz = -Math.sin(yaw); // actor's right (= the viewer's left when facing it)
         const bs = a.boss ? 1.8 : 1,
           hy = a.y + 1.66 * lerp(1, CROUCH_K, a.crK == null ? (a.crouch ? 1 : 0) : a.crK) * bs + 0.06, // v5.9.2: follows the crouched head
-          off = 0.33 * bs;
+          off = (a.animal === "crocodile" || a.animal === "horse" ? .49 : .36) * bs;
         const at = (lx, v, lz) => [
           a.x + fx * (off + lz) + rx * lx,
           hy + v,
@@ -21076,19 +21800,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           dark = t(A.dark),
           shoe = es ? t(es.s.col) : hoof;
         const chick = a.animal === "chicken";
-        if (useSmooth(a))
-          return drawCowSmooth(b, a, {
-            t,
-            A,
-            sw,
-            pose,
-            es,
-            skin,
-            team,
-            hoof,
-            dark,
-            shoe,
-          });
+        if (S.charModel!=="classic" && b.shape)
+          return Cast523.draw(b,a,pose,sw);
         if (pose) Motion519.legs(b,a,pose,skin,hoof,shoe);
         else for (const s of [-1, 1]) {
           if (chick) {
@@ -21453,6 +22166,17 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             head(0, -0.1, -0.235, 0.2, 0.12, 0.06, t(A.snout));
             head(0, -0.06, -0.268, 0.07, 0.04, 0.02, dark);
             break;
+          case "crocodile":
+            head(0,-.064,-.285,.38,.136,.31,skin);
+            head(0,-.163,-.28,.36,.062,.30,t(A.snout));
+            for(const side of [-1,1]){
+              head(.128*side,.092,-.205,.105,.07,.06,[1,.74,.14]);
+              head(.128*side,.092,-.24,.021,.056,.02,[.05,.06,.02]);
+              head(.095*side,.014,-.396,.052,.024,.05,dark);
+              head(.112*side,-.14,-.439,.035,.04,.019,[1,.96,.78]);
+            }
+            part(b,_B,0,.86,.19,0,0,-.1,.23,.17,.16,.56,skin);
+            break;
           case "horse":
             head(0, -0.1, -0.3, 0.28, 0.24, 0.32, t(A.snout));
             head(-0.06, -0.08, -0.465, 0.04, 0.05, 0.02, [0.1, 0.05, 0.03]);
@@ -21721,70 +22445,73 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           );
         const A = ANIMALS[a.animal],
           team = TEAM_COL[a.team] || TEAM_COL.CT;
-        // right hand + forearm + team sleeve
-        part(b, _B, 0.01, -0.045, 0.02, 0, 0, 0, 0, 0.085, 0.08, 0.09, A.hoof);
-        part(
-          b,
-          _B,
-          0.035,
-          -0.12,
-          0.15,
-          0.5,
-          0,
-          0,
-          0,
-          0.085,
-          0.085,
-          0.2,
-          A.skin,
-        );
-        part(b, _B, 0.05, -0.2, 0.3, 0.5, 0, 0, 0, 0.1, 0.1, 0.18, team);
-        if (w.lh !== null && w.lh !== undefined) {
+        if (b.shape && S.charModel!=="classic") Cast523.hands(b,a,w);
+        else {
+          // right hand + forearm + team sleeve
+          part(b, _B, 0.01, -0.045, 0.02, 0, 0, 0, 0, 0.085, 0.08, 0.09, A.hoof);
           part(
             b,
             _B,
-            -0.012,
-            -0.04,
-            w.lh,
+            0.035,
+            -0.12,
+            0.15,
+            0.5,
             0,
             0,
             0,
-            0,
-            0.08,
-            0.075,
             0.085,
-            A.hoof,
-          );
-          part(
-            b,
-            _B,
-            -0.06,
-            -0.11,
-            w.lh + 0.13,
-            0.55,
-            0,
-            0,
-            0,
-            0.08,
-            0.08,
+            0.085,
             0.2,
             A.skin,
           );
-          part(
-            b,
-            _B,
-            -0.1,
-            -0.2,
-            w.lh + 0.27,
-            0.55,
-            0,
-            0,
-            0,
-            0.095,
-            0.095,
-            0.16,
-            team,
-          );
+          part(b, _B, 0.05, -0.2, 0.3, 0.5, 0, 0, 0, 0.1, 0.1, 0.18, team);
+          if (w.lh !== null && w.lh !== undefined) {
+            part(
+              b,
+              _B,
+              -0.012,
+              -0.04,
+              w.lh,
+              0,
+              0,
+              0,
+              0,
+              0.08,
+              0.075,
+              0.085,
+              A.hoof,
+            );
+            part(
+              b,
+              _B,
+              -0.06,
+              -0.11,
+              w.lh + 0.13,
+              0.55,
+              0,
+              0,
+              0,
+              0.08,
+              0.08,
+              0.2,
+              A.skin,
+            );
+            part(
+              b,
+              _B,
+              -0.1,
+              -0.2,
+              w.lh + 0.27,
+              0.55,
+              0,
+              0,
+              0,
+              0.095,
+              0.095,
+              0.16,
+              team,
+            );
+          }
         }
         if (a.flashT > 0 && !meleeLike(w)) {
           const mz =
@@ -24730,6 +25457,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         tickOver(dt);
         const canRender = G.state === "menu" ? !!W.ch : !!G.player;
         if (canRender) render(dt);
+        if(typeof Studio523!=="undefined")Studio523.tick(now);
         if (G.state === "play" && G.player) UI.hud(dt);
         BigMap.tick(); // v4.7
         perfMs = lerp(perfMs, performance.now() - pt0, 0.1);
@@ -28891,7 +29619,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 "Character models (Three.js)",
                 "select",
                 [
-                  ["smooth", "Smooth (new)"],
+                  ["smooth", "Detailed · adaptive"],
+                  ["high", "Detailed · high"],
                   ["classic", "Classic blocks"],
                 ],
               ],
@@ -31913,6 +32642,191 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
       };
 
+      // Single reusable turntable. No match actors, input, unlock state or sync IDs are created.
+      const Studio523 = (() => {
+        let stage,
+          cam,
+          r,
+          meshes,
+          disabled = false,
+          last = -Infinity,
+          yaw = -0.42,
+          drag = null;
+        let index = 0,
+          closeUp = false,
+          gear = true,
+          modal = null;
+        const body = new Float32Array(16);
+        const hero = { id: 2, alive: true, team: "CT", pitch: 0, yaw: 0 };
+        function create(T) {
+          stage = new T.Scene();
+          cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.08, 12);
+          r = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "low-power" });
+          r.setClearColor(0, 0);
+          r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+          const canvas = r.domElement;
+          canvas.setAttribute("aria-label", "Animal preview. Drag to rotate.");
+          canvas.onpointerdown = (e) => {
+            drag = { id: e.pointerId, x: e.clientX, yaw };
+            canvas.setPointerCapture(e.pointerId);
+          };
+          canvas.onpointermove = (e) => {
+            if (drag?.id === e.pointerId) yaw = drag.yaw + (e.clientX - drag.x) * 0.014;
+          };
+          canvas.onlostpointercapture = () => (drag = null);
+          const mat = new T.ShaderMaterial({
+            uniforms: { uField: { value: new T.Vector4(2, 0, 0, 0) } },
+            vertexShader: `
+           attribute float materialID;
+           varying vec3 tint,n,p,face;
+           varying float id;
+           void main(){
+             tint=instanceColor;
+             id=materialID;
+             face=normal;
+             p=position;
+             n=normalize(normalMatrix*transpose(inverse(mat3(instanceMatrix)))*normal);
+             gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+           }`,
+            fragmentShader:
+              surface522.slice(0, surface522.indexOf("vec4 env522")) +
+              coat523GL +
+              `
+           varying vec3 tint,n,p,face;
+           varying float id;
+           void main(){
+             vec3 N=normalize(n);
+             vec3 key=normalize(vec3(-.61,.81,.68));
+             float edge=pow(1.-max(0.,N.z),3.);
+             float spec=pow(max(0.,dot(N,normalize(key+vec3(0.,0.,1.)))),id>5.22?63.:27.);
+             vec3 c=coat523(tint,p,face,id,2.);
+             vec3 front=vec3(.55,.583,.645)+vec3(.591,.545,.487)*max(.0,dot(N,key));
+             vec3 rim=vec3(.178,.304,.39)*pow(max(0.,dot(N,normalize(vec3(.89,.53,-.38)))),3.);
+             vec3 color=c*front+rim+vec3(.125,.238,.295)*edge+spec*(id>5.22?.51:.082);
+             gl_FragColor=vec4(id<2.?c:color,1.);
+           }`,
+          });
+          meshes = {};
+          for (const [k, g] of Object.entries({ ...characterMeshes523(T), sphere: new T.SphereGeometry(0.5, 16, 12) })) {
+            g.setAttribute("materialID", new T.InstancedBufferAttribute(new Float32Array(256), 1));
+            const m = (meshes[k] = new T.InstancedMesh(g, mat, 256));
+            m.frustumCulled = false;
+            m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(768), 3);
+            stage.add(m);
+          }
+        }
+        const batch = {
+          shape(k, mat, r, g, b, mode) {
+            const m = meshes[k],
+              i = m.count++;
+            m.instanceMatrix.array.set(mat, i * 16);
+            m.instanceColor.setXYZ(i, r, g, b);
+            m.geometry.attributes.materialID.setX(i, mode);
+          },
+        };
+        function paint(host, k, t, inspect) {
+          if (!r) create(Renderer.three);
+          const w = host.clientWidth,
+            h = host.clientHeight,
+            canvas = r.domElement;
+          if (canvas.parentNode !== host) {
+            canvas.parentNode?.classList.remove("live523");
+            host.appendChild(canvas);
+          }
+          if (w !== canvas.clientWidth || h !== canvas.clientHeight || canvas.dataset.view !== w + "x" + h) {
+            r.setSize(w, h, false);
+            canvas.dataset.view = w + "x" + h;
+          }
+          const zoom = inspect && closeUp,
+            accessory = (!inspect || gear) && EQ.acc !== "none";
+          const half = zoom ? Math.max(0.556, (0.518 * h) / w) : Math.max(accessory ? 1.355 : 1.135, (0.7 * h) / w);
+          const center = zoom ? 1.645 : accessory ? 1.189 : 1.017;
+          cam.left = (-half * w) / h;
+          cam.right = -cam.left;
+          cam.top = half;
+          cam.bottom = -half;
+          cam.position.set(0, center + 0.36, -4);
+          cam.lookAt(0, center, 0);
+          cam.updateProjectionMatrix();
+          hero.team = Net.room?.players?.find((p) => p.id === Net.myId)?.team || "CT";
+          hero.animal = k;
+          hero.helmet = !inspect || gear;
+          hero.eq = hero.helmet ? EQ : null;
+          hero.eqs = eqResolve(EQ);
+          mTRS(body, 0, 0, 0, yaw, 0, 0, 1, S.animate519 ? 1 + 0.0048 * Math.sin(t * 2.53) : 1, 1);
+          for (const m of Object.values(meshes)) m.count = 0;
+          Cast523.draw(batch, hero, null, 0, { body, t });
+          for (const m of Object.values(meshes)) {
+            m.visible = m.count > 0;
+            if (!m.visible) continue;
+            m.instanceMatrix.needsUpdate =
+              m.instanceColor.needsUpdate =
+              m.geometry.attributes.materialID.needsUpdate =
+                true;
+          }
+          r.render(stage, cam);
+          host.classList.add("live523");
+        }
+        function tick(now) {
+          if (!Renderer.three || disabled) return;
+          if (G.state !== "menu") {
+            if (modal?.open) modal.close();
+            return;
+          }
+          if (document.hidden || now - last < (drag ? 16 : 50)) return;
+          last = now;
+          const inspect = modal?.open;
+          const host = inspect ? $("castStage523") : document.querySelector(".screen.show .pb-hero");
+          if (!host?.clientWidth || !host.clientHeight) return;
+          try {
+            paint(host, inspect ? ANIMAL_KEYS[index] : G.animal, now * 0.001, inspect);
+          } catch (error) {
+            disabled = true;
+            r?.domElement.remove();
+            host.classList.remove("live523");
+            modal?.close();
+            console.warn("3D preview unavailable", error);
+          }
+        }
+        function update() {
+          const k = ANIMAL_KEYS[index],
+            ok = Locker.animalOk(k);
+          $("castName523").textContent = ANIMALS[k].name;
+          $("castPick523").textContent = ok ? (k === G.animal ? "Selected" : "Select") : "Level " + ANIMAL_LV[k];
+          $("castPick523").disabled = !ok || k === G.animal;
+          $("castZoom523").textContent = closeUp ? "Full body" : "Close-up";
+          $("castHat523").textContent = gear ? "Hide headgear" : "Show headgear";
+          last = -Infinity;
+        }
+        function open() {
+          if (disabled || !Renderer.three) return UI.toast("3D preview requires Three.js.");
+          modal = $("castDialog523");
+          index = Math.max(0, ANIMAL_KEYS.indexOf(G.animal));
+          yaw = -0.42;
+          closeUp = false;
+          gear = true;
+          update();
+          modal.showModal();
+          modal.onkeydown = (e) => e.stopPropagation();
+          modal.onclick = (e) => {
+            const id = e.target.id;
+            if (id === "castExit523" || e.target === modal) return modal.close();
+            if (id === "castPick523") {
+              OnlineUI.setAnimal(ANIMAL_KEYS[index]);
+              if ($("locker").classList.contains("show")) Locker.render();
+              modal.close();
+              return;
+            }
+            if (id === "castPrev523" || id === "castNext523")
+              index = (index + ANIMAL_KEYS.length + (id === "castPrev523" ? -1 : 1)) % ANIMAL_KEYS.length;
+            if (id === "castHat523") gear = !gear;
+            if (id === "castZoom523") closeUp = !closeUp;
+            update();
+          };
+        }
+        return { tick, open };
+      })();
+
       const OnlineUI = {
         list: [],
         lobbyUsers: [],
@@ -32083,11 +32997,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           );
           document.addEventListener("click", (e) => {
             const t = e.target.closest(
-              "[data-pbanim],[data-pbname],[data-pbteam],[data-pbkick]",
+              "[data-pbanim],[data-pbname],[data-pbteam],[data-pbkick],[data-cast523]",
             );
             if (!t || !t.closest(".pbs")) return;
             Snd.init();
             if (t.dataset.pbanim) this.setAnimal(t.dataset.pbanim);
+            if(t.hasAttribute("data-cast523"))Studio523.open();
             else if (
               t.dataset.pbname !== undefined &&
               t.hasAttribute("data-pbname")
@@ -32264,7 +33179,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           try {
             localStorage.setItem("animalStrike.animal", k);
           } catch (e) {}
-          if (Net.connected) Net.send({ t: "set", animal: k });
+          if (Net.connected || this.local) Net.send({ t: "set", animal: k });
           this.renderChar();
           this.renderLobby();
         },
@@ -32277,7 +33192,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return w ? esc(w.name) : "—";
           };
           const html =
-            `<div class="pb-hero"><span>${A.emoji}</span></div>` +
+            `<div class="pb-hero"><span>${A.emoji}</span>${Renderer.three?'<button class="pb-btn" data-cast523>Inspect 3D</button>':''}</div>` +
             `<div class="pb-card"><div class="pb-pname">${esc(Net.name || this.playerName())}<button class="pb-btn" data-pbname style="height:22px;padding:0 8px;font-size:11px">Edit</button></div>` +
             `<div class="pb-kv"><span>Animal</span><b>${A.name}</b><span>Primary</span><b>${wn("primary")}</b><span>Secondary</span><b>${wn("secondary")}</b><span>Melee</span><b>${wn("melee")}</b><span>Ping</span><b>${Net.connected ? (Net.ping ? Net.ping + " ms" : "…") : "offline"}</b></div>` +
             `<div class="pb-anim">${ANIMAL_KEYS.map((k) => {
@@ -38223,6 +39138,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {
+          v:"5.23", title:"Meet the squad", date:"2026-12-18",
+          items:[
+            "Crocodile joins the roster at level 1. Its articulated tail and snout are cosmetic. Everyone keeps the same hitbox.",
+            "All ten animals have detailed faces, headgear, moving tails, boots and gloves on Three.js. Choose adaptive or high detail in Graphics & FPS.",
+            "Open Inspect 3D from the lobby or Animal tab of the Locker. Drag to rotate, try a close-up or hide headgear for the preview."
+          ]
+        },
+        {
           v:"5.22", title:"Living environments", date:"2026-12-17",
           items: [
             "Room owners can choose weather and time of day. Changing weather transitions every 75 seconds. Try rain on Harbor Docks or dusk on Grand Valley.",
@@ -39213,7 +40136,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 `data-lkacc="${k}"`,
               );
           } else {
-            h += `<div class="lk-info">Your animal is cosmetic only — every animal has the same size, speed and hitbox.</div><div class="lk-grid">`;
+            h += `<div class="lk-info">All animals share the same speed and hitbox. ${Renderer.three?'<button class="pb-btn" data-cast523>Inspect 3D</button>':''}</div><div class="lk-grid">`;
             for (const k of ANIMAL_KEYS) {
               const l = ANIMAL_LV[k] || 1;
               h += this.item(
@@ -39239,6 +40162,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           $("locker").classList.remove("show");
         },
         click(e) {
+          if(e.target.closest("[data-cast523]"))return Studio523.open();
           const el = e.target.closest(".lk-it");
           if (!el) return;
           Snd.play("click");
@@ -42352,7 +43276,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.22</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.23</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -42401,7 +43325,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.22-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.23-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -42436,6 +43360,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             drawCalls: rs.calls ?? null, triangles: rs.triangles ?? null,
             objects: rs.objects ?? null, particles: safe(() => FX.parts.length),
             actors: safe(() => G.actors.length), audioState: audio(),
+            characters: safe(()=>({
+              selected: G.player?.animal || G.animal,
+              model: Renderer.layers?.dynamic?.shape ? S.charModel : "classic",
+              available: ANIMAL_KEYS.length
+            })),
             shotTiming: ShotTiming.read(), network: Link518.report(),
             performance: Perf517.report(),
             environment:safe(()=>Env522.report()),
@@ -42454,7 +43383,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.22]', type, e);
+            console.warn('[AnimalStrike v5.23]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -42510,7 +43439,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.22', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.23', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

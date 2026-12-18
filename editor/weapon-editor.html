@@ -154,6 +154,7 @@ body.sim #simHud{display:block}#simHud.scope{background:radial-gradient(circle a
 })();
 
 </script>
+<script src="/src/render/character-meshes.js?v=523"></script>
 <script type="module">
 
 import {ROOT,API_URL,kinds,defaultPose,validFile,assetURL,readConfig,loadAllConfigs,buildModel,applyPose} from '/weapon-sync.mjs';
@@ -168,6 +169,8 @@ async function main(){
    let pr=await fetch('/editor/preview-data.json',{cache:'no-cache'});if(!pr.ok)pr=await fetch('/preview-data.json',{cache:'no-cache'});
    if(!pr.ok)throw Error('preview-data.json tidak ditemukan (taruh di folder editor/).');
    const PV=await pr.json(), loader=new GLTFLoader();
+   // v5.23. Each grip pose reuses the same head, boots and gear.
+   if(PV.bodyParts)PV.bodies=PV.bodies.map(list=>list.map(i=>PV.bodyParts[i]));
    const catalog=Object.fromEntries(Object.entries(PV.weapons).map(([k,w])=>[k,{type:w.type,name:w.name}]));
    if(T.ColorManagement)T.ColorManagement.enabled=false; // game colours are raw (no sRGB conversion)
    const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.autoClear=false;
@@ -175,6 +178,7 @@ async function main(){
    stage.prepend(renderer.domElement);
    const PI=(+T.REVISION>=155)?Math.PI:1, th=PV.theme, col=c=>new T.Color(c[0],c[1],c[2]);
    const MAT={},GEO={box:new T.BoxGeometry(1,1,1),sphere:new T.SphereGeometry(.5,16,12),cyl:new T.CylinderGeometry(.5,.5,1,14),cone:new T.ConeGeometry(.5,1,12)};
+   Object.assign(GEO,characterMeshes523(T));
    GEO.b=GEO.box;
    const matFor=(mode,ghost)=>{const k=(ghost?'g':'')+(mode>=5.5&&mode<6.5?'glass':(mode>.5&&mode<1.5)||(mode>3.5&&mode<4.5)?'glow':'lit');
     return MAT[k]??=k.endsWith('glass')?new T.MeshLambertMaterial({transparent:true,opacity:.16,depthWrite:false})

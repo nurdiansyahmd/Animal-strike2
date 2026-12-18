@@ -143,6 +143,8 @@ async function checkSockets() {
     b.ctx.roomCode=a.run("Net.room.code");
     b.run('Net.send({t:"join",code:roomCode,pw:"test"})');
     await until(()=>players(a)===2 && players(b)===2,"two clients");
+    a.run('OnlineUI.setAnimal("crocodile")');
+    await until(()=>b.run('Net.room.players.some(p=>p.animal==="crocodile")'),"crocodile in lobby");
     assert.equal(b.run("Net.room.pw"),undefined);
     assert(b.run("!Bot520.enabled() && Bot520.level()==='easy'"));
     b.run('Net.send({t:"cfg",smart520:true,difficulty:"hard",weather522:"snow",time522:"morning"}); S.difficulty="hard";S.adapt520=true');
@@ -164,6 +166,8 @@ async function checkSockets() {
     await until(()=>a.run("Link518.hostFPS!==null") && b.run("Link518.hostRTT!==null"),"network probes");
     a.run("Net.hostStart()");
     await until(()=>ready(a)&&ready(b),"normal start");
+    assert(a.run('G.player.animal==="crocodile"'));
+    assert(b.run('G.actors.some(p=>p.netId!==Net.myId&&p.animal==="crocodile")'));
     a.run('Net.send({t:"cfg",weather522:"clear",time522:"morning"})');
     assert.equal(a.run("Net.isOwner && !Net.isHost"),true);
     assert.equal(b.run("Net.isHost && !Net.isOwner"),true);
@@ -195,6 +199,9 @@ async function checkSockets() {
     await until(()=>a.run("Net.isHost") && b.run("Link518.reconnects===1 && !Net.isHost && Net.connected"),"host transfer");
     tick(a,10);
     await until(()=>ready(b),"former host becomes client");
+    assert(a.run('G.player.animal==="crocodile"'));
+    assert(b.run('G.actors.some(p=>p.netId!==Net.myId&&p.animal==="crocodile")'));
+    console.log("Crocodile replicated to both players after reconnection and host migration.");
     for (const g of [a,b]){
       assert.equal(g.run("Net.room.seed522"),climateSeed);
       assert(g.run('Net.room.weather522==="rain" && Net.room.time522==="sunset"'));
