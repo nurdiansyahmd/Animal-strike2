@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 const page = readFileSync(new URL("../AnimalStrike.html", import.meta.url), "utf8");
 const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 assert.equal(scripts.length, 3);
-const all = readFileSync(new URL("../src/maps/rise.js", import.meta.url), "utf8")+"\n"+scripts.join("\n");
+const all = readFileSync(new URL("../src/play529.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/maps/rise.js", import.meta.url), "utf8")+"\n"+scripts.join("\n");
 const boot = all.indexOf("(async function boot()");
 const diagnostics = all.indexOf("const Dev516 =");
 assert(boot > 0 && diagnostics > boot);

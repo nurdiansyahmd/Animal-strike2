@@ -278,6 +278,87 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
 }
 // Local coordinates keep patterns attached to each animated part.
 // Rise: stone setts, aged plaster, clay roofing, foundation masonry and the lower cloud bank.
+// v5.29 · A quarter step in the quality channel selects the Rise palette.
+// The low bits of the stone material identify the edges facing solid geometry.
+fn glaze529(base:vec3f,p:vec3f,n:vec3f,lc:vec3f,dim:vec3f,m:f32,quality:f32,dist:f32)->vec3f{
+  var c=base;
+  var uv=p.xz;
+  if(abs(n.x)>.59){uv=p.zy;}else if(abs(n.z)>.59){uv=p.xy;}
+  var nearDetail=(1.-smoothstep(14.,49.,dist))*smoothstep(.25,1.24,quality);
+  if(m<2.15 && n.y>.9){
+    var edges=floor((m-2.1)*1000.+.51);
+    var leftSide=(lc.xz+.5)*dim.xz;
+    var rightSide=(.5-lc.xz)*dim.xz;
+    var separation=1.5;
+    if(fract(edges*.5)>.45){separation=min(separation,leftSide.x);}
+    if(fract(floor(edges*.5)*.5)>.45){separation=min(separation,rightSide.x);}
+    if(fract(floor(edges*.25)*.5)>.45){separation=min(separation,leftSide.y);}
+    if(edges>7.5){separation=min(separation,rightSide.y);}
+    var ao=1.-smoothstep(.012,1.08,separation);
+    var wide=n522(uv*.35);
+    c=mix(c,vec3f(.745,.717,.72),.16);
+    c*=mix(vec3f(.947,.975,1.08),vec3f(1.074,1.033,.966),wide);
+    c*=mix(vec3f(1.),vec3f(.57,.66,.792),ao);
+    if(nearDetail>.01){
+      var block=uv*vec2f(1.79,3.2);
+      block+=.032*vec2f(n522(uv*3.4),n522(uv*4.1));
+      block.x+=floor(block.y)*.5;
+      var tile=fract(block);
+      var lip=(1.-smoothstep(.065,.18,min(tile.x,tile.y)))*smoothstep(.02,.087,min(tile.x,tile.y));
+      var tint=h522(floor(block));
+      c+=nearDetail*(vec3f(.13,.11,.08)*lip+vec3f(.072,.029,-.048)*(tint-.52));
+    }
+  }else if(m<2.25){
+    var grain=uv*vec2f(.48,1.81);
+    var wash=n522(uv*.39);
+    var stroke=n522(grain+vec2f(.0,uv.x*.33));
+    var pigment=floor(6.*wash+1.95*stroke)/8.;
+    c*=.898+.275*pigment;
+    c+=vec3f(.065,.045,.027)*smoothstep(.48,.75,stroke)*nearDetail;
+    if(nearDetail>.01 && abs(n.y)<.5){
+      var p2=uv*vec2f(1.64,3.79);
+      p2.x+=floor(p2.y)*.5;
+      var erode=wash*.60+stroke*.22+n522(uv*3.21)*.126+.12*h522(floor(p2));
+      var rough=smoothstep(.713,.734,erode);
+      var brick=smoothstep(.74,.758,erode);
+      var b=abs(fract(p2)-.5);
+      var grout=smoothstep(.407,.474,max(b.x,b.y));
+      var patches=mix(vec3f(.614,.339,.26),vec3f(.845,.567,.396),h522(floor(p2)));
+      c=mix(c,vec3f(.893,.761,.62),rough*nearDetail*.82);
+      c=mix(c,mix(patches,vec3f(.891,.732,.591),grout),brick*nearDetail*.91);
+    }
+  }else if(m<2.283){
+    var slope=lc.y-lc.x*.59;
+    var shine=(1.-smoothstep(.018,.044,abs(slope-.034)))+.46*(1.-smoothstep(.032,.095,abs(slope-.18)));
+    c=mix(vec3f(.115,.205,.277),vec3f(.432,.659,.744),smoothstep(-.49,.56,lc.y));
+    c+=vec3f(.228,.241,.223)*shine;
+    c*=.867+.135*n522(uv*2.);
+  }else if(m<2.295){
+    var q=lc.xy*vec2f(5.48,1.);
+    var ridge=.09*sin(5.*q.x)+.06*sin(q.x*2.8+.62);
+    var line=length(q-vec2f(.32,.084));
+    var rays=.04*sin(atan2(q.y-.084,q.x-.32)*26.);
+    c=mix(vec3f(.986,.649,.361),vec3f(.33,.493,.704),smoothstep(-.13,.44,q.y));
+    c+=vec3f(.94,.811,.446)*rays;
+    c=mix(c,vec3f(1.,.914,.592),1.-smoothstep(.257,.265,line));
+    c=mix(c,vec3f(.376,.428,.604),1.-smoothstep(ridge-.02,ridge+.008,q.y+.084));
+    c=mix(c,vec3f(.121,.355,.395),1.-smoothstep(-.195-ridge,-.183-ridge,q.y));
+    c=mix(c,vec3f(.065,.233,.304),1.-smoothstep(-.303+.08*sin(q.x*3.),-.296+.08*sin(q.x*3.),q.y));
+    var bird=q+vec2f(.398,-.16);
+    var wings=abs(bird.y-.17*abs(sin(6.1*bird.x)));
+    if(abs(bird.x)<.246&&wings<.028-.112*abs(bird.x)){c=vec3f(.999,.926,.746);}
+    c*=.864+.195*n522(uv*5.92);
+  }else if(m<2.35){
+    var tiles=uv*vec2f(4.1,2.54);
+    var light=sin(6.283185*fract(tiles.x)+.79);
+    c*=.925+.126*light+vec3f(.19,.124,.081)*h522(floor(tiles));
+  }else if(m<2.45){
+    c*=mix(vec3f(.63,.663,.749),vec3f(1.04,1.03,1.01),smoothstep(-.5,.206,lc.y));
+  }else{
+    c=mix(c,vec3f(.741,.794,.992),.33);
+  }
+  return c;
+}
 fn riseSurface(col:vec3f,p:vec3f,normal:vec3f,m:f32)->vec3f{
   var c=col;
   var uv=p.xz;
@@ -360,7 +441,11 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
   let rounded=m>4.5;
   if(rounded){c=coat523(c,v.local,v.localN,m,distance(u.eyeFog.xyz,v.world));}
   if (!rounded) {
-    if(m>2.08 && m<2.49){c=riseSurface(c,v.world,n,m);}
+    if(m>2.08 && m<2.49){
+      if(m<2.25||m>2.295){c=riseSurface(c,v.world,n,m);}
+      if(fract(u.field.x)>.1){c=glaze529(c,v.world,n,v.local,v.scale,m,u.field.x,distance(v.world,u.eyeFog.xyz));}
+      if(n.y>.96 && m<2.15){c*=1.-u.climate.z*(.169+.182*n522(v.world.xz*.72));}
+    }
     else if (m>1.5 && m<2.5) {
       let uv=select(select(v.world.xy,v.world.zy,abs(n.x)>0.5),v.world.xz,abs(n.y)>0.5);
       let cell=fract(uv*0.5); let g=min(cell,1.0-cell);
@@ -377,7 +462,11 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
       if (abs(n.y)<0.5) { c*=mix(0.8,1.0,smoothstep(0.0,0.9,v.world.y)); }
     }
     let edges=select((0.5-abs(v.local))*v.scale,vec3f(1000.0),abs(v.localN)>vec3f(0.5));
-    c*=mix(0.72,1.0,smoothstep(0.0,0.045,min(edges.x,min(edges.y,edges.z))));
+    let edgeDist=min(edges.x,min(edges.y,edges.z));
+    if(fract(u.field.x)>.1 && m<3.5 && edgeDist<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
+      c+=vec3f(.143,.121,.093)*(1.-smoothstep(.001,.036,edgeDist));
+    }
+    if(!(m>=2.08 && m<2.15 && n.y>.9)){c*=mix(0.72,1.0,smoothstep(0.0,0.045,edgeDist));}
   }
   var result=shade(c,n,v.world,rounded);
   if(m>5.22 && m<5.5){

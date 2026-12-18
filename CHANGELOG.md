@@ -3,6 +3,29 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.29 — Rise lighting and materials (2026-12-18)
+
+- Added the Painted city toggle for Rise, including procedural plaster, exposed brickwork, stone paving, edge shading, sky colours and a mural in Mid. Detailed façades, glazed windows, roof tiles and foliage use distance-based rendering.
+- Updated both WebGL 2 paths and WebGPU. Map bounds, gates, navigation, objectives and fall damage remain unchanged.
+
+## v5.28 — Online play (2026-12-18)
+
+- Added Adaptive, High and Economy snapshot rates with ceilings of 30, 60 and 20 Hz. The host adjusts the rate to frame rate, connection quality, queue size and room population.
+- Added bounded extrapolation, host collision correction and recent pose history for remote bullet and laser hits. F8 diagnostics track corrections and validation results.
+
+## v5.27 — Frame pacing and visibility (2026-12-18)
+
+- Separated the presentation cap from fixed simulation steps. Added Balanced and Competitive presets, a 144 FPS Auto Performance target and frame-time feedback.
+- Grouped Rise façade details for visibility testing, skipped off-camera character models with a safety margin and expanded lobby weapon preparation.
+
+## v5.26 — First-person weapons (2026-12-18)
+
+- Added optional damped weapon motion, aim-down-sights transitions, recoil feedback, reload phases and switching animations. Existing fire cadence, magazine size and reload timers are preserved.
+
+## v5.25 — Player movement (2026-12-18)
+
+- Added Precision ground acceleration, braking and counter-strafing plus an optional smoother stair camera. Existing saved movement preferences are preserved.
+
 ## v5.24 — Rise (2026-12-18)
 
 - Added Rise as map 12 in Bomb Mission, Team Deathmatch and Free For All. The playable district spans about 120 × 128 m and has 22 callouts, a stepped catwalk, two bomb sites and an elevated gallery.

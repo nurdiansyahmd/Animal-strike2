@@ -649,10 +649,22 @@ function createRise524() {
     const key = Math.floor(x / 8) + 1000 * Math.floor(z / 8) + range * 1000000;
     let chunk = groups.get(key);
     if (!chunk) {
-      chunk = { x: Math.floor(x / 8) * 8 + 4, z: Math.floor(z / 8) * 8 + 4, range, parts: [] };
+      chunk = {
+        radius: 4,
+        minY: Infinity,
+        maxY: -Infinity,
+        x: Math.floor(x / 8) * 8 + 4,
+        z: Math.floor(z / 8) * 8 + 4,
+        range,
+        parts: [],
+      };
       groups.set(key, chunk);
       detail.push(chunk);
     }
+    const d = 0.5 * Math.hypot(sx, sy, sz);
+    chunk.radius = Math.max(chunk.radius, Math.abs(x - chunk.x) + d, Math.abs(z - chunk.z) + d);
+    chunk.minY = Math.min(chunk.minY, y - d);
+    chunk.maxY = Math.max(chunk.maxY, y + d);
     chunk.parts.push([k, mTRS(new Float32Array(16), x, y, z, ry, rx, rz, sx, sy, sz), c, m]);
   }
   const box = (x, y, z, sx, sy, sz, c, m = 0, ry = 0, rx = 0, rz = 0) =>
@@ -662,11 +674,25 @@ function createRise524() {
     storePart(mesh, x, y, z, sx, sy, sz, c, 5, ry, rx, rz, r);
   const cylinder = (x, y, z, diam, height, c, r = 43) => round(x, y, z, diam, height, diam, c, r, "cyl");
   // Local +Z points from the wall into the street. The same kit fits all four faces.
-  function face(x, y, z, yaw, small = false) {
+  const facadeBox = (x, y, z, sx, sy, sz, c, m, ry, rx, rz) =>
+    storePart(null, x, y, z, sx, sy, sz, c, m, ry, rx, rz, 67);
+  function face(x, y, z, yaw, small = false, grouped = false) {
     const co = Math.cos(yaw),
       si = Math.sin(yaw);
     const f = (u, v, d, sx, sy, sz, c, m = 0, rx = 0, rz = 0, near = false) =>
-      (small || near ? fine : box)(x + u * co + d * si, y + v, z - u * si + d * co, sx, sy, sz, c, m, yaw, rx, rz);
+      (small || near ? fine : grouped ? facadeBox : box)(
+        x + u * co + d * si,
+        y + v,
+        z - u * si + d * co,
+        sx,
+        sy,
+        sz,
+        c,
+        m,
+        yaw,
+        rx,
+        rz,
+      );
     f.bulb = (u, v, d, c, k = 1.42) =>
       W.lights.push({ x: x + u * co + d * si, y: y + v, z: z - u * si + d * co, c, k, r: 6 });
     f.ball = (u, v, d, w, h, c) => round(x + u * co + d * si, y + v, z - u * si + d * co, w, h, w, c, 32);
@@ -750,9 +776,17 @@ function createRise524() {
   }
   function windowBay(f, u, y, shutter, balcony) {
     f(u, y, 0.044, 1.35, 2.021, 0.12, trim);
-    f(u, y, 0.116, 1.094, 1.842, 0.088, glass);
+    f(u, y, 0.116, 1.094, 1.842, 0.088, glass, 2.26);
     f(u, y - 0.978, 0.153, 1.61, 0.151, 0.369, limestone);
     f(u, y + 0.999, 0.097, 1.455, 0.116, 0.215, limestone);
+    if (painted) {
+      f(u, y + 1.108, 0.135, 1.693, 0.106, 0.316, trim, 0, 0, 0, true);
+      f(u, y - 0.877, 0.161, 1.275, 0.072, 0.172, bronze, 0, 0.456, 0, true);
+      for (const d of [-1, 1]) {
+        f(u + d * 0.581, y, 0.122, 0.069, 1.853, 0.192, limestone, 0, 0, 0, true);
+        f(u + d * 0.727, y + 0.982, 0.145, 0.125, 0.213, 0.207, trim, 0, 0, d * 0.368, true);
+      }
+    }
     f(u, y, 0.171, 0.053, 1.82, 0.049, ink, 0, 0, 0, true);
     f(u, y + 0.162, 0.171, 1.087, 0.064, 0.049, ink, 0, 0, 0, true);
     for (const a of [-1, 1]) {
@@ -786,9 +820,10 @@ function createRise524() {
     arch(f, u, 2.61, 0.112, 0.986, 0.175, limestone, true);
   }
   function wallUnit(x, z, yaw, d, baseY, cap, style) {
-    const f = face(x, baseY, z, yaw),
+    const f = face(x, baseY, z, yaw, false, true),
       H = cap - baseY;
     const shutter = [jade, plum, slate, wood, aqua][style % 5];
+    if (painted) crafts(f, x, baseY, z, yaw, d, H, style);
     f(0, 0.41, 0.027, d, 0.824, 0.064, color(trim, 0.884), 2.4);
     f(0, 0.878, 0.058, d, 0.096, 0.128, limestone);
     f(0, H - 0.287, 0.101, d, 0.211, 0.312, trim);
@@ -800,7 +835,7 @@ function createRise524() {
       if (style % 3 === 0 || d >= 8) {
         const a = d >= 8 ? d * 0.237 : 0;
         f(a, 1.913, 0.082, 2.67, 2.01, 0.116, ink);
-        f(a, 1.923, 0.157, 2.384, 1.72, 0.088, glass);
+        f(a, 1.923, 0.157, 2.384, 1.72, 0.088, glass, 2.26);
         for (let i = -1; i <= 1; i++) f(a + i * 0.601, 1.911, 0.23, 0.072, 1.82, 0.089, shutter);
         f(a, 0.965, 0.13, 2.78, 0.152, 0.333, ivory);
         if (style % 4 === 0) awning(f, a, 3.185, 3.253, style % 8 ? red : jade);
@@ -837,6 +872,15 @@ function createRise524() {
   }
   function district() {
     const isWall = (i) => level[i] < 0 && !abyss[i];
+    // Encode four adjacent contacts, keeping broad flat runs in one instance.
+    const contactMask = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (level[i] < 0) continue;
+      let mask = 0;
+      for (const j of [i + w, i - w, i + 1, i - 1])
+        mask = mask * 2 + (isWall(j) || prop.has(j) || level[j] > level[i] + 0.17 ? 1 : 0);
+      contactMask[i] = mask;
+    }
     const wallsAt = (i) => Math.floor((i % w) / 5) * 7 + Math.floor(i / w / 4) * 13;
     // Greedy rectangular runs produce continuous pavements instead of per-cell seams.
     const seen = new Set();
@@ -851,7 +895,9 @@ function createRise524() {
         !abyss[j] &&
         (facade
           ? isWall(j) && wallsAt(j) === wallsAt(i)
-          : level[j] === height && woodFloor === (material(j) === "wood" && !prop.has(j) && !moving.has(j)));
+          : level[j] === height &&
+            contactMask[j] === contactMask[i] &&
+            woodFloor === (material(j) === "wood" && !prop.has(j) && !moving.has(j)));
       let a = 1,
         b = 1;
       while ((i % w) + a < w && same(i + a)) a++;
@@ -906,7 +952,7 @@ function createRise524() {
           height + 4,
           b * 2,
           woodFloor ? wood2 : theme.floor,
-          woodFloor ? 3 : 2.1,
+          woodFloor ? 3 : 2.1 + contactMask[i] * 0.001,
         );
       }
     }
@@ -985,6 +1031,7 @@ function createRise524() {
   }
   const styleClay = (i) => [clay, copper, rose, [0.613, 0.235, 0.146]][(i * 17 + Math.floor(i / w)) % 4];
   function staticWorld(b) {
+    painted = S.style529 !== false;
     batch = b;
     rnd = seeded(779524);
     groups.clear();
@@ -994,21 +1041,20 @@ function createRise524() {
     batch = null;
   }
   function draw(b, cam) {
+    if (painted !== (S.style529 !== false)) buildStatic();
     batch = b;
     const x = cam[0],
       z = cam[2],
       t = G.state === "menu" ? performance.now() * 0.001 : G.time;
     const k = Perf517.step(),
       menu = G.state === "menu";
-    const distance = menu ? 0.83 : k >= 3 ? 0.52 : k >= 1 ? 0.74 : 1;
-    const dx = -Math.sin(cam[3]),
-      dz = -Math.cos(cam[3]);
-    // A conservative rear hemisphere test keeps nearby details and steep camera angles.
-    const cull = !menu && Math.abs(cam[4]) < 0.84;
+    const density = { low: 0.62, medium: 0.81, high: 1, ultra: 1.18 }[S.detail522] || 1;
+    const distance = menu ? 0.83 : (k >= 3 ? 0.56 : k >= 1 ? 0.79 : 1) * density;
     for (const group of detail) {
-      const r = group.range > 90 ? group.range : group.range * distance;
-      if ((x - group.x) ** 2 + (z - group.z) ** 2 > (r + 6) ** 2) continue;
-      if (cull && (group.x - x) * dx + (group.z - z) * dz < (group.range > 90 ? -23 : -10)) continue;
+      const r =
+        group.range > 90 ? group.range : group.range === 67 ? Math.max(45, 67 * distance) : group.range * distance;
+      if ((x - group.x) ** 2 + (z - group.z) ** 2 > (r + group.radius) ** 2) continue;
+      if (!menu && !View527.block(group)) continue;
       for (const [kind, M, c, mode] of group.parts) {
         if (kind && b.shape) b.shape(kind, M, c[0], c[1], c[2], mode);
         else b.pushM(M, c[0], c[1], c[2], kind ? 0 : mode);
@@ -1543,11 +1589,198 @@ function createRise524() {
       W.lights.push({ x, y: y - 1.19, z, c: lit, k: 2, r: 7 });
     }
   }
+  // Terracotta barrel tiles, carved frames, hanging gardens and relief panels.
+  // These pieces share spatial batches and never change the walk or shot grids.
+  let painted = false;
+  function leafCluster(x, y, z, yaw, size, tint) {
+    for (let j = 0; j < 6; j++) {
+      const a = yaw + (j - 2.5) * 0.78;
+      round(
+        x + 0.17 * size * Math.sin(a),
+        y + 0.091 * (j % 3),
+        z + 0.17 * size * Math.cos(a),
+        0.224 * size,
+        (0.49 + 0.06 * (j % 3)) * size,
+        0.088 * size,
+        j % 2 ? tint : leaf,
+        26,
+        "blade",
+        a,
+        0.64 + 0.23 * (j % 3),
+        -0.163,
+      );
+    }
+  }
+  function garland(x, y, z, yaw, len, seed) {
+    const f = face(x, y, z, yaw, true);
+    for (let j = 0; j <= len; j++) {
+      const px = 0.176 * Math.sin(0.76 * j + seed),
+        py = -j * 0.168;
+      f(px, py, 0.253, 0.051, 0.26, 0.047, leaf, 0, 0.08, 0.258 * Math.cos(0.6 * j));
+      const a = j % 2 === 0 ? 1 : -1;
+      const X = x + (px + a * 0.116) * Math.cos(yaw) + 0.376 * Math.sin(yaw);
+      const Z = z - (px + a * 0.116) * Math.sin(yaw) + 0.376 * Math.cos(yaw);
+      round(
+        X,
+        y + py,
+        Z,
+        0.326,
+        0.42,
+        0.095,
+        j % 4 === 0 ? sage : j % 3 ? leaf : jade,
+        26,
+        "blade",
+        yaw,
+        0.17,
+        a * 1.941,
+      );
+      if ((j + seed) % 4 === 1) f.ball(px, py - 0.075, 0.482, 0.163, 0.16, seed % 2 ? rose : [0.777, 0.51, 0.864]);
+    }
+  }
+  function crafts(f, x, y, z, yaw, d, H, style) {
+    if (d < 3) return;
+    const co = Math.cos(yaw),
+      si = Math.sin(yaw);
+    // Capped pilasters, alternating corner blocks and a chamfer on the exposed edge.
+    if (style % 3 !== 1) {
+      const side = style % 2 ? 1 : -1;
+      const u = side * (d / 2 - 0.238);
+      for (let j = 0; j < Math.min(13, Math.floor(H / 0.456)); j++)
+        f(
+          u - side * (j % 2 ? 0.073 : 0.0),
+          0.218 + j * 0.456,
+          0.114,
+          j % 2 ? 0.512 : 0.339,
+          0.428,
+          0.202,
+          j % 3 ? trim : limestone,
+          2.4,
+        );
+      f(u, 0.126, 0.102, 0.562, 0.242, 0.441, trim);
+      f(u, 2.307, 0.214, 0.072, 4.432, 0.112, limestone, 0, 0, 0, true);
+      if (style % 4 === 0) garland(x + co * u, y + H - 0.27, z - si * u, yaw, 13 + (style % 5), style);
+    }
+    if (d >= 5 && style % 3 === 0) {
+      const u = d * 0.36;
+      garland(x + co * u, y + 4.668, z - si * u, yaw, 10, style + 1);
+      leafCluster(x + co * u + 0.39 * si, y + 4.487, z - si * u + 0.39 * co, yaw, 0.779, sage);
+    }
+    if (style % 2 === 0) {
+      const n = Math.ceil(d / 0.36);
+      for (let j = 0; j < n; j++) {
+        const u = d * ((j + 0.5) / n - 0.5);
+        round(
+          x + co * u + si * 0.722,
+          y + H + 0.061,
+          z - si * u + co * 0.722,
+          0.33,
+          0.81,
+          0.223,
+          [clay, copper, [0.84, 0.373, 0.212]][(j + style) % 3],
+          24,
+          "cyl",
+          yaw,
+          1.786,
+          0,
+        );
+      }
+    }
+  }
+  function districtArt() {
+    // Coffee shop and market trellises. Vines sit above the route markers.
+    for (const [x, y, z, yaw, w] of [
+      [50.99, 7.57, 98, 0, 5.73],
+      [34.75, 6.66, 66, 0, 4.9],
+      [107, 9.89, 70, Math.PI, 5.6],
+    ]) {
+      const f = face(x, y, z, yaw, true);
+      f(0, 0, 0.268, w, 0.122, 0.432, wood, 3);
+      for (let j = 0; j < 11; j++) {
+        const u = ((j - 5) * w) / 11,
+          co = Math.cos(yaw),
+          si = Math.sin(yaw);
+        const px = x + co * u,
+          pz = z - si * u;
+        round(px, y + 0.153, pz + 0.337 * co, 0.66, 0.329, 0.418, j % 2 ? leaf : jade, 32);
+        if (j % 2 === 0) {
+          leafCluster(px, y + 0.153, pz + 0.339 * co, yaw, 0.696, sage);
+          if (j < 2 || j > 8) garland(px, y, pz + 0.214 * co, yaw, 7 + (j % 4), j + 1);
+        }
+        for (let l = 0; l < 3; l++)
+          f.ball(
+            u + 0.131 * (l - 1),
+            0.068 * Math.sin(j + l),
+            0.542,
+            0.121,
+            0.138,
+            [rose, ivory, lemon][(l + j) % 3],
+          );
+      }
+    }
+    // Painted panoramic sun and hills on the former blank abutment in Mid.
+    const mural = face(68, 3, 68, -Math.PI / 2, false, true);
+    mural(0, 0.99, 0.026, 9.36, 1.835, 0.042, trim);
+    mural(0, 0.99, 0.061, 9.12, 1.664, 0.043, aqua, 2.29);
+    for (const j of [-1, 1]) {
+      mural(0, 0.997 + j * 0.872, 0.09, 9.335, 0.075, 0.141, limestone);
+      mural(j * 4.615, 0.992, 0.091, 0.092, 1.819, 0.114, limestone);
+      for (let k = 0; k < 3; k++)
+        mural(j * (4.24 - 0.36 * k), 0.986, 0.098, 0.202, 0.211, 0.055, bronze, 0, 0, 0.785);
+    }
+    // Beveled curb stones along the Mid catwalk.
+    for (let i = 0; i < 15; i++) {
+      const z = 61 + i * 1.65;
+      if (at(67.88, z) !== 3 || at(68.15, z) !== 5) continue;
+      fine(68.08, 4.946, z, 0.269, 0.146, 1.606, i % 3 ? limestone : trim);
+      fine(67.96, 4.994, z, 0.092, 0.094, 1.605, ivory, 0, 0, 0, 0.785);
+    }
+    // Copper runners and slanted edge faces on both power crates.
+    for (const [i, p] of prop) {
+      const [x, z] = center(i),
+        y = level[i];
+      if (p.k === "tree") {
+        for (let j = 0; j < 17; j++) {
+          const a = j * 2.4,
+            u = x + 1.565 * Math.sin(a),
+            v = z + 1.565 * Math.cos(a);
+          leafCluster(
+            u,
+            y + p.height - 1.57 + Math.sin(j) * 0.713,
+            v,
+            a,
+            1.16 + Math.sin(j) * 0.223,
+            j % 2 ? sage : mint,
+          );
+        }
+      }
+      if (!["crate", "radiant", "generator"].includes(p.k)) continue;
+      const r = p.rad - 0.078;
+      for (const a of [-1, 1])
+        for (const d of [-1, 1]) {
+          const tx = x + a * r,
+            tz = z + d * r;
+          fine(
+            tx,
+            y + p.height * 0.5,
+            tz,
+            0.195,
+            p.height - 0.046,
+            0.141,
+            p.k === "crate" ? wood : slate,
+            0,
+            a * d * 0.785,
+          );
+          for (const edge of [0.118, p.height - 0.118])
+            fine(tx, y + edge, tz, 0.221, 0.097, 0.182, p.k === "crate" ? iron : bronze, 0, a * d * 0.785);
+        }
+    }
+  }
   function artwork() {
     furnishAll();
     skyline();
     wayfinding();
     gallery();
+    if (painted) districtArt();
   }
   function live(t, k) {
     for (const o of movers) {
