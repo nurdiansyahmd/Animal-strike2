@@ -3,6 +3,14 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.24 — Rise (2026-12-18)
+
+- Added Rise as map 12 in Bomb Mission, Team Deathmatch and Free For All. The playable district spans about 120 × 128 m and has 22 callouts, a stepped catwalk, two bomb sites and an elevated gallery.
+- Press M to see callouts and gate states. Press E beside a switch to operate the A Tree or B Market gate. Shots can destroy closed gates, the A Window pane, the wooden partition and ceramic vessels. A new Bomb round restores them.
+- Yellow and black stripes mark exposed edges. Falling into the void kills the player and returns a carried bomb to a safe floor tile.
+- Added procedural stone streets, arcades, a clock tower, a domed basilica, market stalls, floating islands and distance-scaled details. Rain and puddles follow the different ground heights.
+- The host synchronizes destructible objects with the room. Tests cover path connectivity, damage, round resets, host migration, bomb planting and defusing, lethal falls and rain on elevated ground.
+
 ## v5.23 — Meet the squad (2026-12-18)
 
 - Crocodile joins the roster at level 1. Its animated tail and snout are cosmetic. All ten animals keep the same hitboxes and movement rules.

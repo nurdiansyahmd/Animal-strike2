@@ -285,13 +285,18 @@ async function checkSockets() {
     console.log("Live handoff with both sockets connected, network warning and bots OK");
     for (const mode of ["bomb","zombie","ffa","type","prophunt","ghost"]) {
       a.ctx.whichMode=mode;
-      a.run('Net.send({t:"cfg",mode:whichMode,map:0,bots:true})');
+      a.run('Net.send({t:"cfg",mode:whichMode,map:whichMode==="bomb"?11:0,bots:true})');
       await until(()=>b.run("Net.room.mode")===mode,"cfg "+mode);
       a.run("Net.hostStart()");
       await until(()=>ready(a)&&ready(b),"start "+mode);
       const host=a.run("Net.isHost")?a:b, peer=host===a?b:a;
       tick(host,12);tick(peer,5);
       await until(()=>peer.run("Link518.deltas>0"),"stream "+mode);
+      if(mode==="bomb"){
+        assert(host.run("Rise524.active()"));
+        host.run("G.freeze=false;Rise524.hit(Rise524.movers[2].cells[0],1);Net.sendSnap()");
+        await until(()=>peer.run("Rise524.active() && Rise524.movers[2].hp===0"),"Rise breakable on joining player");
+      }
       const oldID=id(host),times=host.run("Link518.reconnects");
       host.run("Net.ws.close()");
       await until(()=>peer.run("Net.isHost")&&host.run("Net.client")&&host.run("Link518.reconnects")>times,"handoff "+mode);
@@ -300,6 +305,10 @@ async function checkSockets() {
       tick(host,4);
       assert.equal(id(host),oldID);
       assert.equal(host.run("G.mode"),mode);
+      if(mode==="bomb"){
+        assert(host.run("Rise524.active() && !Rise524.movers[2].closed"));
+        assert(peer.run("Rise524.active() && !Rise524.movers[2].closed"));
+      }
       assert.equal(peer.run("G.actors.filter(a=>a.isPlayer || a.remote).length"),2);
       assert(peer.run("G.actors.every(a=>Number.isFinite(a.x))"));
       assert(peer.run("G.actors.length===new Set(G.actors.map(a=>a.id)).size"));

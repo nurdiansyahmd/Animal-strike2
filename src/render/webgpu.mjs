@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=523";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=524";
 
 const depthFormat = "depth24plus";
 const blend = {

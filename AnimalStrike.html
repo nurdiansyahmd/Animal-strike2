@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.23</title>
+    <title>Animal Strike · v5.24</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4405,6 +4405,10 @@
       #castDialog523 button:disabled{opacity:.63;cursor:default}
       #castDialog523 strong{font-size:20px;margin-right:auto;padding:0 4px}
       #castDialog523 p{font:12px system-ui;color:#a4c5dc;text-align:center;margin:2px 0}
+      #riseLabel{position:absolute;left:16px;top:209px;width:190px;text-align:center;color:#fff2cb;
+        text-shadow:0 1px 4px #142331;font:800 14px system-ui;letter-spacing:1px;background:#112033bd;padding:4px 0;border-radius:5px;pointer-events:none}
+      #riseLabel:empty{display:none}
+      body.touch #riseLabel{top:calc(10px + min(120px,26vmin));left:8px;width:min(120px,26vmin);font-size:11px}
     </style>
   </head>
   <body>
@@ -4419,6 +4423,7 @@
       <div class="castLine523"><button id="castHat523"></button><button id="castZoom523"></button><button id="castPick523"></button></div>
     </dialog>
     <script src="./src/render/character-meshes.js?v=523"></script>
+    <script src="./src/maps/rise.js?v=524"></script>
     <canvas id="game"></canvas>
 
     <div id="hud">
@@ -4446,6 +4451,7 @@
       <div id="scope"></div>
       <div id="dirs"></div>
       <canvas id="radar" width="190" height="190"></canvas>
+      <div id="riseLabel"></div>
       <div id="topbar"></div>
       <div id="modeinfo"></div>
       <div id="killfeed"></div>
@@ -5046,6 +5052,46 @@
      Renderer.stats()                      -> { objects, width, height, backend }
    The game never calls WebGL directly.
    ===================================================================== */
+      const riseSurface524 = `// Rise: stone setts, aged plaster, clay roofing, foundation masonry and the lower cloud bank.
+vec3 riseSurface(vec3 col,vec3 p,vec3 normal,float m){
+  vec3 c=col;
+  vec2 uv=p.xz;
+  if(abs(normal.x)>0.59){uv=p.zy;}
+  else if(abs(normal.z)>0.59){uv=p.xy;}
+  if(m<2.15 || (m>2.35 && m<2.45)){
+    vec2 tile=uv*vec2(1.79,3.2);
+    if(m>2.35){tile=uv*vec2(1.24,2.84);}
+    tile+=0.032*vec2(n522(uv*3.4),n522(uv*4.1));
+    tile.x+=floor(tile.y)*0.5;
+    vec2 cell=floor(tile);
+    vec2 f=fract(tile);
+    vec2 e=abs(f-0.5);
+    float depth=max(e.x,e.y)+0.35*max(0.0,e.x+e.y-0.816);
+    float mortar=smoothstep(0.441,0.49,depth);
+    float mineral=h522(cell);
+    float edge=smoothstep(0.35,0.473,f.y)-smoothstep(0.95,1.0,f.y);
+    c*=0.858+0.225*mineral+0.086*n522(uv*8.)-0.27*mortar+0.12*edge;
+    c.b+=0.052*(1.0-mineral);
+  }else if(m<2.25){
+    float patches=fb522(uv*0.51);
+    float grit=n522(uv*15.3);
+    float crack=abs(patches-0.465);
+    float line=(1.0-smoothstep(0.0001,0.006,crack))*smoothstep(.68,.79,n522(uv*.97));
+    float weather=smoothstep(.57,.79,patches+grit*.07);
+    c*=.852+.17*patches+.101*grit-.135*line;
+    c=mix(c,vec3(.66,.377,.261)*(.76+grit*.28),.36*weather);
+  }else if(m<2.35){
+    vec2 s=uv*vec2(4.1,2.54);
+    float wave=sin(6.283185*fract(s.x));
+    c*=.841+wave*.137+.19*h522(floor(s))+.12*smoothstep(.49,.96,fract(s.y));
+    c*=.72+.28*smoothstep(.0,.085,fract(s.y));
+  }else{
+    float billow=fb522(uv*.065)+.27*fb522(uv*.173);
+    c=mix(vec3(.302,.388,.623),vec3(.987,.92,.971),smoothstep(.25,.875,billow));
+  }
+  return c;
+}
+`;
       const coat523GL = `// Local coordinates keep patterns attached to each animated part.
 vec3 coat523(vec3 c,vec3 p,vec3 face,float m,float dist){
   if(m<4.52 || m>5.49 || dist>13.0){return c;}
@@ -5286,6 +5332,7 @@ out vec4 o;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
 ${surface522}
 ${coat523GL}
+${riseSurface524}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-dist*uFogD),0.0,1.0);
@@ -5298,7 +5345,8 @@ void main(){
   if(m > 3.5){ o = vec4(c*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(mix(c,uFog,f*0.6)*uBright,1.0); return; }
   vec3 n = normalize(vNor);
-  if(m > 1.5 && m < 2.5){
+  if(m>2.08 && m<2.49){c=riseSurface(c,vWorld,n,m);}
+  else if(m > 1.5 && m < 2.5){
     vec2 uv = abs(n.y)>0.5 ? vWorld.xz : (abs(n.x)>0.5 ? vWorld.zy : vWorld.xy);
     vec2 g = fract(uv*0.5); float ln = min(min(g.x,1.0-g.x),min(g.y,1.0-g.y));
     c *= mix(0.8,1.0,smoothstep(0.0,0.025,ln));
@@ -5968,6 +6016,7 @@ float shadowF(vec3 n, float ndl){
 }
 ${surface522}
 ${coat523GL}
+${riseSurface524}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
@@ -5982,7 +6031,8 @@ void main(){
   bool smoothM = m > 4.5;
   if(smoothM)c=coat523(c,vLocal,vLN,m,dist);
   vec3 n = normalize(vNor);
-  if(m > 1.5 && m < 2.5){
+  if(m>2.08 && m<2.49){c=riseSurface(c,vWorld,n,m);}
+  else if(m > 1.5 && m < 2.5){
     vec2 uv = abs(n.y)>0.5 ? vWorld.xz : (abs(n.x)>0.5 ? vWorld.zy : vWorld.xy);
     vec2 g = fract(uv*0.5); float ln = min(min(g.x,1.0-g.x),min(g.y,1.0-g.y));
     c *= mix(0.8,1.0,smoothstep(0.0,0.025,ln));
@@ -6817,7 +6867,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=523").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=524").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -7528,7 +7578,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.23"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.24"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -9747,6 +9797,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         ground: [0.31, 0.33, 0.35],
         crate: [0.63, 0.48, 0.31],
       };
+      const Rise524=createRise524();
+      THEMES.rise=Rise524.theme;
+      MAPS.push(Rise524.def);
       const mapModeOk = (i, mode) =>
         Number.isInteger(i) &&
         !!MAPS[i] &&
@@ -10663,6 +10716,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           );
         W.siteAC = cen(W.siteA);
         W.siteBC = cen(W.siteB);
+        if(Rise524.active())Rise524.install();
         buildStatic();
         buildRadar();
       }
@@ -10737,7 +10791,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       function groundAt(a) {
         const r = RADIUS * 0.75;
-        let g = 0;
+        const rise=Rise524.active();
+        let g = rise?-50:0;
         const x0 = cellOf(a.x - r),
           x1 = cellOf(a.x + r),
           z0 = cellOf(a.z - r),
@@ -10754,7 +10809,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               a.vy < 0 ? -a.vy * STEP + 0.06 : 0,
             );
             // v5.3 roof guard: wall tops, railings and roofs above the upper floor are never standable
-            if (hgt > ROOF_LIM && hgt < 20) continue;
+            if(rise){
+              if(Rise524.level[i]<0)continue;
+              if(Rise524.level[i]<=a.y+allow)g=Math.max(g,Rise524.level[i]);
+              if(hgt>Rise524.level[i]+3.1)continue;
+            }else if (hgt > ROOF_LIM && hgt < 20) continue;
             if (hgt > 20 || hgt > a.y + allow) {
               // second box (window sill tops etc.)
               if (
@@ -11017,7 +11076,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         let best = maxT,
           bn = [0, 1, 0],
           bc = -2; // v5.10: which cell was hit (-1 = ground, -2 = nothing)
-        if (dy < -1e-6) {
+        if (dy < -1e-6 && !Rise524.active()) {
           const tg = -oy / dy;
           if (tg < best) {
             best = tg;
@@ -11059,7 +11118,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
             }
             if (hitCell) break;
-          } else if (hgt > 0) {
+          } else if (hgt > 0 || (hgt===0 && Rise524.active())) {
             const mx = cx * CS + CS / 2,
               mz = cz * CS + CS / 2;
             let hitCell = false;
@@ -11082,6 +11141,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               bn = [RH.nx, RH.ny, RH.nz];
               bc = i;
               hitCell = true;
+            }
+            if(Rise524.active()&&(W.hex[i]<1||W.hez[i]<1)&&dy<0){
+              const depth=(Rise524.level[i]-oy)/dy;
+              if(depth>=0&&depth<best&&Math.abs(ox+dx*depth-mx)<=1&&Math.abs(oz+dz*depth-mz)<=1){
+                best=depth;bn=[0,1,0];bc=i;hitCell=true;
+              }
             }
             if (W.hi2[i] > 0) {
               const t2 = rayAABB(
@@ -11133,6 +11198,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         return rayWorld(x0, y0, z0, dx / d, dy / d, dz / d, d) >= d - 0.05;
       }
       function clearLine(x0, z0, x1, z1) {
+        if(Rise524.active()&&!Rise524.route(x0,z0,x1,z1))return false;
         const dx = x1 - x0,
           dz = z1 - z0,
           d = Math.hypot(dx, dz);
@@ -11242,6 +11308,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               if (!inB(nx, nz)) continue;
               const ni = cellIdx(nx, nz);
               if (!W.walk[ni] || closed[ni]) continue;
+              if(Rise524.active()&&!Rise524.grade(cur,ni))continue;
               if (
                 dx &&
                 dz &&
@@ -12163,7 +12230,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const th = W.theme;
         const w = W.w,
           h = W.h;
-        const LT = (W.lights = []); // point-light candidates (neon, lit windows, headlights, site signs)
+        const LT = (W.lights = []);
+        if(Rise524.active()){Rise524.staticWorld(b);Renderer.commitStatic();return;}
+         // point-light candidates (neon, lit windows, headlights, site signs)
         for (let z = 0; z < h; z++) {
           let start = -1;
           for (let x = 0; x <= w; x++) {
@@ -12757,6 +12826,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           W.radarImg = null;
           return;
         }
+        if(Rise524.active()){Rise524.map(x);W.radarImg=c;return;}
         for (let z = 0; z < W.h; z++)
           for (let xx = 0; xx < W.w; xx++) {
             const ch = W.ch[cellIdx(xx, z)];
@@ -16921,7 +16991,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.spawnTime = G.time;
         a.x = x;
         a.z = z;
-        a.y = 0;
+        a.py=a.y=Rise524.active()?Math.max(0,Rise524.at(x,z)):0;
+        a.riseSafe=null;a.riseKey=false;a.riseFire=0;
         a.vx = a.vy = a.vz = 0;
         a.yaw = yaw;
         a.pitch = 0;
@@ -16944,7 +17015,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.hurtT = 0;
         a.crouch = false;
         if (a.remote) {
-          a.net = { x, y: 0, z, yaw, pitch: 0 };
+          a.net = { x, y:a.y, z, yaw, pitch: 0 };
           a.hb = [];
           a.hoff = null;
         }
@@ -17179,6 +17250,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         valley: ["dirt", "stone"],
         mart: ["stone", "stone"],
         feedworks: ["stone", "stone"],
+        rise:["stone","stone"],
       };
       function gfThemeMat(i) {
         const t = GF_MAT_THEME[W.themeKey];
@@ -17193,6 +17265,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (inB(cx, cz) && W.ch[cellIdx(cx, cz)] === "w") return "water";
           return gfThemeMat(0);
         }
+        if(Rise524.active())return Rise524.material(cell);
         return GF_MAT_TILE[W.ch[cell]] || gfThemeMat(1);
       }
       // material under an actor's feet
@@ -17200,6 +17273,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const cx = cellOf(a.x),
           cz = cellOf(a.z);
         if (!inB(cx, cz)) return gfThemeMat(0);
+        if(Rise524.active())return Rise524.material(cellIdx(cx,cz));
         const ch = W.ch[cellIdx(cx, cz)];
         if (a.y < 0.2) return ch === "w" ? "water" : gfThemeMat(0);
         return GF_MAT_TILE[ch] || gfThemeMat(1);
@@ -17220,7 +17294,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       };
       // bullet impact: particles + sound per surface (+ bullet hole on hard surfaces)
       function gfImpact(x, y, z, nx, ny, nz, decalOk, cell) {
-        const m = y<0.12 && cell!==-2 && Env522.surface(x,z,y) ? "water" : gfMatAt(x,y,z,cell);
+        const m = (y<0.12||W.themeKey==="rise") && cell!==-2 && Env522.surface(x,z,y) ? "water" : gfMatAt(x,y,z,cell);
         if (m) Env522.impact(x,y,z,m);
         if (!m) return;
         const D = GF_IMP[m],
@@ -17701,13 +17775,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       /* ---------- v3.1 bullets: hitscan or projectile, limb hits, falloff, wall penetration ---------- */
       function solidAt(x, y, z) {
-        if (y <= 0) return true;
+        if (y <= 0 && !Rise524.active()) return true;
         const cx = cellOf(x),
           cz = cellOf(z);
         if (!inB(cx, cz)) return false;
         const i = cellIdx(cx, cz),
           mx = cx * CS + CS / 2,
           mz = cz * CS + CS / 2;
+        if(Rise524.active()&&Rise524.level[i]>=0&&y<=Rise524.level[i])return true;
         const sbx = W.shot && W.shot[i]; // v5.9.2
         if (sbx) {
           for (const sb of sbx) if (inOBB(x, y, z, sb)) return true;
@@ -17784,7 +17859,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ey = y + dy * tw,
             ez = z + dz * tw;
           B.dist += tw;
-          if (!quiet) gfImpact(ex, ey, ez, wn[0], wn[1], wn[2], true, wc); // v5.10: particles + sound per surface
+          if (!quiet) gfImpact(ex, ey, ez, wn[0], wn[1], wn[2], true, wc);
+          if(Rise524.active()&&Rise524.contact(wc,ey)){
+            Rise524.hit(wc,clamp(dmgAt(a,w,B.dist,"body",false)*B.mul,8,110));
+            return {end:[ex,ey,ez],stop:true};
+          } // v5.10: particles + sound per surface
           if (!(B.pen > 0.02)) return { end: [ex, ey, ez], stop: true };
           // wall penetration: measure how thick the wall is along the bullet path
           let th = 0,
@@ -19604,7 +19683,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if(!inB(cx,cz)) return 0;
           const i=cellIdx(cx,cz);
           if(Math.abs(x-(cx+.5)*CS)>W.hex[i] || Math.abs(z-(cz+.5)*CS)>W.hez[i]) return 0;
-          const h=W.hm[i],h2=W.hi2[i],top=Math.min(ROOF_LIM,limit);
+          const h=W.hm[i],h2=W.hi2[i],top=Math.min(Rise524.active()?11:ROOF_LIM,limit);
           return Math.max(h<=top?h:0,h2<=top?h2:0);
         }
         function clear(a,x,y,z) {
@@ -19646,7 +19725,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if(Math.abs(x-(cx+.5)*CS)>W.hex[i] || Math.abs(z-(cz+.5)*CS)>W.hez[i]) continue;
             const h=W.hm[i];
             if(h<=a.y+.05) continue;
-            if(W.step[i] || W.lo[i]>a.y+.04 || h-a.y<=STEP_UP || h-a.y>1.32 || h>ROOF_LIM) return null;
+            if(W.step[i] || W.lo[i]>a.y+.04 || h-a.y<=STEP_UP || h-a.y>1.32 || h>(Rise524.active()?11:ROOF_LIM)) return null;
             near=d;top=h;break;
           }
           if(!near) return null;
@@ -20319,7 +20398,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (a.onGround && a.y > g + 0.001) a.y = g;
         if (!a.onGround && a.y <= g + 0.001) a.onGround = true;
         if (a.onGround && !wasGround) a.landT = G.time; // v5.1 hop window starts on touchdown
-        if (a.y > ROOF_LIM + 0.2 && a.onGround) {
+        if (!Rise524.active() && a.y > ROOF_LIM + 0.2 && a.onGround) {
           // v5.3 roof guard: standing above the upper floor → slide off toward the nearest open cell
           const cx = cellOf(a.x),
             cz = cellOf(a.z);
@@ -23741,6 +23820,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           recent.push({x,z,time});
         }
         function safeCell(x,z){
+          if(Rise524.active())return Rise524.safeCell(x,z);
           if(!walkableXZ(x,z))return false;
           const i=cellIdx(cellOf(x),cellOf(z));
           if(!W.reach[i] || W.step[i])return false;
@@ -23750,23 +23830,25 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return Math.abs(probe.x-x)+Math.abs(probe.z-z)<.001;
         }
         function hazard(x,z){
+          const floor=Rise524.active()?Rise524.at(x,z):0;
           for(const f of FX.areas){
-            if(!["fire","toxic","poop"].includes(f.type) || f.age>=f.dur || Math.abs(f.y)>3)continue;
+            if(!["fire","toxic","poop"].includes(f.type) || f.age>=f.dur || Math.abs(f.y-floor)>3)continue;
             if((f.x-x)**2+(f.z-z)**2<(f.r+1)**2)return true;
           }
           for(const n of FX.nades){
             const r=TacticalV14.DANGER[n.type];
-            if(r && Math.abs(n.y)<5 && (n.x-x)**2+(n.z-z)**2<r*r)return true;
+            if(r && Math.abs(n.y-floor)<5 && (n.x-x)**2+(n.z-z)**2<r*r)return true;
           }
           return false;
         }
         function score(a,x,z){
           let nearest=60,visible=0,watched=0,near=0,density=0,occupied=false;
           const hot=hazard(x,z);
+          const floor=Rise524.active()?Rise524.at(x,z):0;
           for(const t of G.actors){
-            if(t===a || !t.alive || Math.abs(t.y)>7)continue;
+            if(t===a || !t.alive || Math.abs(t.y-floor)>7)continue;
             const dx=x-t.x,dz=z-t.z,d=Math.hypot(dx,dz);
-            if(d<1.25 && Math.abs(t.y)<1.9)occupied=true;
+            if(d<1.25 && Math.abs(t.y-floor)<1.9)occupied=true;
             if(t.team===a.team){
               if(d<4)density+=4-d;
               continue;
@@ -23775,9 +23857,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if(d<9)near+=9-d;
             if(d>62)continue;
             const y=eyeY(t);
-            if(!los(t.x,y,t.z,x,EYE,z))continue;
+            if(!los(t.x,y,t.z,x,EYE+floor,z))continue;
             const looking=(-dx*Math.sin(t.yaw)-dz*Math.cos(t.yaw))>.45*d;
-            const cover=smokeBlocks(t.x,y,t.z,x,EYE,z) ? .45 : 1;
+            const cover=smokeBlocks(t.x,y,t.z,x,EYE+floor,z) ? .45 : 1;
             visible+=cover;
             if(looking)watched+=cover;
           }
@@ -24232,6 +24314,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             G.freeze = true;
             G.freezeT = 4;
             G.roundTime = 115;
+            if(Rise524.active())Rise524.reset();
             G.specIdx = 0;
             G.ctCall = null;
             G.bomb = {
@@ -24426,6 +24509,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               B.x = v.x;
               B.z = v.z;
               B.y = groundAt(v);
+              if(Rise524.active()&&(!Rise524.safeCell(v.x,v.z)||B.y<0))Rise524.rescue(B,v);
               B.carrier = null;
               notify(v, "You dropped the BOMB");
             }
@@ -25350,6 +25434,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         Bot520.step();
         for (const a of G.actors) if (a.ai) botUpdate(a, dt);
         for (const a of G.actors) updateActor(a, dt);
+        if(typeof Rise524!=="undefined"&&Rise524.active())Rise524.tick(dt);
         separateActors();
         updateRockets(dt);
         updateBullets(dt);
@@ -25775,6 +25860,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         };
         const defaults = {
           dust: "clear",
+          rise: "clear",
           docks: "rain",
           jungle: "fog",
           snow: "snow",
@@ -25863,9 +25949,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         const poolY = () => (zone === "mart" ? 0.022 : 0.012);
         function waterY(x, z) {
-          return W.ch?.[cell(x, z)] === "w" ? -0.077 : poolY();
+          return W.ch?.[cell(x, z)] === "w" ? -0.077 : poolY()+(zone==="rise"?Rise524.at(x,z):0);
         }
         function surface(x, z, y = 0) {
+          if(zone==="rise")y-=Rise524.at(x,z);
           if (!grid || grid !== W.ch || y > 0.115 || y < -0.25) return false;
           const i = cell(x, z);
           if (i < 0) return false;
@@ -25891,7 +25978,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               h = hash(i + 4821);
             if ("Ppb".includes(c)) flora.push({ i, x, z, k: c, h, press: 0, kick: 0 });
             if (zone === "feedworks" && c === "%") stations.push({ x, z, id: i });
-            if (!W.walk[i] || W.hm[i] > 0.01 || roof(i, x, z)) continue;
+            if (!W.walk[i] || (zone==="rise"? !Rise524.safeCell(x,z) : W.hm[i]>0.01) || roof(i,x,z))continue;
             if (r < 0.175) {
               const p = {
                 i,
@@ -25969,7 +26056,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ? Object.keys(palettes)[Math.floor(hash(seed + 83) * 5)]
               : Object.hasOwn(palettes, day)
                 ? day
-                : zone === "docks"
+                : zone === "docks" || zone === "rise"
                   ? "sunset"
                   : "default";
           const weather =
@@ -26103,19 +26190,20 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (!grid || sq(x, z) > 3600) return;
           const k = big ? 1.52 : 1;
           impulse(x, z, 5 * k, 2);
-          if (y < 2 && surface(x, z)) splash(x, z, 3 * k);
-          if (y < 2) {
+          const baseY=zone==="rise"?Rise524.at(x,z):0;
+          if (y-baseY < 2 && surface(x,z,baseY)) splash(x,z,3*k);
+          if (y-baseY < 2) {
             for (let j = 0; j < 6 + q * 4; j++) {
               const a = j * 2.4,
                 dx = Math.sin(a) * k,
                 dz = Math.cos(a) * k;
               const mat = zone === "snow" ? snow : zone === "dust" ? sand : dust;
-              const wetArea = surface(x, z);
+              const wetArea = surface(x,z,baseY);
               if (wetArea)
                 puff(
                   11,
                   x + dx * 0.34,
-                  0.29,
+                  baseY+0.29,
                   z + dz * 0.34,
                   dx * 0.75,
                   2.7 + dice() * 1.21,
@@ -26130,7 +26218,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 puff(
                   11,
                   x + dx,
-                  0.15,
+                  baseY+0.15,
                   z + dz,
                   dx * 2.8,
                   0.55 + dice() * 0.3,
@@ -26232,7 +26320,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               actors.delete(a);
               continue;
             }
-            const on = !!a.onGround && Math.abs(a.y) < 0.12;
+            const on = !!a.onGround && Math.abs(a.y-(zone==="rise"?Rise524.at(a.x,a.z):0)) < 0.12;
             let f = actors.get(a);
             if (!f || f.life !== a.spawnSeq || Math.hypot(a.x - f.x, a.z - f.z) > 3.5) {
               f = { life: a.spawnSeq, x: a.x, z: a.z, stride: 0, side: 1, on, air: 0 };
@@ -26532,12 +26620,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 sprite(14, x, y, z, s, s, snow, 0.62 + d * 0.35, cam[3], cam[4], d * 6 + t * 0.71);
               } else {
                 sprite(13, x, y, z, 0.013 + 0.008 * e, 0.22 + 0.36 * d, water, 0.32 + 0.24 * c, cam[3], 0);
-                if (q > 0 && y - ground < 0.56 && ground < 0.1 && sq(x, z) < 100) {
+                if (q > 0 && y - ground < 0.56 && (ground < 0.1 || (zone==="rise" && W.walk[id])) && sq(x,z)<100) {
                   const v = (y - ground) / 0.56;
                   sprite(
                     16,
                     x,
-                    ground < 0 ? -0.07 : 0.028,
+                    ground < 0 ? -0.07 : ground+0.028,
                     z,
                     0.05 + 0.24 * v,
                     0.05 + 0.24 * v,
@@ -26546,7 +26634,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                     0,
                     -Math.PI / 2,
                   );
-                  sprite(19, x, y * 0.23 + 0.05, z, 0.033, 0.078, water, 0.56);
+                  sprite(19, x, ground+(y-ground)*0.23+0.05, z, 0.033, 0.078, water, 0.56);
                 }
               }
               active++;
@@ -26818,7 +26906,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             for (const p of pools) {
               if (p.k <= 0.12 || sq(p.x, p.z) > 50 ** 2) continue;
               const col = zone === "neon" ? [0.24, 0.25, 0.46] : [0.26, 0.35, 0.39];
-              b.box(p.x, poolY() - 0.003, p.z, p.rx * 2 * p.k, 0.006, p.rz * 2 * p.k, col, -2);
+              b.box(p.x, waterY(p.x,p.z) - 0.003, p.z, p.rx * 2 * p.k, 0.006, p.rz * 2 * p.k, col, -2);
               wetCount++;
             }
           drawFlora(b, dt);
@@ -26895,6 +26983,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             0,
           ];
           cam[3] = faceYawToward(cam[0], cam[2], c[0], c[1]);
+          if(Rise524.active()){
+            cam[0]=64+Math.sin(t*.084)*31;cam[1]=44+3*Math.cos(t*.11);cam[2]=122+Math.cos(t*.084)*8;
+            cam[3]=faceYawToward(cam[0],cam[2],64,62);cam[4]=-.457;
+          }
           G.camPos = [cam[0], cam[1], cam[2]];
         } else cam = cameraSetup();
         const vf = G.state === "play" ? zoomVFov() : G.baseVFov;
@@ -26905,6 +26997,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         Renderer.beginWeaponVisuals?.();
         Env522.prepare(cam);
         b.reset();
+        if(Rise524.active())Rise524.draw(b,cam);
         if (G.state !== "menu") {
           const P = G.player;
           for (const a of G.actors) {
@@ -27022,13 +27115,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const t = G.time;
         for (const it of W.items) {
           if (!it.active) continue;
-          const y = 0.55 + Math.sin(t * 2 + it.x) * 0.08,
+          const bottom=Rise524.active()?Rise524.at(it.x,it.z):0, y = bottom+0.55 + Math.sin(t * 2 + it.x) * 0.08,
             r = t * 1.5 + it.z;
           if (it.type === "medkit") {
             b.box(it.x, y, it.z, 0.5, 0.36, 0.36, [0.95, 0.95, 0.95], 0, r);
             b.box(it.x, y, it.z, 0.3, 0.08, 0.38, [0.95, 0.1, 0.1], 1, r);
             b.box(it.x, y, it.z, 0.08, 0.28, 0.38, [0.95, 0.1, 0.1], 1, r);
-            b.box(it.x, 0.02, it.z, 1.1, 0.02, 1.1, [0.4, 1, 0.5], 1);
+            b.box(it.x, bottom+0.02, it.z, 1.1, 0.02, 1.1, [0.4, 1, 0.5], 1);
           }
           if (it.type === "armor") {
             b.box(it.x, y, it.z, 0.5, 0.55, 0.2, [0.2, 0.35, 0.75], 0, r);
@@ -27043,7 +27136,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               0,
               r,
             );
-            b.box(it.x, 0.02, it.z, 1.1, 0.02, 1.1, [0.4, 0.6, 1], 1);
+            b.box(it.x, bottom+0.02, it.z, 1.1, 0.02, 1.1, [0.4, 0.6, 1], 1);
           }
           if (it.type === "helmet") {
             b.box(it.x, y, it.z, 0.42, 0.22, 0.42, [0.3, 0.38, 0.22], 0, r);
@@ -27058,7 +27151,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               0,
               r,
             );
-            b.box(it.x, 0.02, it.z, 1.1, 0.02, 1.1, [1, 0.9, 0.4], 1);
+            b.box(it.x, bottom+0.02, it.z, 1.1, 0.02, 1.1, [1, 0.9, 0.4], 1);
           }
         }
         if (
@@ -27398,7 +27491,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                     : "#6fb0ff"
               : "#ccc";
           const wn =
-            w === "typer"
+            w === "fall" ? "FELL OFF RISE" : w === "typer"
               ? "⌨ " + (v.ctCode || "")
               : w === "bomb"
                 ? "💣 BOMB"
@@ -27680,6 +27773,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                     ? "You were eaten… you revive when the wave is cleared"
                     : "You were eaten…";
           }
+          Rise524.hud(P);
+          if(P.alive&&Rise524.active()&&!prog)hint=Rise524.hint(P)||hint;
           if (!hint && P.alive) hint = ZD.hint(P);
           if (!hint && P.alive && isThrow(P.cur))
             hint = TC.on
@@ -31414,6 +31509,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               B.x = a.x;
               B.z = a.z;
               B.y = groundAt(a);
+              if(Rise524.active()&&(!Rise524.safeCell(a.x,a.z)||B.y<0))Rise524.rescue(B,a);
               B.carrier = null;
             }
             G.actors = G.actors.filter((x) => x !== a);
@@ -31503,6 +31599,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const m = {
             sc: [sc.T, sc.CT],
             countdown: r2(G.roundEndT),
+            ...(typeof Rise524!=="undefined"&&Rise524.active()?{rise524:Rise524.packet()}:{}),
             waveTimers: G.mode==="zombie" ?
               [r2(G.overT), G.bossWave?1:0, r2(G.bossSpawnT), r2(G.spawnT)] : null,
             tl: r2(G.timeLeft),
@@ -31691,6 +31788,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               } else {
                 Snd.play(w.snd, a.x, a.z, a);
                 if (e) {
+                  if(Rise524.active())Rise524.remoteShot(a,w,e);
                   const mz = muzzlePos(a);
                   tracer(
                     mz[0],
@@ -32039,6 +32137,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           G.roundTime = m.rt;
           G.roundOver = !!m.ro;
           G.roundEndT = m.countdown || 0;
+          if(typeof Rise524!=="undefined"&&Rise524.active())Rise524.sync(m.rise524);
           if (m.waveTimers) {
             G.overT=m.waveTimers[0];
             G.bossWave=!!m.waveTimers[1];
@@ -39137,6 +39236,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.24",title:"Rise · Above the clouds",date:"2026-12-18",
+         items:["Explore the floating district in Bomb, Team Deathmatch and FFA. Press M for the callouts.",
+         "Use E by a gate switch. Shoot through breakable obstacles and watch your step along the striped edges. A fall is lethal."]},
         {
           v:"5.23", title:"Meet the squad", date:"2026-12-18",
           items:[
@@ -41431,6 +41533,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
           x.imageSmoothingEnabled = false;
           x.drawImage(img, ox, oy, img.width * sc, img.height * sc);
+          if(Rise524.active())Rise524.labels(x,ox,oy,k);
           const dot = (px, pz, col, r) => {
             x.fillStyle = col;
             x.beginPath();
@@ -43276,7 +43379,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.23</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.24</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -43325,7 +43428,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.23-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.24-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -43383,7 +43486,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.23]', type, e);
+            console.warn('[AnimalStrike v5.24]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -43439,7 +43542,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.23', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.24', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

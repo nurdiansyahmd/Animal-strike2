@@ -277,6 +277,45 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
   return vec4f(mix(rgb,fog,mist)*bright,alpha);
 }
 // Local coordinates keep patterns attached to each animated part.
+// Rise: stone setts, aged plaster, clay roofing, foundation masonry and the lower cloud bank.
+fn riseSurface(col:vec3f,p:vec3f,normal:vec3f,m:f32)->vec3f{
+  var c=col;
+  var uv=p.xz;
+  if(abs(normal.x)>0.59){uv=p.zy;}
+  else if(abs(normal.z)>0.59){uv=p.xy;}
+  if(m<2.15 || (m>2.35 && m<2.45)){
+    var tile=uv*vec2f(1.79,3.2);
+    if(m>2.35){tile=uv*vec2f(1.24,2.84);}
+    tile+=0.032*vec2f(n522(uv*3.4),n522(uv*4.1));
+    tile.x+=floor(tile.y)*0.5;
+    var cell=floor(tile);
+    var f=fract(tile);
+    var e=abs(f-0.5);
+    var depth=max(e.x,e.y)+0.35*max(0.0,e.x+e.y-0.816);
+    var mortar=smoothstep(0.441,0.49,depth);
+    var mineral=h522(cell);
+    var edge=smoothstep(0.35,0.473,f.y)-smoothstep(0.95,1.0,f.y);
+    c*=0.858+0.225*mineral+0.086*n522(uv*8.)-0.27*mortar+0.12*edge;
+    c.b+=0.052*(1.0-mineral);
+  }else if(m<2.25){
+    var patches=fb522(uv*0.51);
+    var grit=n522(uv*15.3);
+    var crack=abs(patches-0.465);
+    var line=(1.0-smoothstep(0.0001,0.006,crack))*smoothstep(.68,.79,n522(uv*.97));
+    var weather=smoothstep(.57,.79,patches+grit*.07);
+    c*=.852+.17*patches+.101*grit-.135*line;
+    c=mix(c,vec3f(.66,.377,.261)*(.76+grit*.28),.36*weather);
+  }else if(m<2.35){
+    var s=uv*vec2f(4.1,2.54);
+    var wave=sin(6.283185*fract(s.x));
+    c*=.841+wave*.137+.19*h522(floor(s))+.12*smoothstep(.49,.96,fract(s.y));
+    c*=.72+.28*smoothstep(.0,.085,fract(s.y));
+  }else{
+    var billow=fb522(uv*.065)+.27*fb522(uv*.173);
+    c=mix(vec3f(.302,.388,.623),vec3f(.987,.92,.971),smoothstep(.25,.875,billow));
+  }
+  return c;
+}
 fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
   if(m<4.52 || m>5.49 || dist>13.0){return c;}
   var detail=1.0-smoothstep(4.0,13.0,dist);
@@ -321,7 +360,8 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
   let rounded=m>4.5;
   if(rounded){c=coat523(c,v.local,v.localN,m,distance(u.eyeFog.xyz,v.world));}
   if (!rounded) {
-    if (m>1.5 && m<2.5) {
+    if(m>2.08 && m<2.49){c=riseSurface(c,v.world,n,m);}
+    else if (m>1.5 && m<2.5) {
       let uv=select(select(v.world.xy,v.world.zy,abs(n.x)>0.5),v.world.xz,abs(n.y)>0.5);
       let cell=fract(uv*0.5); let g=min(cell,1.0-cell);
       c*=mix(0.8,1.0,smoothstep(0.0,0.025,min(g.x,g.y)))*(0.9+0.18*hash(vec3f(floor(uv*0.5),1.0)));
