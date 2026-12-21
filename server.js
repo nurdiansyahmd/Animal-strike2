@@ -100,6 +100,7 @@ if (AI_LOG.enabled) setInterval(() => AI_LOG.sweep(), 5000).unref();
 
 const PORT = +process.env.PORT || 8080;
 const HTML = path.join(__dirname, "AnimalStrike.html");
+const Wire548=require("./src/wire548.js");
 const MAX_PLAYERS = 10,
   MAX_MSG = 256 * 1024,
   MODES = ["tdm", "bomb", "zombie", "type", "ffa", "prophunt", "ghost"], // v4.1: + Prop Hunt · v5.0: + Ghost Mode
@@ -182,7 +183,7 @@ const GZIP = new Set([
 // Share a single gzip job across simultaneous page loads. Only immutable public code
 // goes in this cache. New ETags invalidate it. Model files still stream directly.
 const hotCode = new Set([HTML, ...["vendor/three.core.js", "vendor/three.module.js",
-  "vendor/feedworks/GLTFLoader.js", "src/render/culling539.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
+  "vendor/feedworks/GLTFLoader.js", "src/render/culling539.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
 const zipped = new Map();
 function codeGzip(file, etag) {
   const prior = zipped.get(file);
@@ -511,23 +512,26 @@ class Sock {
         continue;
       }
       if (op === 1 || op === 2) {
-        if (fin) this.msg(payload);
-        else this.frag = [payload];
+        if(this.frag)return this.close(1002);
+        if (fin) this.msg(payload,op);
+        else {this.frag=[payload];this.fragOp=op;this.fragBytes=len;}
       } else if (op === 0 && this.frag) {
+        this.fragBytes+=len;
+        if(this.fragBytes>MAX_MSG)return this.close(1009);
         this.frag.push(payload);
         if (fin) {
           const p = Buffer.concat(this.frag);
           this.frag = null;
-          this.msg(p);
+          this.msg(p,this.fragOp);
         }
       }
     }
   }
-  msg(p) {
+  msg(p,op) {
     this.alive = true;
     if (this.onmsg) {
       try {
-        this.onmsg(p.toString("utf8"));
+        this.onmsg(op===2?p:p.toString("utf8"));
       } catch (e) {
         console.error(e);
       }
@@ -847,6 +851,15 @@ function relay(c, to, d) {
   if (snap && c.v518) {
     if (to !== "all" || r.state !== "playing" || r.ended || !Number.isSafeInteger(d.seq) ||
         !Array.isArray(d.e) || (!Array.isArray(d.a) && !Array.isArray(d.ch))) return;
+    // Expand sparse metadata only for peers that did not negotiate v5.48.
+    // Never reuse a baseline across a gap, room epoch or change of host.
+    if(d.patch548){
+      const base=r.frame548;
+      if(base && base.epoch===r.epoch && base.host===c.id && base.seq===d.base && !d.a){
+        base.m={...base.m,...d.m};
+        base.seq=d.seq;
+      }else r.frame548=null;
+    }else r.frame548={epoch:r.epoch,host:c.id,seq:d.seq,m:d.m};
     r.lastFrame = Date.now();
     if (d.a) r.hasFrame=true;
     if (d.e.some(e => e?.[0] === "end")) {
@@ -856,7 +869,8 @@ function relay(c, to, d) {
       if (d.a) r.finalState = {...d,e:d.e.filter(e=>e?.[0]==="end")};
     }
   }
-  const s = JSON.stringify({ t: "msg", from: c.id, epoch:r.epoch, d });
+  const message={ t: "msg", from: c.id, epoch:r.epoch, d };
+  let text=null,legacy=null,bytes;
   const deliver = id => {
     const peer = clients.get(id);
     if (!links.connected(peer)) return;
@@ -872,7 +886,21 @@ function relay(c, to, d) {
       }
       if (d.a) peer.needsFull = false;
     }
-    peer.ws.send(s);
+    if(snap && !peer.wire548 && d.patch548) {
+      if(!r.frame548){
+        peer.needsFull=true;
+        if(d.e.length)send(peer,{t:"msg",from:c.id,epoch:r.epoch,d:{k:"ev518",seq:d.seq,e:d.e}});
+        return;
+      }
+      legacy??=JSON.stringify({...message,d:{...d,patch548:undefined,m:r.frame548.m}});
+      peer.ws.send(legacy);
+      return;
+    }
+    if(snap && peer.wire548 && c.wire548 && c.sentBinary548) {
+      if(bytes===undefined)bytes=Wire548.encode(message);
+      if(bytes){peer.ws.frame(2,bytes);return}
+    }
+    peer.ws.send(text??=JSON.stringify(message));
   };
   if (to === "all") {
     for (const id of r.players) if (id !== c.id) deliver(id);
@@ -965,6 +993,7 @@ function handle(c, m) {
     }
     case "hello":
       if (!c.room && m.protocol === 518) c.v518 = true;
+      if(!c.room&&c.v518)c.wire548=m.wire548===1;
       c.name = clean(m.name);
       c.named = true;
       if (ANIMALS.includes(m.animal)) applyAnimal(c, m.animal); // v5.9.3
@@ -1008,7 +1037,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.39."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.49."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
@@ -1269,10 +1298,14 @@ function onConnect(ws) {
       if (c.n === 401) acLog(c, "message flood");
       return;
     } // flood guard
-    if (s.length > 16384 && !s.startsWith('{"t":"relay"')) return; // v5.9.3: only game relays may be large
+    const binary=Buffer.isBuffer(s);
+    if(binary&&(!c.v518||!c.wire548||!c.room||rooms.get(c.room)?.hostId!==c.id))return;
+    if (!binary&&s.length>16384&&!s.startsWith('{"t":"relay"'))return;
     let m;
     try {
-      m = JSON.parse(s);
+      m=binary?Wire548.decode(s):JSON.parse(s);
+      if(binary&&(m?.t!=="relay"||m.to!=="all"||m.d?.k!=="s"))return;
+      c.sentBinary548=binary;
     } catch (e) {
       return;
     }
@@ -1285,7 +1318,7 @@ function onConnect(ws) {
   ws.onclose = () => {
     if (c.ws === ws) links.drop(c);
   };
-  send(c, { t: "welcome", id: c.id, version: 1, protocol:518 });
+  send(c, { t: "welcome", id: c.id, version: 1, protocol:518, wire548:1 });
 }
 
 // keep-alive: drop dead connections

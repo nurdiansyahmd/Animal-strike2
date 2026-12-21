@@ -98,16 +98,20 @@ fn shade(c: vec3f, n: vec3f, p: vec3f, rounded: bool) -> vec3f {
   let direct=mix(diffuse,smoothstep(.06,.95,diffuse),select(0.,.19,u.arena.x>.5&&!rounded))*sunVisibility(p,n,diffuse);
   let fill=mix(u.groundDetail.rgb,u.ambientCount.rgb,n.y*0.5+0.5)*1.08;
   var lit=c*(u.sunColorFlash.rgb*direct+fill+u.sunColorFlash.w);
+  let halfDot=max(dot(n,normalize(sun+eye)),0.0);
   var wet522=0.0;
   if(n.y>0.96 && abs(p.y)<0.009 && u.climate.z>0.01 && u.eyeFog.w>0.0){
     wet522=u.climate.z*(0.48+0.52*n522(p.xz*0.72));
     lit*=1.0-wet522*0.35;
-    lit+=wet522*(u.fogSpec.rgb*0.28*pow(1.0-clamp(eye.y,0.0,1.0),2.0)+u.sunColorFlash.rgb*pow(max(dot(n,normalize(sun+eye)),0.0),110.0)*direct*0.42);
+    lit+=wet522*(u.fogSpec.rgb*0.28*pow(1.0-clamp(eye.y,0.0,1.0),2.0)+u.sunColorFlash.rgb*pow(halfDot,110.0)*direct*0.42);
   }
-  lit+=u.sunColorFlash.rgb*pow(max(dot(n,normalize(sun+eye)),0.0),40.0)*u.fogSpec.w*direct;
+  if(direct>0. && u.fogSpec.w>0.){lit+=u.sunColorFlash.rgb*pow(halfDot,40.0)*u.fogSpec.w*direct;}
   if (rounded) { lit+=c*u.ambientCount.rgb*0.35*pow(max(0.0,1.0-dot(n,eye)),2.5); }
   for (var i=0u; i<u32(u.ambientCount.w); i++) {
-    let delta=u.lamp[i].xyz-p; let d=length(delta)+0.0001;
+    let delta=u.lamp[i].xyz-p;
+    let distance2=dot(delta,delta);
+    if(distance2>=u.lamp[i].w*u.lamp[i].w || u.lamp[i].w<=0.){continue;}
+    let d=sqrt(distance2)+0.0001;
     let k=clamp(1.0-d/max(u.lamp[i].w,0.0001),0.0,1.0);
     lit+=c*u.power[i].rgb*k*k*max(dot(n,delta/d)*0.75+0.25,0.0);
     if(wet522>0.01){lit+=u.power[i].rgb*k*k*wet522*pow(max(dot(reflect(-eye,n),delta/d),0.0),17.0);}

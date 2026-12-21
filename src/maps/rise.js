@@ -311,6 +311,7 @@ function createRise524() {
     reset();
   }
   function change(o, closed, hp) {
+    if(o.closed!==closed)Jobs547.invalidate();
     o.closed = closed;
     o.hp = hp;
     for (const i of o.cells) {

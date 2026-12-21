@@ -8,7 +8,7 @@ const between=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i+a.length);if(i<
 
 const down=between('canvas.addEventListener("mousedown", (e) => {','window.addEventListener("mouseup", (e) => {');
 const up=html.slice(html.indexOf('window.addEventListener("mouseup", (e) => {')).split('\n        });')[0]+'\n        });';
-const pieces=[down,up,
+const pieces=[...["nav547","wire548","perf549"].map(n=>fs.readFileSync(new URL("../src/"+n+".js",import.meta.url),"utf8")),down,up,
 between('const Link518 = {','// End of the v5.18 link controller.'),
 between('const PART_Q = {','const VIEW_D = {'),
 between('function visualPool(list)', 'function burst(x, y, z,'),

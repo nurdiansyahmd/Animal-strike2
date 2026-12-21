@@ -377,7 +377,19 @@ const Cull539 = (() => {
     const full = enabled && mode !== "basic" && !s.imported;
     if (full) prepare(s);
     const sun = Renderer.layers.sun539;
-    const cast = sun && enabled && !W.theme?.indoor && Perf517.shadows() !== "off";
+    const quality = Perf517.shadows();
+    // A fixed shadow map must contain the whole static set, including geometry
+    // behind the eye. The 4K preset keeps the original path to bound memory.
+    const cache = !!(
+      sun &&
+      Renderer.cache541 &&
+      S.cache541 !== false &&
+      !W.theme?.indoor &&
+      (quality === "medium" || quality === "high") &&
+      s.n > 0
+    );
+    const cast = sun && (enabled || cache) && !W.theme?.indoor && quality !== "off";
+    if (sun) sun.cache541 = cache;
     if (sun) sun.active539 = !!cast;
     let changed = false,
       changedSun = s.dirtySun;
@@ -409,7 +421,7 @@ const Cull539 = (() => {
       else if (hide === 1) stats.blocked += b.n;
       else stats.portals += b.n;
       if (cast) {
-        const use = keep || shadow(b, dir, s.floor);
+        const use = cache || keep || shadow(b, dir, s.floor);
         if (use !== b.sun) {
           changedSun = true;
           b.sun = use;

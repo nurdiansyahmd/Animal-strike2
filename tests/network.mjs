@@ -175,6 +175,8 @@ async function checkSockets() {
     assert(b.run("!Bot520.enabled() && Bot520.level()==='easy' && !Bot520.adaptive()"));
     tick(a);tick(b,12);
     await until(()=>a.run("Link518.deltas>0"),"deltas");
+    assert(b.run("Perf549.stats.binarySent>0 && Perf549.stats.sparse>0"));
+    assert(a.run("Perf549.stats.binaryReceived>0"));
     const aid=id(a),bid=id(b);
     b.run("G.score.T=7;G.actors.find(p=>p.remote).kills=4;Link518.force=true;Net.sendSnap()");
     await until(()=>a.run("G.score.T===7 && G.player.kills===4"),"score update");
@@ -324,6 +326,16 @@ async function checkSockets() {
     await until(()=>ready(a)&&ready(b),"last match start");
     const last=a.run("Net.isHost")?a:b, absent=last===a?b:a;
     const c=await client("Late join");
+    // Simulate a v5.39 guest. The relay must send full metadata in every JSON delta.
+    c.run(`
+      Net.ws.send(JSON.stringify({t:"hello",name:"Late join",protocol:518,wire548:0}));
+      const oldDecode=Link518.decode.bind(Link518);
+      let legacyDeltas=0;
+      Link518.decode=function(s){
+        if(s.ch && !s.patch548 && Number.isFinite(s.m.sl))legacyDeltas++;
+        return oldDecode(s);
+      };
+    `);
     c.ctx.roomCode=a.run("Net.room.code");
     c.run('Net.send({t:"join",code:roomCode,pw:"test"})');
     await until(()=>players(last)===3 && c.run("Net.inMatch"),"mid-match join");
@@ -343,7 +355,8 @@ async function checkSockets() {
     await until(()=>last.run("G.actors.some(a=>a.netId===vaultID && a.vaultPose===0)"),"clear vault");
     last.run("Net.sendSnap()");
     await until(()=>c.run("!G.actors.some(a=>a.vaultPose)"),"clear vault on third client");
-    console.log("Vault phase synchronized across all three clients");
+    assert(c.run("legacyDeltas>0 && Perf549.stats.binaryReceived===0"));
+    console.log("Vault phase synchronized across all three clients, including JSON-only guest");
     c.run("Net.leave()");
     await until(()=>players(last)===2,"mid-match exit");
     // A failed initial connection attempts a clean retry. Finish while

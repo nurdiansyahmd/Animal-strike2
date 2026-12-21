@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.39</title>
+    <title>Animal Strike · v5.49</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4424,8 +4424,11 @@
     </dialog>
     <script src="./src/render/character-meshes.js?v=523"></script>
     <script src="./src/render/arena533.js?v=533"></script>
-    <script src="./src/render/culling539.js?v=539"></script>
-    <script src="./src/maps/rise.js?v=539"></script>
+    <script src="./src/nav547.js?v=549"></script>
+    <script src="./src/wire548.js?v=549"></script>
+    <script src="./src/perf549.js?v=549"></script>
+    <script src="./src/render/culling539.js?v=549"></script>
+    <script src="./src/maps/rise.js?v=549"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
 
@@ -5699,6 +5702,7 @@ void main(){
           height = 1;
         const R = {
           backend: "classic webgl2",
+          timerGL:()=>gl,
           layers,
           ready: false,
           shaders: { VS, FS },
@@ -6278,11 +6282,15 @@ void main(){
   vec3 V = normalize(uCam-vWorld); vec3 H = normalize(uLight+V);
   if(m>5.22 && m<5.5)lit+=vec3(0.61,0.73,0.84)*pow(max(dot(n,H),0.0),88.0)*0.78;
   if(wet522>0.01)lit+=wet522*(uFog*0.28*pow(1.0-clamp(V.y,0.0,1.0),2.0)+uLightCol*pow(max(dot(n,H),0.0),110.0)*sh*0.42);
-  lit += uLightCol*pow(max(dot(n,H),0.0),40.0)*uSpec*sh*ndl;            // subtle sheen
+  if(ndl>0. && sh>0. && uSpec>0.)lit += uLightCol*pow(max(dot(n,H),0.0),40.0)*uSpec*sh*ndl;            // subtle sheen
   if(smoothM) lit += c*uAmb*0.35*pow(1.0-max(dot(n,V),0.0),2.5);         // soft rim light on rounded models
   for(int i=0;i<8;i++){
     if(i >= uNL) break;
-    vec3 L = uPL[i].xyz - vWorld; float dl = length(L) + 1e-4; float a = clamp(1.0 - dl/uPL[i].w, 0.0, 1.0); a *= a;
+    vec3 L=uPL[i].xyz-vWorld;
+    float d2=dot(L,L), radius=uPL[i].w;
+    if(d2>=radius*radius || radius<=0.)continue;
+    float dl=sqrt(d2)+1e-4;
+    float a=max(1.0-dl/radius,0.0); a*=a;
     lit += c*uPC[i]*a*max(dot(n, L/dl)*0.75 + 0.25, 0.0);
     if(wet522>0.01)lit+=uPC[i]*a*wet522*pow(max(dot(reflect(-V,n),L/dl),0.0),17.0);
   }
@@ -6964,7 +6972,46 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             for (const k in ghostLayers) ghostLayers[k].reset();
           };
         }
+        const fixedScene541 = new THREE.Scene();
+        let depth541=null, mesh541=null, stamp541="", failed541=false;
+        function free541() {
+          depth541?.dispose();depth541=null;stamp541="";
+          if(mesh541)fixedScene541.remove(mesh541);
+          mesh541=null;
+        }
+        function seed541(layer) {
+          if(!layer.cache541 || failed541 || !renderer.copyTextureToTexture)return false;
+          try {
+            if(!depth541) {
+              depth541=shadowRT.clone();
+              depth541.depthTexture.compareFunction=THREE.LessEqualCompare;
+              renderer.initRenderTarget(shadowRT);
+              renderer.initRenderTarget(depth541);
+              mesh541=new THREE.Mesh(layer.mesh.geometry,matDepth);
+              mesh541.frustumCulled=false;
+              fixedScene541.add(mesh541);
+            }
+            const stamp=shadowKey+"|"+layer.rev;
+            if(stamp!==stamp541) {
+              mesh541.geometry=layer.mesh.geometry;
+              renderer.setRenderTarget(depth541);
+              renderer.clear(false,true,false);
+              renderer.render(fixedScene541,sunCam);
+              renderer.setRenderTarget(null);
+              stamp541=stamp;
+              Perf549.shadow("build");
+            }else Perf549.shadow("hit");
+            renderer.copyTextureToTexture(depth541.depthTexture,shadowRT.depthTexture);
+            return true;
+          }catch(error){
+            renderer.setRenderTarget(null);
+            failed541=true;free541();
+            console.warn("Static depth copy unavailable",error);
+            return false;
+          }
+        }
         function makeShadowRT(size) {
+          free541();
           if (shadowRT) shadowRT.dispose();
           shadowRT = new THREE.WebGLRenderTarget(size, size, {
             depthBuffer: true,
@@ -7067,6 +7114,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (Settings.built) Settings.rendererStatus();
         }
         const R = {
+          timerGL:()=>gpuActive()?null:renderer?.getContext(),
+          cache541:true,
           get backend() {
             return gpuActive() ? "three.js · WebGPU" + (gpu.software ? " (software)" : "") : glName;
           },
@@ -7091,8 +7140,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=539").then(m => m.startWebGPU({
-                aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(),
+              const start = import("./src/render/webgpu.mjs?v=549").then(m => m.startWebGPU({
+                aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
               const candidate = await Promise.race([start, timeout]);
@@ -7389,14 +7438,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               if (want !== shadowSize) makeShadowRT(want);
               fitSun(L.dir, wb);
               matDepth.uniforms.uLVP.value.set(LVP.elements);
-              renderer.setRenderTarget(shadowRT);
-              renderer.clear(false, true, false);
               const casters = layers.sun539, terrain = layers.static.mesh;
+              if(!casters.cache541 && depth541)free541();
+              const seeded=seed541(casters);
+              renderer.setRenderTarget(shadowRT);
+              if(!seeded){renderer.clear(false,true,false);Perf549.shadow("off");}
               const shown = terrain.visible;
               try {
                 if (casters.active539) {
                   terrain.visible = false;
-                  casters.mesh.visible = casters.n > 0;
+                  casters.mesh.visible = !seeded && casters.n > 0;
                 }
                 world.overrideMaterial = matDepth;
                 renderer.render(world, sunCam);
@@ -7407,7 +7458,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
               renderer.setRenderTarget(null);
               lastShadow = shadowSize;
-            } else lastShadow = 0;
+            } else { lastShadow = 0; if(depth541)free541(); }
             // ---- 2. point lights ----
             const PL = matStatic.uniforms.uPL.value,
               PC = matStatic.uniforms.uPC.value,
@@ -7749,6 +7800,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         showcase521: true,
         palette530:true, lod531:true, finish532:true, vfx533:true,
         cull539:"adaptive",
+        cache541:true,greedy542:true,hud545:true,bot546:true,worker547:true,wire548:true,balance549:true,
         stairs525:true, gun526:true, net528:"auto", style529:true,
         before527:null,
         moveFeel: "precision", // v5.10: responsive · classic (movement before v5.10)
@@ -7819,7 +7871,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.39"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.49"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -8542,6 +8594,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.length = this.elapsed = 0;
           if (playing) {
             this.adjust(G.fps, seconds);
+            Perf549.adapt(seconds,this.p95,1000/this.target());
             if (!S.autoPerf || this.level === 4) PerfHint.tick(Math.min(seconds, 1));
           }
         },
@@ -8551,6 +8604,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             visibility:typeof View527==="undefined"?null:View527.report(), profile:S.gfx,
             arena:typeof Arena533==="undefined"?null:Arena533.report(),
             culling:typeof Cull539==='undefined'?null:Cull539.report(),
+            engine:Perf549.report(),
             worstMs: this.worst, changes: this.changes, fpsCap: +S.fpsCap || 0,
             particleCap: this.particles().cap, shadows: this.shadows(), bloom: this.bloom() };
         },
@@ -10450,6 +10504,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
 
       function loadMap(idx) {
+        Jobs547.invalidate(); Perf549.reset(); Perf549.rebuild();
         // v5.16: a Blender map that is not loaded yet falls back to the first map
         if (!MAPS[idx] || !MAPS[idx].grid) {
           idx = 0;
@@ -11498,91 +11553,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (best < 0) return null;
           s = best;
         }
-        const gS = new Float32Array(w * h).fill(1e9),
-          came = new Int32Array(w * h).fill(-1),
-          closed = new Uint8Array(w * h);
-        const heap = [];
-        const gx_ = g % w,
-          gz_ = (g / w) | 0;
-        const hf = (i) => {
-          const x = i % w,
-            z = (i / w) | 0,
-            dx = Math.abs(x - gx_),
-            dz = Math.abs(z - gz_);
-          return dx + dz + (1.414 - 2) * Math.min(dx, dz);
-        };
-        const push = (i, f) => {
-          heap.push([f, i]);
-          let k = heap.length - 1;
-          while (k > 0) {
-            const p = (k - 1) >> 1;
-            if (heap[p][0] <= heap[k][0]) break;
-            [heap[p], heap[k]] = [heap[k], heap[p]];
-            k = p;
-          }
-        };
-        const pop = () => {
-          const top = heap[0],
-            last = heap.pop();
-          if (heap.length) {
-            heap[0] = last;
-            let k = 0;
-            for (;;) {
-              const l = 2 * k + 1,
-                r = l + 1;
-              let m = k;
-              if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-              if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-              if (m === k) break;
-              [heap[m], heap[k]] = [heap[k], heap[m]];
-              k = m;
-            }
-          }
-          return top;
-        };
-        gS[s] = 0;
-        push(s, hf(s));
-        let iter = 0;
-        while (heap.length && iter++ < 4000) {
-          const [, cur] = pop();
-          if (cur === g) break;
-          if (closed[cur]) continue;
-          closed[cur] = 1;
-          const cx = cur % w,
-            cz = (cur / w) | 0;
-          for (let dz = -1; dz <= 1; dz++)
-            for (let dx = -1; dx <= 1; dx++) {
-              if (!dx && !dz) continue;
-              const nx = cx + dx,
-                nz = cz + dz;
-              if (!inB(nx, nz)) continue;
-              const ni = cellIdx(nx, nz);
-              if (!W.walk[ni] || closed[ni]) continue;
-              if(Rise524.active()&&!Rise524.grade(cur,ni))continue;
-              if (
-                dx &&
-                dz &&
-                (!W.walk[cellIdx(cx + dx, cz)] || !W.walk[cellIdx(cx, cz + dz)])
-              )
-                continue;
-              const ng = gS[cur] + (dx && dz ? 1.414 : 1);
-              if (ng < gS[ni]) {
-                gS[ni] = ng;
-                came[ni] = cur;
-                push(ni, ng + hf(ni));
-              }
-            }
-        }
-        if (came[g] < 0 && g !== s) return null;
-        const path = [];
-        let c = g;
-        while (c >= 0 && c !== s) {
-          path.push(cellCenter(c % w, (c / w) | 0));
-          c = came[c];
-        }
-        path.reverse();
-        if (path.length) path[path.length - 1] = [gx, gz];
-        return path;
+        Perf549.stats.searches++;
+        const ids=Nav547.route(W.walk,w,Rise524.active()?Rise524.level:null,s,g);
+        return Jobs547.points(ids,gx,gz,w);
       }
       function randomReachable(nearX, nearZ, radius) {
         for (let k = 0; k < 40; k++) {
@@ -12483,27 +12456,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const LT = (W.lights = []);
         if(Rise524.active()){Rise524.staticWorld(b);Renderer.commitStatic();return;}
          // point-light candidates (neon, lit windows, headlights, site signs)
-        for (let z = 0; z < h; z++) {
-          let start = -1;
-          for (let x = 0; x <= w; x++) {
-            const isFloor = x < w && W.ch[cellIdx(x, z)] !== "w";
-            if (isFloor && start < 0) start = x;
-            if ((!isFloor || x === w) && start >= 0) {
-              const len = x - start;
-              b.box(
-                (start + len / 2) * CS,
-                -0.1,
-                z * CS + CS / 2,
-                len * CS,
-                0.2,
-                CS,
-                th.floor,
-                th.floorMode ?? 2,
-              );
-              start = -1;
-            }
-          }
-        }
+        Perf549.floors(b,w,h,th);
         b.box(
           (w * CS) / 2,
           -0.3,
@@ -23479,11 +23432,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           ai.repath <= 0 ||
           Math.hypot((ai.pgx || 0) - gx, (ai.pgz || 0) - gz) > 2
         ) {
-          ai.path = findPath(b.x, b.z, gx, gz);
-          ai.pi = 0;
-          ai.repath = rand(1.2, 2.2);
-          ai.pgx = gx;
-          ai.pgz = gz;
+          const route547=Jobs547.request(b,gx,gz);
+          if(route547!==undefined){
+            // Avoid retrying a blocked destination on every fixed tick.
+            ai.path=route547||[];
+            ai.pi=0;
+            ai.repath=route547?rand(1.2,2.2):.15;
+            ai.pgx=gx;
+            ai.pgz=gz;
+          }else{
+            ai.repath=0;
+            if(!ai.path && !clearLine(b.x,b.z,gx,gz))return false;
+          }
         }
         let tx = gx,
           tz = gz;
@@ -23608,8 +23568,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return;
         }
         if (b.zombie) return zombieThink(b, dt);
-        if (ai.scanT <= 0) {
-          ai.scanT = 0.1 + Math.random() * 0.1;
+        if (ai.scanT <= 0 && Perf549.scan(b,ai)) {
+          ai.scanT = Perf549.interval(b,ai);
           const t = findTarget(b);
           if (t !== ai.target) {
             ai.target = t;
@@ -25745,8 +25705,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (Net.client) return clientUpdate(dt);
         const P = G.player;
         playerControl(P, dt);
+        const bot549=performance.now();
+        Perf549.aiTick();
         Bot520.step();
         for (const a of G.actors) if (a.ai) botUpdate(a, dt);
+        if(!document.hidden)Perf549.add(1,bot549);
         for (const a of G.actors) updateActor(a, dt);
         if(typeof Rise524!=="undefined"&&Rise524.active())Rise524.tick(dt);
         separateActors();
@@ -25764,7 +25727,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         Mode.update(dt);
         if(Net.online&&Net.isHost&&typeof Sync528!=="undefined")
           for(const a of G.actors)Sync528.record(a,G.time);
-        if (Net.online && Net.isHost && G.state === "play") Net.hostTick(dt);
+        if (Net.online && Net.isHost && G.state === "play") {
+          const net549=performance.now();
+          Net.hostTick(dt);
+          if(!document.hidden)Perf549.add(2,net549);
+        }
       }
       // host keeps simulating (via a worker timer) while its browser tab is hidden
       function bgTick() {
@@ -25804,12 +25771,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.pph = a.phase;
       }
       function simStep() {
+        const start549=performance.now();
         for (const a of G.actors) snapPrev(a);
         update(STEP);
         if(typeof Feel525!=="undefined") Feel525.step(G.player,STEP);
         if ((S.animate519 || S.ragdoll519) && !(Net.online && (Link518.retry || Link518.syncWait))) {
           for(const a of G.actors) Motion519.tick(a,STEP);
         }
+        if(!document.hidden)Perf549.add(0,start549);
       }
       document.addEventListener("visibilitychange", () => {
         Perf517.resetClock();
@@ -25849,7 +25818,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (n >= MAX_STEPS) simAcc = 0; // way behind (tab was busy): drop the backlog instead of spiralling
         } else simAcc = 0;
         G.alpha = clamp(simAcc / STEP, 0, 1);
-        if(!present)return;
+        if(!present){if(!document.hidden)Perf549.add(6,pt0);return;}
         lastFrameAt=now-(interval&&elapsed>interval&&elapsed<interval*2?elapsed-interval:0);
         if(presented527!==null)dt=clamp((now-presented527)/1000,.001,.1);
         presented527=now;
@@ -25863,8 +25832,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const canRender = G.state === "menu" ? !!W.ch : !!G.player;
         if (canRender) render(dt);
         if(typeof Studio523!=="undefined")Studio523.tick(now);
+        const hud549=performance.now();
         if (G.state === "play" && G.player) UI.hud(dt);
-        BigMap.tick(); // v4.7
+        BigMap.tick();
+        Perf549.add(5,hud549);
+        Perf549.end(pt0); // v4.7
         perfMs = lerp(perfMs, performance.now() - pt0, 0.1);
         Diag5161.end(performance.now() - pt0);
       }
@@ -26040,7 +26012,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (FX.lights[i].t >= FX.lights[i].life) FX.lights.splice(i, 1);
         }
         if (!S.dynLights) return null;
-        const out = [],
+        const cap=Perf549.stage()===2?3:Arena533.flags[3]>.5?4:8;
+        const out = Perf549.clearLights(),
           cx = cam[0],
           cy = cam[1],
           cz = cam[2];
@@ -26048,18 +26021,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const d2=(x-cx)**2+(y-cy)**2+(z-cz)**2;
           if(!Cull539.light(x,y,z,r))return;
           if(d2>(r+40)**2)return;
-          const d=Math.sqrt(d2);
-          if (d > r + 40) return;
-          out.push({
-            x,
-            y,
-            z,
-            r: c[0] * k,
-            g: c[1] * k,
-            b: c[2] * k,
-            rad: r,
-            s: d - pri,
-          });
+          Perf549.light(out,x,y,z,c,k,r,Math.sqrt(d2)-pri,cap);
         };
         const lightScale = W.themeKey==="rise" ? (Env522.climate[3]>.5?.64:.34) : 1;
         for (const L of W.lights || []) {
@@ -26116,9 +26078,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               30,
             );
           }
-        out.sort((p, q) => p.s - q.s);
-        const cap=Arena533.flags[3]>.5?4:8;
-        if(out.length>cap)out.length=cap;
+
         return out;
       }
       // v5.22. Visual simulation only. Weather and footprints use a separate random
@@ -27470,6 +27430,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       })();
 
       function renderScene(dt) {
+        const build549=performance.now();
         G.frameDt = dt;
         const vp = Renderer.resize(
             Math.min(window.devicePixelRatio || 1, 2) * Perf517.scale(),
@@ -27548,7 +27509,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const scFx = scopeLensFx(dt); // v5.14
         const sd = th.sunDir,
           sl = Math.hypot(...sd);
-        Renderer.render({
+        const frame549={
           clear: th.sky,
           climate:Env522.climate, field:Env522.field, arena:Arena533.flags,
           camera: {
@@ -27619,7 +27580,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             sun: th.sky2 === "stars" ? 0 : 1,
           },
           lights: sceneLights(cam, dt),
-        });
+        };
+        Perf549.add(3,build549);
+        const t549=performance.now();
+        Perf549.gpuStart(Renderer.timerGL?.());
+        try { Renderer.render(frame549); }
+        finally { Perf549.gpuEnd(); Perf549.add(4,t549); }
         Bench522.tick?.();
         Cull539.state.tick?.();
       }
@@ -28099,6 +28065,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         hud(dt) {
           const P = G.player,
+            refresh545=Perf549.hud(P,performance.now()),
             w = WEAPONS[P.cur],
             s = P.inv[P.cur] || { mag: 0, res: 0 };
           if (this.centerT > 0) {
@@ -28176,6 +28143,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   ? `<b class="${s.mag <= 0 ? "low" : ""}">×${s.mag}</b>`
                   : `<b class="${gfAmmoCls(P, w, s.mag)}">${s.mag}</b><small> / ${s.res}</small>`, // v5.10 yellow / red
           );
+          if(refresh545&4){
           let sl = "";
           slotsOf(P).forEach((k, i) => {
             const ws = P.inv[k],
@@ -28191,6 +28159,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ? "<span>F flashbang · G smoke · Q keyboard</span>"
               : "<span>T · Weapon Tab · B · Quick select</span>";
           this.set("slots", sl);
+          }
           let top = "",
             info = "";
           const on =
@@ -28200,11 +28169,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (G.mode === "ffa") {
             const tl = Math.max(0, G.timeLeft || 0),
               L = Mode.ffa.leader(),
-              rank =
-                [...G.actors]
-                  .filter((a) => !a.clone)
-                  .sort((a, b) => b.kills - a.kills)
-                  .indexOf(P) + 1;
+              rank = Perf549.rank(G.actors,P);
             top = `<span class="tT" style="background:#3a2f12;color:#ffc43a">${P.kills}</span><span class="tm">${fmtT(tl)}</span><span class="tCT" style="background:#3a1616;color:#ff8a7a">${L ? L.kills : 0}</span>`;
             info =
               on +
@@ -28320,7 +28285,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             $("progbar").style.width = prog * 100 + "%";
             this.set("progtxt", ptxt);
           }
-          this.set(
+          if(refresh545&2)this.set(
             "fps",
             (S.showFps
               ? G.fps + " FPS" + (S.fpsCap ? " (cap " + S.fpsCap + ")" : "")
@@ -28382,7 +28347,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
           } else $("perf").style.display = "none";
           drawCrosshair(scoped || adsGun || !P.alive ? null : P);
-          drawRadar();
+          if(refresh545&1)drawRadar();
           drawTags();
         },
       };
@@ -30306,8 +30271,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 ],
               ],
               ["autoPerf", "Auto Performance", "check"],
+              ["balance549","Adaptive workload","check"],
+              ["cache541","Cache static shadows","check"],
+              ["greedy542","Merge floor tiles","check"],
+              ["hud545","Efficient HUD","check"],
               ["palette530","Stylized arenas · all maps","check"],
               ["lod531","Adaptive scenery & shadows","check"],
+              ["bot546","Stagger bot scans (host)","check"],
+              ["worker547","Worker navigation (host)","check"],
+              ["wire548","Compact snapshots (host)","check"],
               ["cull539","Visibility culling","select",[
                 ["adaptive","Adaptive"],["full","Full"],["basic","Frustum only"],["off","Off · v5.33"]
               ]],
@@ -30647,11 +30619,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                     setTimeout(() => TC.gyroStatus(), 300);
                   }
                   if (
-                    (k === "gfx" || k === "skyDecor") &&
+                    (k === "gfx" || k === "skyDecor" || k==="greedy542") &&
                     W.ch &&
                     Renderer.ready
                   )
                     buildStatic();
+                  if (k==="worker547") Jobs547.stop();
                   if (k === "decals" && !S.decals) FX.decals.length = 0;
                   saveSettings();
                   this.sync();
@@ -30991,7 +30964,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         action: [], slowAt: 0, receivedAt: 0, pauses: [], warningAt: -Infinity,
         sampleCount: 0, rateStart: 0, syncWait: false, syncStart: 0,
         clearFrames() {
-          this.tx = this.rx = null;
+          this.tx = this.rx = null; this.tx548=this.rx548=null;
           if(typeof Sync528!=="undefined")Sync528.reset();
           this.force = true;
           this.seq = this.received = this.eventSeq = this.lastAt = this.lastTime = 0;
@@ -31084,6 +31057,19 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           const seq = ++this.seq;
           this.tx = a;
+          // Only elide unchanged scalars from deltas. Full frames are standalone
+          // so a reconnect, host change or packet gap needs no older metadata.
+          const previous=this.tx548;
+          this.tx548=s.m;
+          if(!key && previous && Net.ws?.wire548 && S.wire548!==false && s.k==="s"){
+            const patch={};
+            for(const name of Object.keys(s.m)){
+              const v=s.m[name];
+              if((v&&typeof v==="object")||previous[name]!==v)patch[name]=v;
+            }
+            s.m=patch;s.patch548=1;
+            Perf549.stats.sparse++;
+          }
           s.seq = seq;
           this.force = false;
           if (key) { this.lastFull=now; this.full++; }
@@ -31133,6 +31119,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             }
             this.deltas++;
           }
+          if(s.patch548){
+            if(!this.rx548||s.a||s.base!==this.received)return fail();
+            s.m={...this.rx548,...s.m};
+          }
+          this.rx548=s.m;
           this.rx=a;
           this.received=s.seq;
           this.arrival(s.t);
@@ -31261,7 +31252,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               x.socket=null;
               x.pending=setTimeout(attempt,Math.min(4000,500*2**Math.min(3,x.attempt-1)));
             };
-            try { ws=new WebSocket(Net.url); }
+            try { ws=new WebSocket(Net.url);ws.binaryType="arraybuffer"; }
             catch { x.socket=ws; again(); return; }
             x.socket=ws;
             x.timeout=setTimeout(()=>{again(); ws.close();},4200);
@@ -31270,8 +31261,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ws.onmessage=e=>{
               if(this.retry!==x || x.socket!==ws) return;
               let m;
-              try {m=JSON.parse(e.data);} catch {return;}
+              try {m=Perf549.receive(e.data);} catch {return;}
               if(m.t==="welcome") {
+                ws.wire548=m.wire548===1;
                 if(m.protocol!==518) return this.cancel("Server version changed. Refresh the game.");
                 ws.send(JSON.stringify({t:"resume518",id:Net.myId,code:this.leaseRoom,ticket:this.ticket}));
               } else if (m.t==="resumeFailed") {
@@ -31289,7 +31281,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 ws.onmessage=msg=>{
                   if(Net.ws!==ws) return;
                   let data;
-                  try { data=JSON.parse(msg.data); } catch { return; }
+                  try { data=Perf549.receive(msg.data); } catch { return; }
                   this.receivedAt=performance.now();
                   Net.onMsg(data);
                 };
@@ -31544,6 +31536,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             let ws;
             try {
               ws = new WebSocket(url);
+              ws.binaryType="arraybuffer";
             } catch (e) {
               return rej(e);
             }
@@ -31571,11 +31564,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               Link518.receivedAt=performance.now();
               let m;
               try {
-                m = JSON.parse(e.data);
+                m = Perf549.receive(e.data);
               } catch (x) {
                 return;
               }
               if (m.t === "welcome") {
+                ws.wire548=m.wire548===1;
                 if (m.protocol!==518) {
                   this.status("Update server.js and net518.cjs to v5.18 and refresh.","err");
                   this.disconnect();
@@ -31654,10 +31648,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         send(o) {
           if (OnlineUI.local && OnlineUI.localMsg(o)) return; // BOT room: handled locally
-          if (o.t==="hello") o.protocol=518;
+          if (o.t==="hello") {o.protocol=518;o.wire548=1;}
           if (o.t==="state" || o.t==="relay" || o.t==="result") o.epoch=this.room?.epoch;
           if (this.ws && this.ws.readyState === 1 && !Link518.retry)
-            this.ws.send(JSON.stringify(o));
+            Perf549.send(this.ws,o);
         },
         relay(to, d) {
           this.send({ t: "relay", to, d });
@@ -31810,11 +31804,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               break;
             case "s":
               if (this.inMatch && G.state==="play") {
+                const net549=performance.now();
                 const frame=Link518.decode(d);
                 if(frame) {
                   this.applySnap(frame);
                   Link518.afterSync(frame);
                 }
+                if(!document.hidden)Perf549.add(2,net549);
               }
               break;
           }
@@ -32218,8 +32214,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             Link518.force=true;
             if (this.events.length>128) {
               const before=this.events.length;
-              this.events=this.events.filter((e,i)=>i>=before-64 || !["f","impact","step"].includes(e[0]));
-              if(this.events.length>384) this.events=this.events.slice(-384);
+              this.events=this.events.filter((e,i)=>i>=before-64 || !["impact","step"].includes(e[0]));
+              if(this.events.length>384){
+                let excess=this.events.length-384;
+                this.events=this.events.filter(e=>{
+                  if(excess>0 && ["f","step","impact"].includes(e[0])){excess--;return false}
+                  return true;
+                });
+                // Bound backlog if a socket is wedged. A fresh keyframe will restore state.
+                if(this.events.length>512)this.events=this.events.slice(-512);
+              }
               Link518.trims+=before-this.events.length;
             }
             return;
@@ -39923,6 +39927,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.49",title:"Adaptive workload",date:"2026-12-21",items:["Adjust noncritical updates when frame times rise."]},
+        {v:"5.48",title:"Network",date:"2026-12-21",items:["Compact binary snapshots with full keyframes and JSON fallback."]},
+        {v:"5.47",title:"Navigation",date:"2026-12-21",items:["Run route requests on a worker with a local fallback."]},
+        {v:"5.46",title:"Bots",date:"2026-12-21",items:["Spread target scans over simulation ticks."]},
+        {v:"5.45",title:"HUD",date:"2026-12-21",items:["Reduce radar and text refreshes while keeping crosshair and ammo responsive."]},
+        {v:"5.44",title:"Memory",date:"2026-12-21",items:["Reuse navigation buffers and light records."]},
+        {v:"5.43",title:"Lighting",date:"2026-12-21",items:["Skip point lights beyond their falloff radius and reuse shading calculations."]},
+        {v:"5.42",title:"Greedy floors",date:"2026-12-21",items:["Join matching sections of tiled floors and keep water openings."]},
+        {v:"5.41",title:"Static shadows",date:"2026-12-21",items:["Cache fixed sun shadows while keeping moving shadows live."]},
+        {v:"5.40",title:"Frame profiler",date:"2026-12-21",items:["F8 shows CPU phases and GPU timing where available."]},
         {v:"5.39",title:"Adaptive visibility",date:"2026-12-21",items:["Compare culling in Graphics & FPS. F8 and the saved report include visibility and shadow counts."]},
         {v:"5.38",title:"Shadows, lights and effects",date:"2026-12-21",items:["Separate sun casters, light volumes and off-screen effect checks."]},
         {v:"5.37",title:"Street openings",date:"2026-12-21",items:["Visibility follows openings between buildings and both gates on Rise."]},
@@ -44083,7 +44097,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.39</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.49</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -44108,6 +44122,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             renderer: rs.backend || 'unknown', resolution: [rs.width || 0, rs.height || 0],
             drawCalls: rs.calls ?? 0, triangles: rs.triangles ?? null, objects: rs.objects ?? 0,
             cull:Cull539.report(),
+            engine:Perf549.report(),
             lights: rs.lights ?? null, shadows: rs.shadows ?? null,
             effects: typeof FX !== 'undefined' ? FX.parts.length : 0,
             actors: Array.isArray(G.actors) ? G.actors.length : 0,
@@ -44121,7 +44136,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           try {
             last = collect();
             const d = last;
-            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nRequested   ${d.rendererRequested} (${d.rendererSource})\nSaved       ${d.rendererSaved || "default"}${d.rendererStorageError ? " (save failed)" : ""}\nSelected    ${d.rendererSelected}${d.rendererPending ? " (pending)" : ""}${d.rendererFallback ? "\nFallback    " + d.rendererFallback : ""}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nCulling     ${d.cull.mode} · ${d.cull.source==="mesh" ? d.cull.meshesSkipped+"/"+d.cull.meshes+" meshes" : d.cull.staticSkipped+"/"+d.cull.staticTotal+" static ("+d.cull.percent+"%)"} skipped\nChunks      ${d.cull.drawnChunks}/${d.cull.chunks} · ${d.cull.cpuMs} ms\nWalls/gaps  ${d.cull.blocked} / ${d.cull.portals} skipped\nSun/FX/lamp ${d.cull.shadowSkipped} / ${d.cull.particles} / ${d.cull.lights} skipped\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
+            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nRequested   ${d.rendererRequested} (${d.rendererSource})\nSaved       ${d.rendererSaved || "default"}${d.rendererStorageError ? " (save failed)" : ""}\nSelected    ${d.rendererSelected}${d.rendererPending ? " (pending)" : ""}${d.rendererFallback ? "\nFallback    " + d.rendererFallback : ""}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nCulling     ${d.cull.mode} · ${d.cull.source==="mesh" ? d.cull.meshesSkipped+"/"+d.cull.meshes+" meshes" : d.cull.staticSkipped+"/"+d.cull.staticTotal+" static ("+d.cull.percent+"%)"} skipped\nCPU avg ms  sim ${d.engine.cpuAvgMs.simulation} · bots ${d.engine.cpuAvgMs.bots} · net ${d.engine.cpuAvgMs.network}\nScene / GPU ${d.engine.cpuAvgMs.scene} + submit ${d.engine.cpuAvgMs.submit} · GPU ${d.engine.gpuMs ?? 'n/a'}\nHUD / load  ${d.engine.cpuAvgMs.hud} ms · ${d.engine.pressureHint} · L${d.engine.stage}\nSun cache   ${d.engine.cacheHits} hits / ${d.engine.cacheBuilds} builds · floor −${d.engine.mergedFloorBoxes}\nAI paths    ${d.engine.worker} · ${d.engine.completed} worker / ${d.engine.fallback} local\nSnapshots   ${d.engine.binarySent} sent / ${d.engine.binaryReceived} received (binary)\nChunks      ${d.cull.drawnChunks}/${d.cull.chunks} · ${d.cull.cpuMs} ms\nWalls/gaps  ${d.cull.blocked} / ${d.cull.portals} skipped\nSun/FX/lamp ${d.cull.shadowSkipped} / ${d.cull.particles} / ${d.cull.lights} skipped\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
           } catch (e) { msg.textContent = 'Diagnostics unavailable: ' + e.message; }
         }
         panel.querySelector('#as-dev-close').addEventListener('click', () => toggle(false));
@@ -44133,7 +44148,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.39-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.49-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -44191,7 +44206,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.39]', type, e);
+            console.warn('[AnimalStrike v5.49]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -44247,7 +44262,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.39', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.49', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

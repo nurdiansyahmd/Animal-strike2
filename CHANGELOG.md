@@ -3,6 +3,46 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.49 — Adaptive workload (2026-12-21)
+
+- Use repeated p95 samples and recovery delays to scale radar frequency, idle AI perception and local light counts. Add seven switches in Graphics & FPS and engine counters in the diagnostics export.
+
+## v5.48 — Compact snapshots (2026-12-21)
+
+- Negotiate binary WebSocket snapshots with sparse metadata, periodic full frames, JSON compatibility and event prioritization under congestion. Keep gameplay on the elected host.
+
+## v5.47 — Navigation worker (2026-12-21)
+
+- Compute ordinary host and solo bot routes on a Web Worker. Ignore stale replies after map or gate changes. Use the same local A* implementation when unavailable, delayed or using temporary Prop Hunt blockers.
+
+## v5.46 — Bot perception scheduling (2026-12-21)
+
+- Stagger idle target scans, cap deferrals and keep active targeting and the fixed simulation tick.
+
+## v5.45 — HUD refresh scheduling (2026-12-21)
+
+- Limit radar, status and slot refreshes independently. Keep hit points, ammo and aiming updates on the display frame.
+
+## v5.44 — Memory reuse (2026-12-21)
+
+- Retain A* search buffers, heap storage and light records. Calculate FFA rank without copying and sorting the roster.
+
+## v5.43 — Shader and lighting optimization (2026-12-21)
+
+- Test squared point-light distance before doing falloff work, skip zero specular contributions and select a bounded set of light sources.
+
+## v5.42 — Greedy floor meshing (2026-12-21)
+
+- Merge compatible floor runs into rectangles. Preserve water gaps, local wood UVs, collision and hit tests. Rise retains its dedicated floor mesh.
+
+## v5.41 — Static shadow cache (2026-12-21)
+
+- Reuse the static depth map at Medium and High on Three.js WebGL 2 and WebGPU. Redraw moving objects and gates. Invalidate the cached pass when the map, projection or shadow size changes.
+
+## v5.40 — Frame profiler (2026-12-21)
+
+- F8 displays CPU timings for simulation, bots, snapshots, scene assembly, renderer submission and HUD refreshes. Shift+F8 exports the last 180 frames as averages and the latest optional WebGL 2 GPU timer sample.
+
 ## v5.39 — Adaptive visibility and comparison (2026-12-21)
 
 - Added four visibility choices. Adaptive adjusts edge margins and filters subpixel cosmetic effects when Auto Performance is under pressure.

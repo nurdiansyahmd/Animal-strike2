@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 const page = readFileSync(new URL("../AnimalStrike.html", import.meta.url), "utf8");
 const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 assert.equal(scripts.length, 3);
-const all = readFileSync(new URL("../src/render/culling539.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/render/arena533.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/play529.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/maps/rise.js", import.meta.url), "utf8")+"\n"+scripts.join("\n");
+const engine549 = ["nav547","wire548","perf549"].map(n=>readFileSync(new URL("../src/"+n+".js",import.meta.url),"utf8")).join("\n");
+const all = engine549+"\n"+readFileSync(new URL("../src/render/culling539.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/render/arena533.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/play529.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/maps/rise.js", import.meta.url), "utf8")+"\n"+scripts.join("\n");
 const boot = all.indexOf("(async function boot()");
 const diagnostics = all.indexOf("const Dev516 =");
 assert(boot > 0 && diagnostics > boot);
@@ -53,7 +54,7 @@ const ctx = vm.createContext({
   Audio: function() { return element(); }, Image: function() { return element(); },
   addEventListener: noop, removeEventListener: noop, requestAnimationFrame: noop,
   performance: {now: () => time}, matchMedia: () => ({matches: false, addEventListener: noop}),
-  innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, assert,
+  TextEncoder, TextDecoder, innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, assert,
   fetch: async () => ({ok: true, json: async () => ({})}), isSecureContext: true
 });
 ctx.window = ctx;

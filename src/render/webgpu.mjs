@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=533";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=549";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -203,15 +203,23 @@ function build(device, context, canvas, format, samples, p, src) {
     mipmapFilter:"linear",maxAnisotropy:4
   });
   let shadow, shadowView;
+  let staticDepth=null,staticView=null,cachedRev=-1;
+  const lastSun=new Float64Array(16);
+  function free541(){
+    staticDepth?.destroy();
+    staticDepth=staticView=null;
+    cachedRev=-1;
+  }
   function setSun(size) {
     const dim = Math.max(1, size);
     if (shadow?.width === dim) return;
+    free541();
     shadow?.destroy();
     shadow = device.createTexture({
       size: [dim, dim],
       format: depthFormat,
       label: "Sun map",
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     shadowView = shadow.createView();
     for (const state of [main, hand]) state.group = group(p.main, resource(state.gpu), shadowView, compare,surface,filter);
@@ -495,15 +503,35 @@ function build(device, context, canvas, format, samples, p, src) {
       compute.dispatchWorkgroups(Math.ceil(layers.env.n/64));
       compute.end();
     }
+    if ((!size || !layers.sun539.cache541) && staticDepth) free541();
     if (size) {
-      const shadowPass = cmd.beginRenderPass({
-        label: "Shadow map",
-        colorAttachments: [],
-        depthStencilAttachment: { ...depthAttachment(shadowView), depthStoreOp: "store" },
-      });
-      shadowPass.setBindGroup(0, sunGroup);
-      draw(shadowPass, layers.sun539.active539 ? shadowWorld : world, p.shadow);
-      shadowPass.end();
+      const pass = (view,batches,load) => {
+        const rp=cmd.beginRenderPass({
+          label: "Shadow map", colorAttachments: [],
+          depthStencilAttachment:{ ...depthAttachment(view),depthLoadOp:load,depthStoreOp:"store" }
+        });
+        rp.setBindGroup(0,sunGroup);
+        draw(rp,batches,p.shadow);
+        rp.end();
+      };
+      if(layers.sun539.cache541) {
+        if(!staticDepth) {
+          staticDepth=device.createTexture({size:[size,size],format:depthFormat,label:"Static depth",
+            usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
+          staticView=staticDepth.createView();
+        }
+        let dirty=cachedRev!==sunRevision;
+        for(let i=0;i<16&&!dirty;i++)dirty=lastSun[i]!==mat.sun[i];
+        if(dirty){
+          pass(staticView,[casters],"clear");
+          cachedRev=sunRevision;lastSun.set(mat.sun);src.shadowStat?.("build");
+        }else src.shadowStat?.("hit");
+        cmd.copyTextureToTexture({texture:staticDepth},{texture:shadow},[size,size,1]);
+        pass(shadowView,dynamic,"load");
+      } else {
+        src.shadowStat?.("off");
+        pass(shadowView,layers.sun539.active539?shadowWorld:world,"clear");
+      }
     }
     const screen = context.getCurrentTexture().createView();
     postEnabled = !!f.real;
@@ -577,6 +605,7 @@ function build(device, context, canvas, format, samples, p, src) {
     depth?.destroy();
     color?.destroy();
     ms?.destroy();
+    free541();
     shadow?.destroy();
     depth = color = ms = shadow = shadowView = depthView = msView = postView = postGroup = null;
     main.group = hand.group = null;
