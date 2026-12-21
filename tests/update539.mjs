@@ -37,6 +37,7 @@ run(
         tint = [0.25, 0.73, 0.45];
       let totals = [0, 0, 0, 0, 0, 0];
       for (let i = 0; i < MAPS.length; i++) {
+        if (!MAPS[i]) continue;
         start(i);
         const [x, z] = W.spawnT[0],
           y = Rise524.active() ? Rise524.at(x, z) + 1.62 : 1.62;
@@ -53,7 +54,6 @@ run(
           assert.equal(view(cam).updates, 0, "unchanged view should reuse buffers");
           const values = [r.staticTotal, r.staticSkipped, r.blocked, r.portals, r.shadowSkipped, r.outside];
           values.forEach((n, k) => (totals[k] += n));
-          if (i === 9 || i === 10) assert.equal(r.portalChecks, 0);
         }
         const off = view(at, "off");
         assert(!off.staticSkipped && !sun.active539);
@@ -63,7 +63,7 @@ run(
         assert.equal(W.shot, shot);
       }
       assert(totals[1] > 0 && totals[2] > 0 && totals[4] > 0);
-      console.log("104 views · total, culled, walls, portals, shadow culls, outside", totals);
+      console.log("80 views · total, culled, walls, portals, shadow culls, outside", totals);
       start(11);
       // Reproducible gate tests with an isolated probe beyond each actual moving door.
       for (const g of Rise524.movers.filter((o) => o.kind === "gate")) {
@@ -131,7 +131,7 @@ run(
       S.cull539 = "adaptive";
       renderScene(0.016);
       const diag = Diag5161.report();
-      assert.equal(diag.schema, "animalstrike-diagnostics-5.50");
+      assert.equal(diag.schema, "animalstrike-diagnostics-5.54.10");
       assert(diag.current.performance.culling.staticTotal > 0);
       assert(Array.isArray(diag.cullingBenchmark));
       console.log(

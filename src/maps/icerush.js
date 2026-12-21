@@ -1292,6 +1292,12 @@ function createIceRush550() {
     safeCell,
     install,
     material,
+    // The centre of Mid Fountain is exposed ice above the alloy housing.
+    isIce(i,y) {
+      const x=(i%w)*2+1,z=Math.floor(i/w)*2+1;
+      return (x>=70 && x<74 && z>=60 && z<64 && y>=2) ||
+        (level[i]<0 && (x<6||x>140||z<4||z>144) && y>1.24);
+    },
     staticWorld,
     route,
     pois,

@@ -67,9 +67,11 @@ run(`
   G.player.x+=1.22;frame522();assert(!modes522(17));
   G.mode="prophunt";G.player.prop=1;frame522();
   G.player.x+=1.28;frame522();assert(!modes522(17));
-  setup522(7,"storm");
-  assert.equal(Env522.report().precipitation,0);
-  assert.equal(Env522.report().puddles,0);
+  // The old library map is retired. Check shelter on IceRush instead.
+  setup522(12,"storm");
+  for(const p of W.items)if(W.hi2[cellIdx(cellOf(p.x),cellOf(p.z))]>0)assert(!Env522.surface(p.x,p.z,IceRush550.at(p.x,p.z)));
+  assert(!Env522.surface(17,85,0));
+  assert(Env522.report().puddles>0);
   setup522(8,"storm");
   const roofL=Renderer.layers.env;
   for(let i=0;i<roofL.n;i++)if(Math.floor(-roofL.data[i*20+19]+.001)===13)

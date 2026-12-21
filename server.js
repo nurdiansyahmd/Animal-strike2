@@ -105,15 +105,13 @@ const MAX_PLAYERS = 10,
   MAX_MSG = 256 * 1024,
   MODES = ["tdm", "bomb", "zombie", "type", "ffa", "prophunt", "ghost"], // v4.1: + Prop Hunt · v5.0: + Ghost Mode
   MAP_COUNT = 13;
-const FEEDWORKS_MAP = 9;
-const OCEANLINER_MAP = 10;
+const retiredMaps = new Set([7, 9, 10]); // Keep wire IDs stable for the remaining maps.
 const RISE_MAP = 11;
 const ICE_RUSH_MAP = 12;
 const TYPE_BANNED = new Set([5]);
 const mapModeOk = (map, mode) => Number.isInteger(map) && map >= 0 && map < MAP_COUNT &&
   ((map !== RISE_MAP && map !== ICE_RUSH_MAP) || ["bomb","tdm","ffa"].includes(mode)) &&
-  (map !== FEEDWORKS_MAP || mode === "tdm") &&
-  (map !== OCEANLINER_MAP || mode === "tdm" || mode === "ffa") && (mode !== "type" || !TYPE_BANNED.has(map));
+  !retiredMaps.has(map) && (mode !== "type" || !TYPE_BANNED.has(map));
 const randomModeMap = (mode) => {
   const ok = Array.from({length: MAP_COUNT}, (_, i) => i).filter(i => mapModeOk(i, mode));
   return ok[(Math.random() * ok.length) | 0];
@@ -184,7 +182,7 @@ const GZIP = new Set([
 // Share a single gzip job across simultaneous page loads. Only immutable public code
 // goes in this cache. New ETags invalidate it. Model files still stream directly.
 const hotCode = new Set([HTML, ...["vendor/three.core.js", "vendor/three.module.js",
-  "vendor/feedworks/GLTFLoader.js", "src/render/culling539.js", "src/maps/icerush.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
+  "vendor/feedworks/GLTFLoader.js", "src/render/combat554.js", "src/render/culling539.js", "src/maps/icerush.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
 const zipped = new Map();
 function codeGzip(file, etag) {
   const prior = zipped.get(file);
@@ -433,6 +431,13 @@ const server = http.createServer((req, res) => {
   const parts = rel.split(path.sep);
   if (
     rel.startsWith("..") ||
+    // Updates extracted over older installs can leave retired assets on disk.
+    /^src\/maps\/oceanliner\//i.test(parts.join("/")) ||
+    (parts.length===3 && parts[0].toLowerCase()==="assets" &&
+     parts[1].toLowerCase()==="maps" && /\.glb$/i.test(parts[2]) &&
+     /^(?:arena0?1|oceanliner|midnightlibrary|feedworks?(?:shiftclash|tdm)?)(?:v\d+)?$/.test(
+       parts[2].toLowerCase().slice(0,-4).replace(/[^a-z0-9]/g,"")
+     )) ||
     path.isAbsolute(rel) ||
     parts.some((p) => p.startsWith(".") || p === "node_modules" || p === "tests" || p === "ai") ||
     BLOCKED.has(rel.toLowerCase()) ||
@@ -1038,7 +1043,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.50."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.54.10."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });

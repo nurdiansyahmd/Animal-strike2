@@ -8,7 +8,7 @@ const page = readFileSync(new URL("../AnimalStrike.html", import.meta.url), "utf
 const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 assert.equal(scripts.length, 3);
 const engine549 = ["nav547","wire548","perf549"].map(n=>readFileSync(new URL("../src/"+n+".js",import.meta.url),"utf8")).join("\n");
-const all = readFileSync(new URL("../src/maps/icerush.js",import.meta.url),"utf8")+"\n"+engine549+"\n"+readFileSync(new URL("../src/render/culling539.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/render/arena533.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/play529.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/maps/rise.js", import.meta.url), "utf8")+"\n"+scripts.join("\n");
+const all = readFileSync(new URL("../src/render/combat554.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/maps/icerush.js",import.meta.url),"utf8")+"\n"+engine549+"\n"+readFileSync(new URL("../src/render/culling539.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/render/arena533.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/play529.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../src/maps/rise.js", import.meta.url), "utf8")+"\n"+scripts.join("\n");
 const boot = all.indexOf("(async function boot()");
 const diagnostics = all.indexOf("const Dev516 =");
 assert(boot > 0 && diagnostics > boot);

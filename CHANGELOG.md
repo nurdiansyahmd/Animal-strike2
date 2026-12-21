@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.54.10 — Combat effects and room map selection (2026-12-21)
+
+- Combine v5.54.1–5.54.10 in one update for v5.50. Add pooled impact particles, layered muzzle flashes, smoke, fire, toxic gas, explosions, ejected shells, tapered tracers, flyby sound and local heat shimmer.
+- Add four quality levels, adaptive limits, a diagnostic report and tests for local and replicated events. Keep gameplay cloud logic independent of the effects budget.
+- Improve native map select contrast in both room menus. Retire Oceanliner, Feedworks, Midnight Library and Arena 01 while preserving the remaining map IDs. Reject retired IDs on the server and skip retired GLBs during import.
+- Add an optional npm run clean:maps command to remove the two unmodified legacy map assets on existing installations.
+
 ## v5.50 — IceRush (2026-12-21)
 
 - Add the Arctic terminal to Bomb, Team Deathmatch and Free for All in local matches and online rooms. Route bots through 24 named locations across the reactor gallery, frozen fountain and cargo yard.

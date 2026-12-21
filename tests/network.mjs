@@ -138,14 +138,19 @@ async function checkSockets() {
     let started=false;server.stdout.on("data",()=>{started=true});
     await until(()=>started,"server startup");
     const a=await client("Alice"), b=await client("Budi");
-    a.run('Net.send({t:"create",pub:false,mode:"tdm",map:0,bots:false,pw:"test",smart520:false,difficulty:"easy",weather522:"storm",time522:"night",seed522:-1})');
+    a.run('Net.send({t:"create",pub:false,mode:"tdm",map:7,bots:false,pw:"test",smart520:false,difficulty:"easy",weather522:"storm",time522:"night",seed522:-1})');
     await until(()=>players(a)===1,"room");
+    assert(a.run('mapModeOk(Net.room.map, "tdm")'), "retired map on create must resolve to a playable arena");
+    a.run('Net.send({t:"cfg",map:0})');
+    await until(()=>a.run("Net.room.map===0"),"choose Dust Farm");
+    a.run('for (const map of [7,9,10,13]) Net.send({t:"cfg",map})');
     b.ctx.roomCode=a.run("Net.room.code");
     b.run('Net.send({t:"join",code:roomCode,pw:"test"})');
     await until(()=>players(a)===2 && players(b)===2,"two clients");
     a.run('OnlineUI.setAnimal("crocodile")');
     await until(()=>b.run('Net.room.players.some(p=>p.animal==="crocodile")'),"crocodile in lobby");
     assert.equal(b.run("Net.room.pw"),undefined);
+    for(const g of [a,b])assert.equal(g.run("Net.room.map"),0,"invalid room map accepted");
     assert(b.run("!Bot520.enabled() && Bot520.level()==='easy'"));
     b.run('Net.send({t:"cfg",smart520:true,difficulty:"hard",weather522:"snow",time522:"morning"}); S.difficulty="hard";S.adapt520=true');
     await sleep(60);
@@ -172,6 +177,7 @@ async function checkSockets() {
     assert.equal(a.run("Net.isOwner && !Net.isHost"),true);
     assert.equal(b.run("Net.isHost && !Net.isOwner"),true);
     assert.equal(b.run("Net.room.pw"),undefined);
+    for(const g of [a,b])assert.equal(g.run("Net.room.map"),0,"invalid room map accepted");
     assert(b.run("!Bot520.enabled() && Bot520.level()==='easy' && !Bot520.adaptive()"));
     tick(a);tick(b,12);
     await until(()=>a.run("Link518.deltas>0"),"deltas");

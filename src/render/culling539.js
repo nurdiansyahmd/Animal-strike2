@@ -234,8 +234,8 @@ const Cull539 = (() => {
     };
   }
   function capture() {
-    const def = MAPS[G.mapIdx]?.name === W.mapName ? MAPS[G.mapIdx] : MAPS.find((m) => m.name === W.mapName);
-    scene = build(Renderer.layers.static, Rise524.active(), !!(def?.visualGLB || def?.blender || def?.oceanliner));
+    const def = MAPS[G.mapIdx]?.name === W.mapName ? MAPS[G.mapIdx] : MAPS.find((m) => m?.name === W.mapName);
+    scene = build(Renderer.layers.static, Rise524.active(), !!(def?.visualGLB || def?.blender));
   }
   // Portals are open intervals between wall spans. For each axis subtract only
   // slope intervals blocked for the full projected height of the target.
@@ -466,7 +466,7 @@ const Cull539 = (() => {
     stats.lights++;
     return false;
   }
-  // Feedworks and Oceanliner have their own static meshes. Never occlude them
+  // Imported maps have their own static meshes. Never occlude them
   // using the navigation grid. Exclude moving, skinned and displaced surfaces.
   function external(T, renderer, root, world, cam) {
     stats.source = "mesh";

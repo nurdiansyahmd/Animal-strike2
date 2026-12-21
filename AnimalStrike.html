@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.50</title>
+    <title>Animal Strike · v5.54.10</title>
     <style>
       * {
         box-sizing: border-box;
@@ -670,6 +670,14 @@
       }
       #slots span.empty {
         text-decoration: line-through;
+      }
+      #vapor554 {
+        position:absolute; inset:0; pointer-events:none; opacity:0;
+        background:radial-gradient(ellipse at center,rgba(152,161,174,.56),rgba(124,136,149,.91));
+        transition:opacity .08s linear;
+      }
+      #vapor554[data-kind="toxic"] {
+        background:radial-gradient(ellipse at center,rgba(131,164,92,.28),rgba(106,164,41,.86));
       }
       #invisov {
         position: absolute;
@@ -4408,6 +4416,22 @@
       #riseLabel{position:absolute;left:16px;top:209px;width:190px;text-align:center;color:#fff2cb;
         text-shadow:0 1px 4px #142331;font:800 14px system-ui;letter-spacing:1px;background:#112033bd;padding:4px 0;border-radius:5px;pointer-events:none}
       #riseLabel:empty{display:none}
+      /* Native popups in Edge and Chrome may default to a white system background. */
+      #lMap, #dMap, #lMap option, #dMap option {
+        color-scheme: dark;
+        color: #f3f8ff;
+        background-color: #142438;
+        text-shadow: none;
+      }
+      #lMap, #dMap {border:1px solid #64839e; border-radius:5px; padding:6px 9px;}
+      #lMap:focus-visible, #dMap:focus-visible {outline:2px solid #77e6ff;outline-offset:2px;}
+      #lMap option:checked, #dMap option:checked {color:#fff; background-color:#225982;}
+      #lMap:disabled, #dMap:disabled, #lMap option:disabled, #dMap option:disabled {
+        background-color:#182637; color:#abbdd0; opacity:1; -webkit-text-fill-color:#abbdd0;
+      }
+      @media (forced-colors:active) {
+        #lMap,#dMap,#lMap option,#dMap option {forced-color-adjust:auto; -webkit-text-fill-color:currentColor!important;}
+      }
       body.touch #riseLabel{top:calc(10px + min(120px,26vmin));left:8px;width:min(120px,26vmin);font-size:11px}
     </style>
   </head>
@@ -4427,13 +4451,15 @@
     <script src="./src/nav547.js?v=549"></script>
     <script src="./src/wire548.js?v=549"></script>
     <script src="./src/perf549.js?v=550"></script>
-    <script src="./src/render/culling539.js?v=550"></script>
+    <script src="./src/render/culling539.js?v=55410"></script>
     <script src="./src/maps/rise.js?v=549"></script>
-    <script src="./src/maps/icerush.js?v=550"></script>
+    <script src="./src/maps/icerush.js?v=55410"></script>
+    <script src="./src/render/combat554.js?v=55410"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
 
     <div id="hud">
+      <div id="vapor554"></div>
       <canvas id="tags"></canvas>
       <canvas id="xhair" width="240" height="240"></canvas>
       <div id="hitmark"></div>
@@ -5438,6 +5464,83 @@ vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 ligh
   vec2 q = local522.xy*2.0;
   float rad = length(q);
   float alpha = opacity;
+  if(kind>23.5){
+    if(rad>1.){discard;}
+    float dEye=length(eye-p);
+    float seed554=dot(tint.rgb,vec3(6.5,2.1,4.9));
+    if(kind<24.5){
+      // Muzzle core, lobes and incandescent halo, including the hand layer.
+      float phi=atan(q.y,q.x);
+      float tip=.34+.33*pow(abs(cos(phi*2.5+t*13.)),6.)+.12*sin(phi*9.+t*51.);
+      float core=1.-smoothstep(.061,.34,rad);
+      float jet=1.-smoothstep(.08,tip+.15,rad);
+      float halo=pow(max(0.,1.-rad),2.);
+      alpha*=min(1.,core+jet*.93+halo*.53);
+      rgb=mix(vec3(1.,.182,.019),vec3(1.,.76,.18),jet);
+      if(tint.b>tint.r){rgb=vec3(.1,.51,.98);}
+      rgb=mix(rgb,vec3(1.,.988,.832),core);
+    }else if(kind<25.5 || (kind>29.5 && kind<30.5) || kind>32.5){
+      // Wind-advected density slices. Integrate transmittance front to back.
+      vec2 drift554=vec2(.21,-.46)*t;
+      vec2 uv554=q*1.74+drift554+vec2(seed554,0.);
+      float swirl=n522(uv554*1.3+vec2(t*.04,0.));
+      uv554+=vec2(.57,-.41)*(swirl-.5);
+      float density554=n522(uv554*1.8);
+      float trans=1.;
+      float bound=1.-rad*rad;
+      float light554=0.;
+      for(int j=0;j<5;j++){
+        float h=float(j)*.4-.8;
+        float noise554=n522(uv554+vec2(.61,-.48)*h);
+        float fog554=clamp((bound-h*h)*(.39+noise554*.86+.36*(density554-.5)),0.,.96);
+        light554+=trans*fog554*(.59+.32*noise554+.24*q.y-.17*h);
+        trans*=1.-fog554;
+      }
+      float rim554=smoothstep(.22,.73,rad)*(1.-smoothstep(.64,1.,rad));
+      rgb=rgb*(.5+light554*.66)+vec3(.122,.132,.153)*rim554;
+      alpha*=(1.-trans)*(1.-smoothstep(.61,1.,rad))*smoothstep(.033,.26,dEye);
+      if(kind>29.5 && kind<30.5){
+        rgb=mix(vec3(.095,.324,.151),vec3(.751,1.,.22),light554*.65+density554*.26);
+        alpha*=1.-smoothstep(.01,.88,q.y);
+      }
+      if(kind>32.5){alpha*=.43+.54*swirl;}
+    }else if(kind<26.5){
+      // Flame tongue with a fast moving inner core and a slower envelope.
+      float v=q.y*.5+.5;
+      float wave=n522(vec2(q.x*2.6,t*1.46-v*2.41)+p.xz*.7);
+      float x=q.x+.52*(wave-.5)*v+.16*v*sin(7.*v+t*4.+p.z);
+      float ridge=n522(vec2(x*5.,v*2.15-t*3.)+vec2(p.x,p.z));
+      float fuel=clamp(1.14-v-abs(x)*.94+.68*(ridge-.5)+.31*(wave-.5),0.,1.);
+      rgb=mix(vec3(.84,.06,.006),vec3(1.,.487,.035),smoothstep(.08,.48,fuel));
+      rgb=mix(rgb,vec3(1.,.973,.664),smoothstep(.47,.95,fuel));
+      alpha*=smoothstep(.035,.235,fuel)*(1.-smoothstep(.60,1.,rad))*smoothstep(.01,.17,v);
+    }else if(kind<27.5){
+      float plume=fb522(q*2.3+vec2(.26*t,-2.31*t)+p.xz*.56);
+      float boil=clamp(1.-rad+1.06*(plume-.46),0.,1.);
+      rgb=mix(vec3(.151,.073,.068),vec3(.982,.219,.017),smoothstep(.02,.52,boil));
+      rgb=mix(rgb,vec3(1.,.953,.62),smoothstep(.43,.98,boil));
+      alpha*=smoothstep(.01,.34,boil)*(1.-smoothstep(.72,1.,rad));
+    }else if(kind<28.5){
+      float dust554=n522(p.xz*8.)*.34+.66*n522(p.xz*2.);
+      alpha*=clamp((1.-smoothstep(.16,.96,rad))*(dust554+.55)+.31*(dust554-.5),0.,1.)*(1.-smoothstep(.84,1.,rad));
+    }else if(kind<29.5){
+      float grit=n522(q*8.+p.xz*1.4);
+      float bore=rad+grit*.14;
+      float splinter=pow(abs(sin(atan(q.y,q.x)*4.+.36*grit)),24.);
+      alpha*=max(1.-smoothstep(.36,.49,bore),splinter*(1.-smoothstep(.28,.96,rad)));
+      rgb=mix(vec3(.034,.043,.059),rgb,smoothstep(.22,.36,bore));
+    }else if(kind<31.5){
+      float ring554=1.-smoothstep(.006,.061,abs(rad-.81+.009*sin(t*14.+q.y*19.)));
+      rgb=mix(vec3(.803,.463,.151),vec3(1.,.973,.802),ring554);
+      alpha*=ring554*.77+.09*(1.-smoothstep(.63,.85,rad));
+    }else{
+      float line554=(1.-smoothstep(.04,.85,abs(q.x)))*(1.-smoothstep(.05,1.,abs(q.y)));
+      alpha*=line554;
+      rgb=mix(rgb,vec3(1.,.98,.89),line554*.62);
+    }
+    if(alpha<.013){discard;}
+    return vec4(mix(rgb,fog,mist)*bright,alpha);
+  }
   if(kind>19.5){
     if(rad>1.){discard;}
     float axis=min(abs(q.x),abs(q.y));
@@ -5799,7 +5902,7 @@ void main(){
             pm = vm.pushM.bind(vm),
             rs = vm.reset.bind(vm);
           vm.pushM = (M, r, g, b, mode) =>
-            mode > 5.5 ? vg.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode);
+            (mode > 5.5 || mode < -23.5) ? vg.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode);
           vm.reset = () => (rs(), vg.reset());
         }
         let width = 1,
@@ -6003,20 +6106,6 @@ void main(){
             if (primeId) syncedWeapons.prime(primeId);
           })
           .catch(e => console.warn("[Weapon GLB] Legacy visuals retained:", e));
-        // Oceanliner procedural scene is separate from the static grid renderer.
-        let oceanScene = null, oceanUpdate = null, oceanRequested = false;
-        function selectOceanliner(enabled) {
-          oceanRequested = !!enabled;
-          if (!enabled || oceanScene) return;
-          import("./src/maps/oceanliner/OceanlinerMap.js?v=522")
-            .then(m => {
-              const result = m.createOceanliner(THREE);
-              oceanScene = result.scene;
-              oceanUpdate = result.update;
-              console.info("[Oceanliner] Procedural yacht and Gerstner ocean ready");
-            })
-            .catch(e => console.warn("[Oceanliner] Procedural renderer unavailable; using grid:",e));
-        }
         const externalScene = new THREE.Scene();
         const externalWorld = new THREE.Group();
         externalScene.add(externalWorld);
@@ -6589,7 +6678,7 @@ void main(){
 }`;
         const POSTB_FS = `
 precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D tCol; uniform vec2 uTex; uniform float uFXAA, uSharp, uCA, uVig, uGrain, uTime; uniform float uHeat522;
+uniform sampler2D tCol; uniform vec2 uTex; uniform float uFXAA, uSharp, uCA, uVig, uGrain, uTime; uniform float uHeat522; uniform vec4 uLocal554[3];
 uniform float uExp, uCon, uSat; uniform vec3 uLift, uGain, uBal; uniform float uSplit;
 uniform float uSc, uScR, uScRet, uScShK; uniform vec2 uScC, uScSh, uRes;   // v5.14 sniper scope lens
 float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -6617,6 +6706,17 @@ void main(){
   vec2 sp = cd*vec2(asp, 1.0) - uScC;
   float R = uScR*(0.86 + 0.14*uSc), rn = length(sp)/R;
   vec2 uv = vUv;
+  if(uSc<=0. && uLocal554[0].z>0.){
+    for(int j=0;j<3;j++){
+      vec4 h=uLocal554[j]; if(h.z<=0.)break;
+      vec2 q=(cd*vec2(asp,1.)-h.xy)/h.z;
+      float r=dot(q,q);
+      if(r<1.){
+        float a=(1.-r)*(1.-r)*h.w*smoothstep(.017,.058,length(cd));
+        uv+=uTex*a*vec2(sin(q.y*23.-uTime*12.+q.x*5.),sin(q.x*19.+q.y*7.-uTime*9.));
+      }
+    }
+  }
   if(uHeat522>0.0 && uSc<=0.0){
     float band=1.0-smoothstep(0.035,0.17,abs(cd.y));
     float wave=sin(uv.x*54.0+uTime*1.64)*sin(uv.y*83.0+uTime*3.1);
@@ -6727,7 +6827,7 @@ void main(){
           });
           matPB = fm(POSTB_FS, {
             tCol: { value: null }, uTex: { value: [1, 1] }, uFXAA: { value: 0 }, uSharp: { value: 0 }, uCA: { value: 0 },
-            uVig: { value: 0 }, uGrain: { value: 0 }, uHeat522:{value:0}, uTime: { value: 0 }, uExp: { value: 1 }, uCon: { value: 1 }, uSat: { value: 1 },
+            uVig: { value: 0 }, uGrain: { value: 0 }, uHeat522:{value:0}, uLocal554:{value:new Float32Array(12)}, uTime: { value: 0 }, uExp: { value: 1 }, uCon: { value: 1 }, uSat: { value: 1 },
             uLift: { value: [0, 0, 0] }, uGain: { value: [1, 1, 1] }, uBal: { value: [1, 1, 1] }, uSplit: { value: 0 },
             uSc: { value: 0 }, uScR: { value: 0.38 }, uScRet: { value: 0 }, uScShK: { value: 0 },
             uScC: { value: [0, 0] }, uScSh: { value: [0, 0] }, uRes: { value: [1, 1] },
@@ -6781,17 +6881,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // Hide the grid only in this colour pass; its mismatched surfaces must not
         // hide players in visually open lanes. Collision and shadow passes are unchanged.
         function renderMainWorld(f) {
-          if (oceanRequested && oceanScene) {
-            Arena533.dress(oceanScene);
-            oceanUpdate?.(performance.now() * 0.001, f);
-            const mesh = layers.static.mesh, visible = mesh?.visible;
-            try {
-              Cull539.external(THREE,renderer,oceanScene,oceanScene,cam);
-              if (mesh) mesh.visible = false;
-              renderer.render(world, cam);
-            } finally { if (mesh) mesh.visible = visible; }
-            return;
-          }
           if (!externalWanted || !externalModel || externalFailed) {
             renderer.render(world, cam);
             return;
@@ -6994,7 +7083,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             pm = vm.pushM.bind(vm),
             rs = vm.reset.bind(vm);
           vm.pushM = (M, r, g, b, mode) =>
-            mode > 5.5 ? vg.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode);
+            (mode > 5.5 || mode < -23.5) ? vg.pushM(M, r, g, b, mode) : pm(M, r, g, b, mode);
           vm.reset = () => (rs(), vg.reset());
         }
         // rounded primitives for smooth character models (all unit size, centred on the origin)
@@ -7217,7 +7306,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // weapon pool and sun fit. Keep the input canvas and WebGL context alive.
         let gpu = null, revision = 0, gpuShown = false, scale = 1;
         const glName = "three.js r" + THREE.REVISION + " · WebGL 2";
-        function gpuActive() { return !!gpu && !oceanRequested && !externalWanted; }
+        function gpuActive() { return !!gpu && !externalWanted; }
         function releaseGPU() {
           gpu?.dispose();
           gpu = null;
@@ -7238,7 +7327,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return gpuActive() ? "three.js · WebGPU" + (gpu.software ? " (software)" : "") : glName;
           },
           get fallbackInfo() {
-            if (gpu && !gpuActive()) return oceanRequested ? "Oceanliner uses WebGL 2" : "GLB map uses WebGL 2";
+            if (gpu && !gpuActive()) return "GLB map uses WebGL 2";
             return renderChoice.reason;
           },
           releaseGPU,
@@ -7258,7 +7347,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=550").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=55410").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -7466,7 +7555,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return true;
           },
           selectExternalMap,
-          selectOceanliner,
           primeVisual(id) { primeId = id; syncedWeapons?.prime(id); },
           modelStats() { return syncedWeapons?.stats() || null; },
           beginWeaponVisuals() { syncedWeapons?.begin(); },
@@ -7756,6 +7844,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               B.uGrain.value = rp.grain || 0;
               B.uTime.value = PP.t;
               B.uHeat522.value=rp.heat522||0;
+              B.uLocal554.value=rp.heat554||Combat554.hot;
               B.uExp.value = rp.exposure ?? 1;
               B.uCon.value = (rp.contrast ?? 1) * lk.con;
               B.uSat.value = (rp.saturation ?? 1) * lk.sat;
@@ -7917,6 +8006,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         recap521: true,
         showcase521: true,
         palette530:true, lod531:true, finish532:true, vfx533:true,
+        fxQuality554:"high", adapt554:true, heat554:true, near554:true,
         cull539:"adaptive",
         cache541:true,greedy542:true,hud545:true,bot546:true,worker547:true,wire548:true,balance549:true,
         stairs525:true, gun526:true, net528:"auto", style529:true,
@@ -7989,7 +8079,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.50"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.54.10"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -10037,72 +10127,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             "########################################################",
           ],
         },
-        {
-          // v4.9: Midnight Library — dark 64 x 56 indoor map (~128 x 112 m)
-          // A Reading Hall (top-left) · B Rare Books Vault (bottom-right) · T Entrance Lobby · CT Staff Office
-          // Grand Atrium with a mezzanine + 2 staircases · North Stacks · West Stacks (archive) · Card Catalog Corridor · South Corridor
-          name: "Midnight Library",
-          theme: "library",
-          desc: "Dark library at night · mezzanine atrium, book stacks — bring a flashlight",
-          grid: [
-            "################################################################",
-            "#.SSSSSSSSSSSSSSSSSSS.#...................#....................#",
-            "#.SSSSSSSS..SSSSSSSSS.#..S..S..S..S..S..S.#....................#",
-            "#.S...................#..S..S..S..S..S..S.#..LL...CCCCCCCCC.LL.#",
-            "#.S.aAAAAAAAAAAAA..j..#..S..S..S..S..S..S.#..c....CCCCCCCCC.c..#",
-            "#.S..AAcAcAAcAcAA.....#..S..S..S..S..S..S.........CCCCCCCCC....#",
-            "#.S..AALLLAALLLAA.................................CCCCCCCCC....#",
-            "#.S..AAAAAAAAAAAA........S..S..S..S..S..S...G.....CCCCCCCCC..j.#",
-            "#....AAcAcAAcAcAA........S..S..Se.S..S..S.#.......CCCCCCCCC....#",
-            "#....AALLLAALLLAA.G...#..S..S..S..S..S..S.#....................#",
-            "#....AAAAAGAAAAAA.....#..S..S..S..S..S..S.#....................#",
-            "#.S..AAcAcAAcAcAA.....#...j..j.....j..j...#.QQQQQ....nn.QQQQQQ.#",
-            "#.S..AALLLAALLLAA.....#...................#....................#",
-            "#.S..AAcAcAAcAcAA.....#########...#########........h...........#",
-            "#.S..AAAAAAAAAAAA.....#FFFFFFFFFFFFFFFFFFF#....................#",
-            "#.Sj.......h.......nn.#FFFFFFFFFFFFFFFFFFF########...###########",
-            "#.S...................#FFRRRRRRRRRRRRRRRFF#....................#",
-            "#.....................#FFR.............RFF#..................G.#",
-            "########...#####..#####FFR.............RFF#...QQ.....c....QQ...#",
-            "#.....................#FFR..c.......c..RFF#.........LL.........#",
-            "#.....................#FFR..LL.....LL..RFF#.........c..........#",
-            "#..SSSSS...SSSSS..SS..#FFR...c.....c...RFF#...QQ..........QQ...#",
-            "#.....................#FFR......I......RFF#............e.......#",
-            "#....Q.......Q.....Qj.#FFR.............RFF#....................#",
-            "#.....................#FFR......a......RFF#...QQ.....c....QQ...#",
-            "#..SSSSS...SSSSS..SS..#FFR.............RFF#.........LL.........#",
-            "#......................FFR.............RFF..........c..........#",
-            "#.......h...G..........FFF54321.G.12345FFF....QQ..........QQ...#",
-            "#......................FFF54321...12345FFF.....................#",
-            "#..SSSSS...SSSSS..SS..#FFR.............RFF#....................#",
-            "#.....................#FFR......h......RFF#...QQ.....c....QQ...#",
-            "#....Q.......Q.....Q..#FFR.............RFF#.........LL.........#",
-            "#.....................#FFR......I......RFF#.........c..........#",
-            "#..SSSSS...SSSSS..SS..#FFR..c.......c..RFF#...QQ..........QQ...#",
-            "#.....................#FFR..LL.....LL..RFF#.......h............#",
-            "#.Y.n............a....#FFR...c.....c...RFF#....................#",
-            "#...n.................#FFR.............RFF#.j..................#",
-            "#..SSSSS...SSSSS..SS..#FFR.............RFF#....................#",
-            "#.....................#FFRRRRRRRRRRRRRRRFF####..########...#####",
-            "#.....................#FFFFFFFFFFFFFFFFFFF#....................#",
-            "######...##############FFFFFFFFFFFFFFFFFFF#.................n..#",
-            "#.....................#########...#########..................S.#",
-            "#.G.................n.#...................#....BBBBBBBBBBBB..S.#",
-            "#....Z....Z....Z....n.#......nn...........#....BBBBBBBBBBBB..S.#",
-            "#..................e..#...................#....BVVBBBBVVBBB..S.#",
-            "#.....................#....Z....Z....Z....#....BBBBBBBBBBBB..S.#",
-            "#.........................................#....BBBBBBBBBBZB....#",
-            "#..TTTTTTTTTTT....Z.........h..................BBBBBGBBBBBB....#",
-            "#..TTTTTTTTTTT...........j....j....j....j......BBBBBBBBBBBB....#",
-            "#..TTTTTTTTTTTVVVV....#........................BVVBBBBVVBBB..S.#",
-            "#..TTTTTTTTTTTV..V....#...................#..h.BBBBBBBBBBBB..S.#",
-            "#..TTTTTTTTTTT....Z...#....Z....Z....Z....#....BBBXBBBBBBBB..S.#",
-            "#..TTTTTTTTTTT........#................a..#.j..BBBBBBBBBBBB..S.#",
-            "#..TTTTTTTTTTT......j.#.SSS.......LL..SSS.#..SSSSSS..SSSSSSSSS.#",
-            "#.....................#...................#....................#",
-            "################################################################",
-          ],
-        },
+        null, // Reserved wire ID 7. Never reassign saved or network map IDs.
         {
           // v5.11: Farm Mart — 38 x 32 (76 x 64 m), daytime supermarket · every mode
           // A Gudang / warehouse (top-left) · B Kasir / checkouts (bottom-right) · T parking lot · CT loading dock
@@ -10145,62 +10170,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             "######################################",
           ],
         },
-        {
-          name: "Feedworks: Shift Clash",
-          theme: "feedworks",
-          onlyMode: "tdm",
-          visualGLB: "/Assets/Maps/feedworks_tdm_v8.glb",
-          desc: "TDM-only feed factory with conveyors and two flanks_",
-          grid: [
-            "############################",
-            "#..........................#",
-            "#..........................#",
-            "#..........CCCCCC..........#",
-            "#.....%....CCCCCC.......%..#",
-            "#.......##........##..%....#",
-            "#...%......###.##....%.....#",
-            "#................##........#",
-            "#...##..##.....%....###....#",
-            "#...###%...%....##.....%...#",
-            "#...%....@@@...@@@@.##.....#",
-            "#.....##.@@@@...@@@....%...#",
-            "#...%.....##....%...%###...#",
-            "#....###....%.....##..##...#",
-            "#........##................#",
-            "#.....%....##.###......%...#",
-            "#....%..##........##.......#",
-            "#..%.......TTTTTT....%.....#",
-            "#..........TTTTTT..........#",
-            "#..........................#",
-            "#..........................#",
-            "############################",
-          ],
-        },
-        {
-          name: "Oceanliner",
-          theme: "oceanliner",
-          onlyModes: ["tdm", "ffa"],
-          oceanliner: true,
-          desc: "Modern luxury yacht · TDM / FFA · sunny ocean",
-          grid: [
-          "####################################################",
-          "#..................................................#",
-          "#..................................................#",
-          "#..........................................x.......#",
-          "#.........x......XXX.XXXXXX.XXXXX.X................#",
-          "#....T...........X................X..x........C....#",
-          "#.....x............................................#",
-          "#......T.......x.X.XXX.XXXXXX.XXX.X.........C......#",
-          "#................X.....xxxxxx.....X................#",
-          "#.......x..........x...xxxxxx...x.....x........x...#",
-          "#....T...........X.....xxxxxx.....X...........C....#",
-          "#...........x....XXX.XXXXXX.XXXXX.X.....x..........#",
-          "#.......T.....x.....................x......C.......#",
-          "#..................................................#",
-          "#..................................................#",
-          "####################################################"
-],
-        },
+        null, null, // Retired IDs 9 and 10.
       ];
       THEMES.oceanliner = {
         ...THEMES.docks,
@@ -10224,6 +10194,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       MAPS.push(Rise524.def);
       THEMES.icerush=IceRush550.theme;
       MAPS.push(IceRush550.def);
+      // A local manifest may contain different file names from the bundled build.
+      function retired554(name) {
+        const key=String(name||"").toLowerCase().replace(/\.glb$/,"").replace(/[^a-z0-9]/g,"");
+        return /^(?:arena0?1|oceanliner|midnightlibrary|feedworks?(?:shiftclash|tdm)?)(?:v\d+)?$/.test(key);
+      }
+      function mapOptions554() {
+        return MAPS.map((m,i)=>m ? '<option value="'+i+'">'+esc(m.name)+'</option>' : "").join("");
+      }
       const mapModeOk = (i, mode) =>
         Number.isInteger(i) &&
         !!MAPS[i] &&
@@ -10244,7 +10222,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       /* =====================================================================
          v5.16 BLENDER MAPS — the map, collision, spawns, sites, items, settings and
          lighting all come from one GLB exported from Blender.
-         · /Assets/Maps/maps.json  { "maps": [ { "file": "arena01.glb", "name": "Arena 01" } ] }
+         · /Assets/Maps/maps.json  { "maps": [ { "file": "custom.glb", "name": "Custom" } ] }
            (same order for everyone → same map numbers online)
          · COL_*  mesh  (or custom property collider = 1)  → collision box (hidden)
            custom properties on a collider: walkable = 0 (always solid), stairs = 1
@@ -10265,11 +10243,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             .then((r) => (r.ok ? r.json() : { maps: [] }))
             .catch(() => ({ maps: [] }))
             .then((m) => {
+              let accepted=0;
               const list = Array.isArray(m && m.maps) ? m.maps.slice(0, 32) : [];
               for (const e of list) {
                 const file = typeof e === "string" ? e : e && e.file;
                 if (typeof file !== "string" || !/^[a-z0-9][a-z0-9_. -]{0,100}\.glb$/i.test(file))
                   continue;
+                if (retired554(file) || retired554(e?.name)) continue;
+                accepted++;
                 const def = {
                   name: (e && e.name) || file.replace(/\.glb$/i, ""),
                   theme: e && THEMES[e.theme] ? e.theme : "feedworks",
@@ -10284,8 +10265,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 const idx = MAPS.push(def) - 1;
                 this.load(idx); // preload in the background (lobby / room)
               }
-              if (list.length) {
-                console.info("[Blender maps]", list.length, "map(s) in maps.json");
+              if (accepted) {
+                console.info("[Blender maps]", accepted, "active map(s) in maps.json");
                 this.refreshUI();
               }
             });
@@ -10315,6 +10296,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             )
             .then((gltf) => {
               const t1 = performance.now();
+              if (retired554(gltf.scene.userData?.name)) {
+                MAPS[idx]=null;
+                this.refreshUI();
+                return false;
+              }
               this.build(def, gltf.scene);
               def.status = "ready";
               def.progress = 1;
@@ -10339,7 +10325,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           scene.updateMatrixWorld(true);
           const props = scene.userData || {};
           const fx = def.fixed || {};
-          if (!fx.name && typeof props.name === "string") def.name = props.name.slice(0, 40);
+          if (!fx.name && typeof props.name === "string") {
+            def.name = props.name.slice(0, 40);
+          }
           if (!fx.theme && THEMES[props.theme]) def.theme = props.theme;
           if (!fx.modes && typeof props.modes === "string" && !props.modes.includes(","))
             def.onlyMode = props.modes.trim();
@@ -10549,19 +10537,26 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         refreshUI() {
           try {
             const sel = $("lMap");
-            if (sel && sel.options.length !== MAPS.length) {
+            if (sel && sel.options.length !== MAPS.filter(Boolean).length) {
               const v = sel.value;
-              sel.innerHTML = MAPS.map((m, i) => `<option value="${i}">${m.name}</option>`).join("");
+              sel.innerHTML = mapOptions554();
               sel.value = v;
+            }
+            const dlg=$("dMap");
+            if(dlg && dlg.options.length!==MAPS.filter(Boolean).length+1){
+              const selected=dlg.value;
+              dlg.innerHTML='<option value="-1">Random map</option>'+mapOptions554();
+              dlg.value=MAPS[+selected]?selected:"-1";
             }
             for (const id of ["lMap", "dMap"]) {
               const el = $(id);
-              if (el) refreshModeMapOptions(el, G.mode);
+              if (el) refreshModeMapOptions(el, id==="lMap" ? Net.room?.mode||G.mode : el.dataset.mode||G.mode);
             }
           } catch (e) {}
         },
       };
       function refreshModeMapOptions(select, mode) {
+        select.dataset.mode=mode;
         for (const op of select.options) {
           const map = MAPS[+op.value];
           if (!map) continue;
@@ -10575,7 +10570,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   : ` (memuat… ${Math.round((map.progress || 0) * 100)}%)`
                 : map.onlyMode
                 ? " (TDM only)"
-                : " (not for Counter Type)"
+                : map.onlyModes ? " (Bomb, TDM, FFA)" : " (not for Counter Type)"
               : "");
         }
         if (select.selectedOptions[0]?.disabled)
@@ -10624,6 +10619,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
 
       function loadMap(idx) {
+        Combat554.clear();
         Jobs547.invalidate(); Perf549.reset(); Perf549.rebuild();
         // v5.16: a Blender map that is not loaded yet falls back to the first map
         if (!MAPS[idx] || !MAPS[idx].grid) {
@@ -10636,7 +10632,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         W.terrain550 = def === IceRush550.def ? IceRush550 : def === Rise524.def ? Rise524 : null;
         W.themeKey = def.theme; // v5.10: surface materials
         W.mapName = def.name;
-        Renderer.selectOceanliner?.(!!def.oceanliner);
         Renderer.selectExternalMap?.(
           def.visualGLB || def.blender || null,
           def.grid[0].length * CS,
@@ -17436,6 +17431,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       function burst(x, y, z, n, col, spd, size, mode, grav, life) {
         if (!col) return; // v5.10: hit effect turned off
+        const rand=Combat554.range;
         n = Math.max(
           1,
           Math.round(n * Perf517.particles().mul),
@@ -17592,6 +17588,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (inB(cx, cz) && W.ch[cellIdx(cx, cz)] === "w") return "water";
           return gfThemeMat(0);
         }
+        if(W.terrain550===IceRush550){
+          if(W.hi2[cell]>0 && y>=W.lo2[cell]-.03)return "metal";
+          if(IceRush550.isIce(cell,y))return "ice";
+        }
         if(W.terrain550)return W.terrain550.material(cell);
         return GF_MAT_TILE[W.ch[cell]] || gfThemeMat(1);
       }
@@ -17617,16 +17617,20 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         leaf: [6, [0.3, 0.55, 0.2], 1.5, 0.06, 0, 1.5, 0.9, 0],
         hay: [6, [0.88, 0.75, 0.38], 1.6, 0.05, 0, 2.5, 0.8, 0],
         cloth: [4, [0.55, 0.45, 0.42], 1.2, 0.05, 0, 1, 0.7, 1],
+        ice: [5,[.71,.9,1],2.8,.034,1,9,.41,1],
         glass: [6, [0.85, 0.95, 1], 3, 0.03, 1, 9, 0.4, 1],
       };
       // bullet impact: particles + sound per surface (+ bullet hole on hard surfaces)
       function gfImpact(x, y, z, nx, ny, nz, decalOk, cell) {
         const m = (y<0.12||W.terrain550) && cell!==-2 && Env522.surface(x,z,y) ? "water" : gfMatAt(x,y,z,cell);
-        if (m) Env522.impact(x,y,z,m);
+        if (m) {
+          Env522.impact(x,y,z,m);
+          Combat554.impact(x,y,z,nx,ny,nz,m);
+        }
         if (!m) return;
-        const D = GF_IMP[m],
+        const rand=Combat554.range, D = GF_IMP[m],
           q = Perf517.particles().mul,
-          n = Math.max(1, Math.round(D[0] * q)),
+          n = Math.max(1, Math.round(D[0] * q * (S.vfx533?.42:1))),
           col = D[1] || (W.theme.wall || [0.7, 0.7, 0.7]).map((v) => v * 0.85),
           wy = m === "water" ? Env522.waterY(x,z) : y;
         for (let i = 0; i < n; i++) {
@@ -17679,7 +17683,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             7,
           );
         }
-        if (D[7] && decalOk) decal(x, y, z, nx, ny, nz);
+        if (D[7] && decalOk) decal(x, y, z, nx, ny, nz,m);
         // impact sound: quiet, positional, at most one every 30 ms (auto guns / shotgun pellets)
         const L = G.camPos;
         if (
@@ -17688,7 +17692,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           Math.hypot(x - L[0], z - L[2]) < 45
         ) {
           G.gfImpT = G.time;
-          Snd.play("imp_" + m, x, z);
+          Snd.play("imp_" + (m==="ice"?"glass":m), x, z);
         }
       }
       // remote shots only send the end point → re-trace the last 40 cm to find the surface
@@ -17716,7 +17720,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           RH.nx,
           RH.ny,
           RH.nz,
-          false,
+          S.vfx533!==false,
           RH.cell,
         );
       }
@@ -17760,7 +17764,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         h.style.top = oy ? `calc(50% + ${oy.toFixed(1)}px)` : "50%";
       }
       function tracer(x0, y0, z0, x1, y1, z1, col, life, w) {
-        if(typeof Env522!=="undefined") Env522.trail(x0,y0,z0,x1,y1,z1);
+        if(typeof Env522!=="undefined") {
+          Env522.trail(x0,y0,z0,x1,y1,z1);
+          if(w<=.045 && life<=.071) Combat554.nearMiss(x0,y0,z0,x1,y1,z1);
+        }
         const tr = tracerPool.take(80);
         tr.x0 = x0; tr.y0 = y0; tr.z0 = z0;
         tr.x1 = x1; tr.y1 = y1; tr.z1 = z1;
@@ -17768,10 +17775,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         tr.life = tr.max = life || 0.06;
         tr.w = w || 0.025;
       }
-      function decal(x, y, z, nx, ny, nz) {
+      function decal(x, y, z, nx, ny, nz,material="stone") {
         if (!S.decals) return;
-        if (FX.decals.length > 140) FX.decals.shift();
+        if (FX.decals.length >= 140) FX.decals.shift();
         FX.decals.push({
+          material,spin:x*27+y*3+z*19,
           x: x + nx * 0.01,
           y: y + ny * 0.01,
           z: z + nz * 0.01,
@@ -17949,6 +17957,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         a.prot = 0;
         a.flashT = 0.06;
+        if(typeof Combat554!=="undefined")Combat554.shot(a,w,a.cur);
         a.kick = 1;
         a.lastShot = G.time;
         if (a.isPlayer) {
@@ -19048,7 +19057,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
       }
       function explodeFx(x, y, z, big) {
-        if(typeof Env522!=="undefined") Env522.blast(x,y,z,big);
+        Env522.blast(x,y,z,big);
+        Combat554.blast(x,y,z,big);
         Snd.play("explosion", x, z);
         FX.flash = Math.max(FX.flash, 1);
         FX.lights.push({
@@ -19069,6 +19079,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             clamp(1 - d / (big ? 60 : 22), 0, 1) * (big ? 1 : 0.6),
           );
         }
+        if(S.vfx533)return;
         burst(x, y, z, 22, [1, 0.6, 0.12], 7, 0.10, 1, 2, 0.45);
         burst(x, y, z, 18, [1, 0.9, 0.4], 4, 0.08, 1, 0, 0.3);
         // Smoke belongs to Env522.blast. Keep the sharp voxel sparks.
@@ -21938,7 +21949,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             mMul(_G, body, _L);
             if (!Renderer.holdWeaponVisual?.(batch, _G, a.cur, 0))
               drawWeaponParts(batch, _G, a.cur, undefined, a.eq?.skin);
-            if (a.flashT > 0 && !melee) part(batch, _G, 0, 0, 0, 0, 0, 0.03, -0.95, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
+            if (!S.vfx533 && a.flashT > 0 && !melee) part(batch, _G, 0, 0, 0, 0, 0, 0.03, -0.95, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
           }
         }
         function markers() {
@@ -22515,7 +22526,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           mMul(_G, _B, _L);
           if (!Renderer.holdWeaponVisual?.(b, _G, a.cur, 0))
             drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
-          if (a.flashT > 0 && !meleeLike(WEAPONS[a.cur]))
+          if (!S.vfx533 && a.flashT > 0 && !meleeLike(WEAPONS[a.cur]))
             part(
               b,
               _G,
@@ -22989,9 +23000,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                       : -0.78,
             my = WEAPONS[a.cur].shoulder ? 0.09 : 0.035;
           if(S.vfx533){
-            const fade=clamp(a.flashT/.06,0,1), size=(w.cls==="pistol"?.15:.235)*(.46+.54*fade)*(1-.48*ak);
-            part(b,_B,0,0,0,0,0,my,mz,size,size*.85,.005,[1,.72,.21],-23.94,G.time*14);
-            part(b,_B,0,0,0,0,0,my,mz-.068,size*.19,size*.2,.174*fade,[1,.756,.283],4,G.time*17);
+            const fade=clamp(a.flashT/.06,0,1), power=Combat554.scale(w,a.cur);
+            const size=.237*power*(.46+.54*fade)*(1-.54*ak);
+            const col=w.laser?[.25,.88,1]:[1,.67,.16];
+            part(b,_B,0,0,0,0,0,my,mz,size,size*.94,.005,col,-24-.94*fade,G.time*14);
+            part(b,_B,0,0,0,0,0,my,mz-.056,size*.157,size*.16,.136*power*fade,[1,.95,.68],4,G.time*17);
+            if(Combat554.quality()>0)
+              part(b,_B,0,0,0,0,0,my,mz-.04,size*1.65,size*.82,.003,col,-24-.46*fade,G.time*19+.847);
             return;
           }
           part(
@@ -24710,6 +24725,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             G.freeze = true;
             G.freezeT = 4;
             G.roundTime = 115;
+            Combat554.clear(); FX.decals.length=0;
             if(Rise524.active())Rise524.reset();
             G.specIdx = 0;
             G.ctCall = null;
@@ -25798,6 +25814,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       function updateFx(dt) {
         particlePool.update(dt, true, Perf517.particles().cap);
         tracerPool.update(dt, false, 80);
+        if(FX.decals?.length){
+          let write=0;
+          for(const mark of FX.decals)if((mark.life-=dt)>0)FX.decals[write++]=mark;
+          FX.decals.length=write;
+        }
         FX.flash = Math.max(0, FX.flash - dt * 4);
         FX.shake = Math.max(0, FX.shake - dt * 2.5);
       }
@@ -26184,7 +26205,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           for (const a of G.actors) {
             if (
               !a.alive ||
-              !(a.flashT > 0) ||
+              !(a.flashT > 0) || Combat554.hidden(a) ||
               !WEAPONS[a.cur] ||
               meleeLike(WEAPONS[a.cur])
             )
@@ -26195,7 +26216,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               eyeY(a) - 0.15,
               a.z + f[2] * 0.8,
               [1, 0.75, 0.42],
-              2.2,
+              S.vfx533 ? 3.24*Combat554.scale(WEAPONS[a.cur],a.cur)*clamp(a.flashT/.05,0,1) : 2.2,
               6,
               30,
             );
@@ -26517,8 +26538,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           th.sky = scale(th.sky, 1 + flash * 0.73);
           return Arena533.grade(th,zone,W.mapName,night);
         }
-        function prepare(view) {
+        function prepare(view,asp) {
           cam = view;
+          Combat554.begin(view,asp,field,sprite);
           fx = Renderer.layers.env;
           fx.reset();
           gpu = Renderer.backend?.includes("WebGPU");
@@ -26736,12 +26758,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             )
               continue;
             const m = muzzlePos(a);
+            const power=Combat554.scale(WEAPONS[a.cur],a.cur),radius=.74*power;
+            sprite(24,...m,radius,radius,alloy533,Math.min(.98,a.flashT*21),cam[3],cam[4],a.flashT*28+t*9);
             star(
               m[0],
               m[1],
               m[2],
-              0.53,
-              0.38,
+              0.53*power,
+              0.38*power,
               alloy533,
               Math.min(0.86, a.flashT * 18),
               (Number(a.id) || 0) * 0.65 + t * 10,
@@ -26782,11 +26806,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const baseY=W.terrain550?W.terrain550.at(x,z):0;
           if (y-baseY < 2 && surface(x,z,baseY)) splash(x,z,3*k);
           if (y-baseY < 2) {
-            for (let j = 0; j < 6 + q * 4; j++) {
+            for (let j = 0; j < (S.vfx533 ? 4 + Combat554.quality() : 6 + q * 4); j++) {
               const a = j * 2.4,
                 dx = Math.sin(a) * k,
                 dz = Math.cos(a) * k;
-              const mat = zone === "snow" ? snow : zone === "dust" ? sand : dust;
+              const mat = zone==="snow"||zone==="icerush" ? snow : zone==="dust" ? sand : dust;
               const wetArea = surface(x,z,baseY);
               if (wetArea)
                 puff(
@@ -26820,7 +26844,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 );
             }
           }
-          for (let j = 0; j < 9 + q * 6; j++) {
+          for (let j = 0; j < (S.vfx533 ? 3 : 9 + q * 6); j++) {
             const a = j * 2.4,
               r = dice() * k,
               dx = Math.sin(a) * r,
@@ -27086,6 +27110,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             fade = unit((ar.dur - ar.age) / (fire ? 1 : 2)),
             k = grow * fade;
           if (k < 0.01) return true;
+          Combat554.area(ar,k,fire,tox);
           const random = seeded(13 + 7919 * ar.id);
           if (fire) {
             sprite(
@@ -27100,16 +27125,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               0,
               -Math.PI / 2,
             );
-            for (let j = 0; j < 18 + 8 * q; j++) {
+            for (let j = 0; j < (S.vfx533 ? 14 + Combat554.quality()*3 : 18+8*q); j++) {
               const a = j * 2.4,
                 l = Math.sqrt(random()) * r * 0.9,
                 h = k * (0.65 + random() * 0.68) * (0.78 + 0.3 * Math.sin(t * 8 + j));
               const x = ar.x + Math.cos(a) * l,
                 z = ar.z + Math.sin(a) * l;
+              const base554=Combat554.floorAt(x,ar.y,z);
+              if (Math.abs(base554-ar.y)>.5)continue;
               sprite(
-                12,
+                S.vfx533?26:12,
                 x + 0.11 * Math.sin(t * 6 + j),
-                ar.y + 0.44 * h,
+                base554 + 0.55 * h,
                 z,
                 0.69,
                 h * 1.7,
@@ -27125,7 +27152,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 sprite(
                   10,
                   x + phase * 0.7,
-                  ar.y + h + 0.8 * phase,
+                  base554 + h + 0.8 * phase,
                   z,
                   1.05,
                   1.3,
@@ -27140,7 +27167,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             sz = Math.min(3.6, r * 0.73) * k;
           // Quality-independent opaque interior and a feathered shader shell.
           const near = sq(ar.x, ar.z) < (r + 3) ** 2;
-          for (let j = 0; j < n + q * 4; j++) {
+          for (let j = 0; j < n; j++) {
             const a = j * 2.399,
               rad = Math.sqrt(random()) * 0.84 * r * grow,
               c = 0.55 + 0.18 * random();
@@ -27149,14 +27176,16 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             const y = ar.y + (0.23 + random() * (r > 5 ? 3.9 : 2.7)) * (0.56 + 0.44 * k),
               size = sz * (0.74 + 0.33 * random());
             const tint = tox ? [c * 0.44, c + 0.05, c * 0.35] : [c, c, c + 0.025];
-            if (j < n) {
+            {
               if (b.shape) {
                 const mat = spherePose;
                 mTRS(mat, x, y, z, 0, 0, 0, size, size * 0.92, size);
                 b.shape("sphere", mat, ...tint, -5);
               } else b.box(x, y, z, size * 0.79, size * 0.77, size * 0.79, tint, -5, a);
             }
-            if ((near && j % 3 !== 0) || (j % 2 && q < 2)) continue;
+            // Cover the camera-facing edges of the opaque core. Skip the rear
+            // of a cloud and keep the cost bounded when the camera is inside.
+            if (near ? j%3!==0 : (x-ar.x)*(cam[0]-ar.x)+(z-ar.z)*(cam[2]-ar.z)<-.15) continue;
             let dx = 0.1 * Math.cos(t + j),
               dz = 0.083 * Math.sin(t * 0.63 + j);
             for (const p of actors.values()) {
@@ -27172,17 +27201,29 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 dz += (z - w.z) * 0.19 * w.power;
               }
             }
-            const front = size * 0.54;
+            // Pull the transparent layer towards the eye along each puff's own
+            // sight line. Compensate for perspective so the cloud keeps its size.
+            const ex=cam[0]-x,ey=cam[1]-y,ez=cam[2]-z;
+            const distance=Math.hypot(ex,ey,ez);
+            if(distance<.05)continue;
+            const front=Math.min(.37,size*.70/distance);
+            const diameter=size*(1-front)*1.96;
             sprite(
-              10,
-              x + dx + front * Math.sin(cam[3]),
-              y + 0.075 * Math.sin(t + j) - front * Math.sin(cam[4]),
-              z + dz + front * Math.cos(cam[3]),
-              size * 1.93,
-              size * 1.87,
-              tint,
-              0.98 * k,
+              10, x+dx+front*ex, y+.075*Math.sin(t+j)+front*ey, z+dz+front*ez,
+              diameter, diameter*.94, tint, .99*k,
+              Math.atan2(ex,ez), -Math.asin(clamp(ey/distance,-1,1)),
             );
+          }
+          // A single outer layer blends intersections between the solid puffs.
+          // Keep its radius and opacity independent of performance settings.
+          const ax=cam[0]-ar.x, az=cam[2]-ar.z, distanceXZ=Math.hypot(ax,az);
+          const edge=r*grow, fogMix=unit((distanceXZ-edge-.45)/1.7);
+          if(fogMix>.01 && Combat554.visibleCloud(cam,ar)){
+            const pull=Math.min(.78,(edge*1.14+.65)/distanceXZ);
+            const width=(1-pull)*edge*3.08;
+            sprite(25,ar.x+ax*pull,ar.y+1.53,ar.z+az*pull,width,
+              Math.min(width,(1-pull)*7.38),tox?[.47,.73,.25]:[.57,.61,.69],
+              .98*fogMix*k,Math.atan2(ax,az),0);
           }
           return true;
         }
@@ -27502,6 +27543,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           fixtures(b);
           air();
           advance(dt);
+          Combat554.tick(b,dt);
           draw533(dt);
           ambient();
           stats = {
@@ -27593,7 +27635,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // ---- build this frame's scene (renderer-agnostic) ----
         const b = Renderer.layers.dynamic;
         Renderer.beginWeaponVisuals?.();
-        Env522.prepare(cam);
+        Env522.prepare(cam,asp);
         b.reset();
         View527.begin(cam,asp,vf);
         if(Rise524.active())Rise524.draw(b,cam);
@@ -27679,6 +27721,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ? {
                 scope: scFx, // v5.14
                 heat522:Env522.heat(),
+                heat554:Combat554.hot,
                 look: S.rLook,
                 exposure: S.exposure,
                 contrast: S.contrast,
@@ -27822,6 +27865,17 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const mx = tr.x0 + dx * (st + seg / len / 2),
             my = tr.y0 + dy * (st + seg / len / 2),
             mz = tr.z0 + dz * (st + seg / len / 2);
+          if(S.vfx533 && tr.w<=.045 && tr.max<=.071 && Combat554.quality()>0){
+            if(!Cull539.effect(mx,my,mz,seg*.6,false))continue;
+            const yaw=Math.atan2(-dx,-dz),pitch=Math.asin(clamp(dy/len,-1,1));
+            const pieces=2+Combat554.quality();
+            for(let i=0;i<pieces;i++){
+              const t=(i+.5)/pieces,offset=(t-.5)*seg/len,rad=tr.w*(.24+.85*t)*(1-.58*k);
+              b.box(mx+dx*offset,my+dy*offset,mz+dz*offset,rad,rad,seg/pieces*1.007,
+                [1,.32+.63*t,.075+.63*t*t],4,yaw,pitch);
+            }
+            continue;
+          }
           if(S.vfx533 && Perf517.step()<3){
             const drag=(1.-k)*tr.w;
             b.box(mx-dx*seg*.185/len,my-dy*seg*.185/len,mz-dz*seg*.185/len,
@@ -27848,7 +27902,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           b.box(p.x, p.y, p.z, s, s, s, p.col, p.mode ? 4 : 0);
         }
         for (const d of FX.decals)
-          if(Cull539.effect(d.x,d.y,d.z,.071,true)) b.box(
+          if(S.vfx533)Combat554.mark(d);
+          else if(Cull539.effect(d.x,d.y,d.z,.071,true)) b.box(
             d.x,
             d.y,
             d.z,
@@ -30129,7 +30184,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             G.state !== "menu" ||
             !Renderer.enableGPU ||
             !W.ch ||
-            MAPS[G.mapIdx]?.oceanliner ||
             MAPS[G.mapIdx]?.visualGLB ||
             MAPS[G.mapIdx]?.blender
           ) {
@@ -30417,6 +30471,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ]],
               ["finish532","Character & weapon finish","check"],
               ["vfx533","Combat effects","check"],
+              ["fxQuality554","Combat VFX quality","select",[
+                ["low","Low"],["medium","Medium"],["high","High"],["ultra","Ultra"]
+              ]],
+              ["adapt554","Adapt VFX to frame time","check"],
+              ["heat554","Heat shimmer (post · High+)","check"],
+              ["near554","Bullet flyby sound","check"],
               ["style529","Painted city · Rise","check"],
               ["autoTarget", "Target FPS", "select", [[30, "30"], [45, "45"], [60, "60"], [90, "90"], [120, "120"], [144,"144"]]],
               ["resScale", "Render scale", "range", 0.5, 1.5, 0.05],
@@ -30684,7 +30744,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               if (sec === "Graphics & FPS") {
                 h += '<div class="render-switch"><div id="result539" role="status" style="white-space:pre-line">Compare Off and Adaptive at the same spawn. FPS cap stays active.</div><button type="button" id="bench539">Compare culling</button></div>';
                 h += '<div class="render-switch"><div id="benchResult522" role="status" style="white-space:pre-line">Compare frame times in this menu scene. Your FPS cap stays active.</div><button type="button" id="bench522">Compare WebGL 2 / WebGPU</button></div>';
-                h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:5px 0">WebGPU is experimental. Switch from the lobby. Classic requires a reload. Oceanliner and GLB maps use WebGL 2. Bloom, SSAO, motion blur and sun shafts require Three.js WebGL 2. F8 shows the active renderer.</div>';
+                h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:5px 0">WebGPU is experimental. Switch from the lobby. Classic requires a reload. GLB maps use WebGL 2. Bloom, SSAO, motion blur and sun shafts require Three.js WebGL 2. F8 shows the active renderer.</div>';
                 h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:8px 0">Auto Performance uses Render scale as the upper limit. It lowers effects and resolution during sustained slowdowns, then restores them. Max FPS limits the target.</div>';
               }
               if (sec === "Realistic graphics (Three.js)")
@@ -30847,6 +30907,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           $("s_autoTarget").disabled = !S.autoPerf;
           $("s_footIK519").disabled = !S.animate519;
           $("s_style529").disabled = S.palette530===false;
+          for (const k of ["fxQuality554","adapt554","near554","heat554"])
+            $("s_"+k).disabled=!S.vfx533 || (k==="heat554" && (!S.post || ["low","medium"].includes(S.fxQuality554)));
           $("s_smooth519").disabled = S.moveFeel!=="responsive";
           for (const [, list] of this.fields)
             for (const [k, , type] of list) {
@@ -32587,6 +32649,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 return;
               a.cur = d.w;
               a.flashT = 0.05;
+              Combat554.shot(a,w,d.w);
               a.prot = 0;
               const e =
                 Array.isArray(d.e) && d.e.every(Number.isFinite) ? d.e : null;
@@ -33146,6 +33209,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 w = WEAPONS[wk];
               if (!w) break;
               a.flashT = 0.05;
+              if(typeof Combat554!=="undefined")Combat554.shot(a,w,wk);
               a.kick = 1;
               if (w.type === "melee") {
                 a.swingT = 1;
@@ -33772,9 +33836,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           $("oMode").innerHTML = Object.entries(MODE_NAMES)
             .map(([k, n]) => `<option value="${k}">${n}</option>`)
             .join("");
-          $("lMap").innerHTML = MAPS.map(
-            (m, i) => `<option value="${i}">${m.name}</option>`,
-          ).join("");
+          $("lMap").innerHTML = mapOptions554();
           LChat.bind();
 
           /* ---- room browser ---- */
@@ -34425,7 +34487,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               `<div class="pb-f"><label>Room Name</label><input id="dName" class="pb-in" maxlength="24" spellcheck="false" value="${esc((Net.name || this.playerName()) + "'s room")}" /></div>` +
               `<div class="pb-f"><label>Password (optional — locks the room)</label><input id="dPw" class="pb-in" maxlength="12" spellcheck="false" /></div>` +
               `<div class="pb-f"><label>Mode</label><div class="pb-step" id="dMode"></div></div>` +
-              `<div class="pb-f"><label>Map</label><select id="dMap" class="pb-in"><option value="-1">Random map</option>${MAPS.map((m, i) => `<option value="${i}">${m.name}</option>`).join("")}</select></div>` +
+              `<div class="pb-f"><label>Map</label><select id="dMap" class="pb-in"><option value="-1">Random map</option>${mapOptions554()}</select></div>` +
               `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
                 <div class="pb-f"><label for="dWeather522">Weather</label><select id="dWeather522" class="pb-in"></select></div>
                 <div class="pb-f"><label for="dTime522">Time of day</label><select id="dTime522" class="pb-in"></select></div>
@@ -40059,6 +40121,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.54.10",title:"Combat VFX · 5.54.1–10",date:"2026-12-21",items:[
+          "New muzzle plumes, tumbling casings, segmented tracers, surface impacts, smoke, explosions, fire and toxic gas.",
+          "Choose a combat quality limit in Graphics & FPS. Local heat shimmer requires post-processing and High or Ultra effects.",
+          "Updated map picker contrast. Retired Oceanliner, Feedworks, Midnight Library and Arena 01."
+        ]},
         {v:"5.50",title:"IceRush · Arctic terminal",date:"2026-12-21",items:[
           "New Bomb, Team Deathmatch and Free for All arena. Take the north or south station and fight through the frozen fountain.",
           "A · Reactor hall with a raised gallery. B · Cargo stacks, a gantry crane and the upper drop. Check the map for 24 callouts.",
@@ -40827,8 +40894,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             <tr><td><b>Neon City</b></td><td>Night streets glowing with neon</td></tr>
             <tr><td><b>Grand Valley</b></td><td>Huge countryside · 2-storey houses, stairs, towers</td></tr>
             <tr><td><b>Dust II</b></td><td>CS:GO classic layout · Long A, Catwalk, Mid, B Tunnels</td></tr>
-            <tr><td><b>Midnight Library</b></td><td>Dark library at night · A Reading Hall (top-left), B Rare Books Vault (bottom-right), Grand Atrium with a mezzanine — use a 🔦 flashlight</td></tr>
-            <tr><td><b>Farm Mart</b></td><td>Animal supermarket by day · A Warehouse (top-left), B Checkouts (bottom-right), aisles, freezers, office balcony and a parking lot</td></tr></table>
+            <tr><td><b>Farm Mart</b></td><td>Animal supermarket by day · A Warehouse (top-left), B Checkouts (bottom-right), aisles, freezers, office balcony and a parking lot</td></tr>
+            <tr><td><b>Rise</b></td><td>Floating town · Bomb, TDM and FFA</td></tr>
+            <tr><td><b>IceRush</b></td><td>Polar facility · Bomb, TDM and FFA</td></tr></table>
             <p>Medkits, armor and armor patches respawn at fixed spots.</p>`,
         },
         {
@@ -44234,7 +44302,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.50</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.54.10</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -44285,7 +44353,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.50-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.54.10-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -44328,6 +44396,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             shotTiming: ShotTiming.read(), network: Link518.report(),
             performance: Perf517.report(),
             environment:safe(()=>Env522.report()),
+            combatVfx:safe(()=>Combat554.report()),
             bots: safe(()=>({smart:Bot520.enabled(),level:Bot520.level(),
               adaptive:Bot520.adaptive(),adjustments:Bot520.stats().changes||0,rank:Bot520.stats().rank||0})),
             models: safe(() => Renderer.modelStats?.()),
@@ -44343,7 +44412,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.50]', type, e);
+            console.warn('[AnimalStrike v5.54.10]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -44399,7 +44468,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.50', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.54.10', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

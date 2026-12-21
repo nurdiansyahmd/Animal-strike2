@@ -34,5 +34,5 @@ for (const mode of modes) {
     count++;
   }
 }
-assert.equal(maps.size, run("MAPS.length"));
+assert.equal(maps.size, run("MAPS.filter(Boolean).length"));
 console.log("Settings and offline starts OK. Mock renderer,", modes.length, "modes,", maps.size, "maps,", count, "combinations.");

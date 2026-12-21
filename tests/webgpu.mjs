@@ -86,7 +86,7 @@ export async function testWebGPU(browser, base = "http://127.0.0.1:8080/") {
           for (const a of G.actors) a.prot = 0;
           render(0.016);
           const stats = Renderer.stats();
-          const expected = MAPS[i].oceanliner || MAPS[i].visualGLB || MAPS[i].blender ? "WebGL" : "WebGPU";
+          const expected = MAPS[i].visualGLB || MAPS[i].blender ? "WebGL" : "WebGPU";
           if (!stats.backend.includes(expected) || stats.triangles < 20 || G.mapIdx !== i) {
             throw Error([mode, MAPS[i].name, stats.backend, Renderer.fallbackInfo].join(" / "));
           }
@@ -106,7 +106,7 @@ export async function testWebGPU(browser, base = "http://127.0.0.1:8080/") {
       await device.queue.onSubmittedWorkDone();
       return results;
     });
-    assert(counts.WebGL >= 3 && counts.WebGPU >= 62);
+    assert(counts.WebGPU >= 61); // Ten built-in arenas, including two three-mode maps.
     assert.match((await snapshot(p)).renderer, /WebGPU/);
     await p.evaluate(() => globalThis.testDevice521.destroy());
     await p.waitForFunction(

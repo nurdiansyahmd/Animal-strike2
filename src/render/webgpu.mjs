@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=550";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=55410";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -185,7 +185,7 @@ function build(device, context, canvas, format, samples, p, src) {
   });
   const main = pack(160, "World"),
     hand = pack(160, "First-person"),
-    lens = pack(32, "Post");
+    lens = pack(44, "Post");
   const group = (layout, ...items) =>
     device.createBindGroup({ layout, entries: items.map((resource, binding) => ({ binding, resource })) });
   const sunGroup = group(p.depth, resource(main.gpu));
@@ -349,6 +349,8 @@ function build(device, context, canvas, format, samples, p, src) {
         performance.now() / 1000,
       ]);
       lens.values[2]=r.heat522||0;
+      if(r.heat554)lens.values.set(r.heat554,32);
+      else lens.values.fill(0,32);
       queue.writeBuffer(lens.gpu, 0, lens.values);
     }
   }

@@ -33,6 +33,7 @@ run(
       // Every original tile remains covered once. Liquids remain holes.
       let floorDrop = 0;
       for (let i = 0; i < 11; i++) {
+        if (!MAPS[i]) continue;
         start(i);
         const check = (enabled) => {
           S.greedy542 = enabled;

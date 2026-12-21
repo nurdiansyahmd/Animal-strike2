@@ -51,6 +51,7 @@ run(
       };
       const profiles = new Set();
       for (let i = 0; i < MAPS.length; i++) {
+        if (!MAPS[i]) continue;
         const a = start(i);
         const heights = W.hm.slice(),
           walk = W.walk.slice();
@@ -70,7 +71,7 @@ run(
           }
         }
       }
-      assert.equal(profiles.size, MAPS.length);
+      assert.equal(profiles.size, MAPS.filter(Boolean).length);
       start(11); // The next cases exercise the Rise bridge.
       const r = G.player;
       Object.assign(r, {
@@ -112,7 +113,7 @@ run(
       renderScene(0.016);
       finite();
       for (const k of [20, 21, 22]) assert(has(layers.env, k), "accent " + k);
-      assert(has(layers.viewmodel, 23));
+      assert(has(layers.vmGlass, 24));
       assert.deepEqual(state(), before);
       for (let j = 0; j < 200; ++j) Env522.skill533("poopbomb", 51, 3, 107);
       renderScene(0.016);
@@ -122,7 +123,7 @@ run(
       set("vfx533", false);
       renderScene(0.016);
       assert.equal(Env522.report().accents533, 0);
-      assert(!has(layers.viewmodel, 23));
+      assert(!has(layers.vmGlass, 24));
       assert(has(layers.env, 10));
       assert(smokeAt(50, 3, 107, 0));
       assert.deepEqual(state(), before);
@@ -143,9 +144,9 @@ run(
       assert.equal(Env522.report().accents533, 2);
       for (let i = 0; i < 10; i++) renderScene(0.09);
       assert.equal(Env522.report().accents533, 0);
-      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.50");
+      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.54.10");
       console.log(
-        "5.33 OK · 9 mip levels, 13 map profiles, LOD, equipment, smoke, combat accents, clone & bomb skills",
+        "5.33 OK · 9 mip levels, 10 map profiles, LOD, equipment, smoke, combat accents, clone & bomb skills",
       );
     }.toString() +
     ")()",

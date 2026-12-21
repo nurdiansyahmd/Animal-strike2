@@ -243,6 +243,83 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
   var q = local522.xy*2.0;
   var rad = length(q);
   var alpha = opacity;
+  if(kind>23.5){
+    if(rad>1.){discard;}
+    var dEye=length(eye-p);
+    var seed554=dot(tint.rgb,vec3f(6.5,2.1,4.9));
+    if(kind<24.5){
+      // Muzzle core, lobes and incandescent halo, including the hand layer.
+      var phi=atan2(q.y,q.x);
+      var tip=.34+.33*pow(abs(cos(phi*2.5+t*13.)),6.)+.12*sin(phi*9.+t*51.);
+      var core=1.-smoothstep(.061,.34,rad);
+      var jet=1.-smoothstep(.08,tip+.15,rad);
+      var halo=pow(max(0.,1.-rad),2.);
+      alpha*=min(1.,core+jet*.93+halo*.53);
+      rgb=mix(vec3f(1.,.182,.019),vec3f(1.,.76,.18),jet);
+      if(tint.b>tint.r){rgb=vec3f(.1,.51,.98);}
+      rgb=mix(rgb,vec3f(1.,.988,.832),core);
+    }else if(kind<25.5 || (kind>29.5 && kind<30.5) || kind>32.5){
+      // Wind-advected density slices. Integrate transmittance front to back.
+      var drift554=vec2f(.21,-.46)*t;
+      var uv554=q*1.74+drift554+vec2f(seed554,0.);
+      var swirl=n522(uv554*1.3+vec2f(t*.04,0.));
+      uv554+=vec2f(.57,-.41)*(swirl-.5);
+      var density554=n522(uv554*1.8);
+      var trans=1.;
+      var bound=1.-rad*rad;
+      var light554=0.;
+      for(var j=0;j<5;j++){
+        var h=f32(j)*.4-.8;
+        var noise554=n522(uv554+vec2f(.61,-.48)*h);
+        var fog554=clamp((bound-h*h)*(.39+noise554*.86+.36*(density554-.5)),0.,.96);
+        light554+=trans*fog554*(.59+.32*noise554+.24*q.y-.17*h);
+        trans*=1.-fog554;
+      }
+      var rim554=smoothstep(.22,.73,rad)*(1.-smoothstep(.64,1.,rad));
+      rgb=rgb*(.5+light554*.66)+vec3f(.122,.132,.153)*rim554;
+      alpha*=(1.-trans)*(1.-smoothstep(.61,1.,rad))*smoothstep(.033,.26,dEye);
+      if(kind>29.5 && kind<30.5){
+        rgb=mix(vec3f(.095,.324,.151),vec3f(.751,1.,.22),light554*.65+density554*.26);
+        alpha*=1.-smoothstep(.01,.88,q.y);
+      }
+      if(kind>32.5){alpha*=.43+.54*swirl;}
+    }else if(kind<26.5){
+      // Flame tongue with a fast moving inner core and a slower envelope.
+      var v=q.y*.5+.5;
+      var wave=n522(vec2f(q.x*2.6,t*1.46-v*2.41)+p.xz*.7);
+      var x=q.x+.52*(wave-.5)*v+.16*v*sin(7.*v+t*4.+p.z);
+      var ridge=n522(vec2f(x*5.,v*2.15-t*3.)+vec2f(p.x,p.z));
+      var fuel=clamp(1.14-v-abs(x)*.94+.68*(ridge-.5)+.31*(wave-.5),0.,1.);
+      rgb=mix(vec3f(.84,.06,.006),vec3f(1.,.487,.035),smoothstep(.08,.48,fuel));
+      rgb=mix(rgb,vec3f(1.,.973,.664),smoothstep(.47,.95,fuel));
+      alpha*=smoothstep(.035,.235,fuel)*(1.-smoothstep(.60,1.,rad))*smoothstep(.01,.17,v);
+    }else if(kind<27.5){
+      var plume=fb522(q*2.3+vec2f(.26*t,-2.31*t)+p.xz*.56);
+      var boil=clamp(1.-rad+1.06*(plume-.46),0.,1.);
+      rgb=mix(vec3f(.151,.073,.068),vec3f(.982,.219,.017),smoothstep(.02,.52,boil));
+      rgb=mix(rgb,vec3f(1.,.953,.62),smoothstep(.43,.98,boil));
+      alpha*=smoothstep(.01,.34,boil)*(1.-smoothstep(.72,1.,rad));
+    }else if(kind<28.5){
+      var dust554=n522(p.xz*8.)*.34+.66*n522(p.xz*2.);
+      alpha*=clamp((1.-smoothstep(.16,.96,rad))*(dust554+.55)+.31*(dust554-.5),0.,1.)*(1.-smoothstep(.84,1.,rad));
+    }else if(kind<29.5){
+      var grit=n522(q*8.+p.xz*1.4);
+      var bore=rad+grit*.14;
+      var splinter=pow(abs(sin(atan2(q.y,q.x)*4.+.36*grit)),24.);
+      alpha*=max(1.-smoothstep(.36,.49,bore),splinter*(1.-smoothstep(.28,.96,rad)));
+      rgb=mix(vec3f(.034,.043,.059),rgb,smoothstep(.22,.36,bore));
+    }else if(kind<31.5){
+      var ring554=1.-smoothstep(.006,.061,abs(rad-.81+.009*sin(t*14.+q.y*19.)));
+      rgb=mix(vec3f(.803,.463,.151),vec3f(1.,.973,.802),ring554);
+      alpha*=ring554*.77+.09*(1.-smoothstep(.63,.85,rad));
+    }else{
+      var line554=(1.-smoothstep(.04,.85,abs(q.x)))*(1.-smoothstep(.05,1.,abs(q.y)));
+      alpha*=line554;
+      rgb=mix(rgb,vec3f(1.,.98,.89),line554*.62);
+    }
+    if(alpha<.013){discard;}
+    return vec4f(mix(rgb,fog,mist)*bright,alpha);
+  }
   if(kind>19.5){
     if(rad>1.){discard;}
     var axis=min(abs(q.x),abs(q.y));
@@ -732,7 +809,7 @@ struct Sky { @builtin(position) clip: vec4f, @location(0) ndc: vec2f }
 export const postShader = /* wgsl */ `
 struct Post {
   screen: vec4f, center: vec4f, relief: vec4f, controls: vec4f,
-  lift: vec4f, gain: vec4f, balance: vec4f, extra: vec4f
+  lift: vec4f, gain: vec4f, balance: vec4f, extra: vec4f, heat: array<vec4f,3>
 }
 @group(0) @binding(0) var<uniform> u: Post;
 @group(0) @binding(1) var color: texture_2d<f32>;
@@ -752,6 +829,17 @@ fn lum(c: vec3f) -> f32 { return dot(c,vec3f(0.299,0.587,0.114)); }
   let k=u.center.z; let r=0.38*(0.86+0.14*k);
   let d=length(p); let rn=d/r;
   var uv=screenUV;
+  if(k<=0. && u.heat[0].z>0.){
+    for(var j=0;j<3;j++){
+      let h=u.heat[j];if(h.z<=0.){break;}
+      let q=(aim-h.xy)/h.z;
+      let rr=dot(q,q);
+      if(rr<1.){
+        let a=(1.-rr)*(1.-rr)*h.w*smoothstep(.017,.058,length(cd));
+        uv+=px*a*vec2f(sin(q.y*23.-u.extra.w*12.+q.x*5.),-sin(q.x*19.+q.y*7.-u.extra.w*9.));
+      }
+    }
+  }
   if(u.screen.z>0.0 && k<=0.0){
     let band=1.0-smoothstep(0.035,0.17,abs(cd.y));
     let wave=sin(uv.x*54.0+u.extra.w*1.64)*sin(uv.y*83.0+u.extra.w*3.1);
