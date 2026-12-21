@@ -3,6 +3,12 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.50 — IceRush (2026-12-21)
+
+- Add the Arctic terminal to Bomb, Team Deathmatch and Free for All in local matches and online rooms. Route bots through 24 named locations across the reactor gallery, frozen fountain and cargo yard.
+- Render filtered snow, ice, painted alloy, illuminated grilles and an aurora on WebGL 2 and WebGPU. Reuse the existing texture atlas for soft floor contact shadows and batch the static scenery for culling.
+- Connect terrain height to navigation, hit tests, radar, footstep materials and weather cover. Exercise stairs, the tower drop, both bomb sites and switching maps in the regression suite.
+
 ## v5.49 — Adaptive workload (2026-12-21)
 
 - Use repeated p95 samples and recovery delays to scale radar frequency, idle AI perception and local light counts. Add seven switches in Graphics & FPS and engine counters in the diagnostics export.

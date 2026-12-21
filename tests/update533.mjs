@@ -50,7 +50,7 @@ run(
         return false;
       };
       const profiles = new Set();
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < MAPS.length; i++) {
         const a = start(i);
         const heights = W.hm.slice(),
           walk = W.walk.slice();
@@ -70,7 +70,8 @@ run(
           }
         }
       }
-      assert.equal(profiles.size, 12);
+      assert.equal(profiles.size, MAPS.length);
+      start(11); // The next cases exercise the Rise bridge.
       const r = G.player;
       Object.assign(r, {
         px: 50,
@@ -142,9 +143,9 @@ run(
       assert.equal(Env522.report().accents533, 2);
       for (let i = 0; i < 10; i++) renderScene(0.09);
       assert.equal(Env522.report().accents533, 0);
-      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.49");
+      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.50");
       console.log(
-        "5.33 OK · 9 mip levels, 12 map profiles, LOD, equipment, smoke, combat accents, clone & bomb skills",
+        "5.33 OK · 9 mip levels, 13 map profiles, LOD, equipment, smoke, combat accents, clone & bomb skills",
       );
     }.toString() +
     ")()",

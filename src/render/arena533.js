@@ -15,6 +15,7 @@ const Arena533 = (() => {
     feedworks: ["Kiln", 0xffc989, 0x86a5b4, 0x88b3c6, 0.94],
     oceanliner: ["Regatta", 0xffdfa5, 0x80b8cc, 0x74b9e3, 0.94],
     rise: ["Fresco", 0xffce99, 0x939fcf, 0x78acd8, 0.93],
+    icerush: ["Polar light", 0xffdfcc, 0x9eb9ed, 0x5278bc, 0.89],
     imported: ["Studio", 0xffdead, 0x92adc2, 0x8ebadb, 0.95],
   };
   const key = (zone, name) => (name === "Dust II" ? "dunes" : Object.hasOwn(profiles, zone) ? zone : "imported");
@@ -61,6 +62,8 @@ const Arena533 = (() => {
         a[k + 3] = Math.round(255 * grout);
       }
     }
+    // Reuse the spare alpha channel for world-space floor occlusion.
+    if (typeof IceRush550 !== "undefined") IceRush550.bake(a,n);
     atlas = [{ size: n, data: a }];
     for (let size = n / 2; size >= 1; size >>= 1) {
       const data = new Uint8Array(size * size * 4),

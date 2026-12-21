@@ -340,6 +340,105 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
 // The low bits of the stone material identify the edges facing solid geometry.
 // Straight world-space paving. The hardware filters all nine mip levels.
 // Explicit gradients are computed before the material branches.
+// IceRush, 1.52–1.96. World-space pigment is prefiltered by the existing ink atlas.
+// The material suffix of the floor stores four contact edges, not texture coordinates.
+fn ice550(base:vec3f,p:vec3f,normal:vec3f,cp:vec3f,localN:vec3f,dim:vec3f,wash:vec4f,m:f32,reach:f32,footprint:f32)->vec3f {
+  var col=base;
+  if(p.x<26.1 && p.z>71.9 && p.z<94.1){
+    var strip=min(abs(p.x-10.63),min(abs(p.x-18.44),abs(p.x-23.25)));
+    var beam=(1.-smoothstep(5.,7.1,abs(p.z-83.)))/(1.0+.98*strip*strip+.4*p.y*p.y);
+    col*=vec3f(1.21,1.047,.914);
+    col+=vec3f(.252,.106,.019)*beam;
+  }
+  var nearK=1.0-smoothstep(12.0,43.0,reach);
+  var aa=clamp(footprint*0.48,0.002,0.14);
+  var uv=cp.xy;
+  var spanXY=dim.xy;
+  if(abs(localN.x)>.5){uv=cp.zy;spanXY=dim.zy;}
+  if(abs(localN.y)>.5){uv=cp.xz;spanXY=dim.xz;}
+  var side=(vec2f(0.5)-abs(uv))*spanXY;
+  var rim=min(side.x,side.y);
+  var soft=wash.g-.5;
+  var speck=(wash.b-.5)*nearK;
+  var along=uv.x*spanXY.x;
+  var up=uv.y*spanXY.y;
+  if(m<1.59 && normal.y>.95) {
+    var masks=floor(fract(m*25.0)*40.0+.5);
+    if(masks>17.0){masks=0.0;}
+    var a=(cp.xz+.5)*dim.xz;
+    var b=(.5-cp.xz)*dim.xz;
+    var edge=2.0;
+    if(fract(masks*.5)>.4){edge=min(edge,a.x);}
+    if(fract(floor(masks*.5)*.5)>.4){edge=min(edge,b.x);}
+    if(fract(floor(masks*.25)*.5)>.4){edge=min(edge,a.y);}
+    if(masks>7.5){edge=min(edge,b.y);}
+    var ao=1.0-smoothstep(.0,1.55,edge);
+    if(m<1.55){
+      var powder=n522(p.xz*.39+soft*.38);
+      var frost=smoothstep(.25,.83,powder+soft*.26+speck*.12);
+      // Soft drifts and swept, bluish patches along the cargo lanes.
+      var drift=smoothstep(.41,.76,powder*.63+.185+speck*.19+soft*.53);
+      col*=.91+.19*frost+.11*speck+.068*soft;
+      col=mix(col*vec3f(.88,.932,.986),col*vec3f(1.08,1.055,1.022),drift);
+      col+=vec3f(.034,.025,.018)*(1.0-frost);
+      col*=1.0-.058*(1.0-smoothstep(.01,.23,abs(powder-.38)))*nearK;
+    }else{
+      var seam=abs(fract(p.xz*.625+.5)-.5)*1.6;
+      var d=min(seam.x,seam.y);
+      var tile=(1.0-smoothstep(.002,.019+aa,d))*.23/(1.0+aa*31.0);
+      col*=1.0+.06*soft+.021*speck-tile*nearK;
+    }
+    if(m<1.55 && p.y>.04){return col;}
+    return col*mix(vec3f(1.0),vec3f(.46,.52,.66),max(wash.a,ao*.35));
+  }
+  var hi=smoothstep(-.5,.49,uv.y);
+  col*=.919+.135*hi+.047*soft+.021*speck;
+  if(m>1.62 && m<1.66){
+    col=mix(col*vec3f(.33,.7,1.),vec3f(.8,1.,.99),hi*.64+soft*.21+.12);
+    var facet=uv.x+uv.y*.43+soft*.18;
+    col*=.79+.27*smoothstep(-.44,.5,facet);
+    col+=vec3f(.18,.24,.28)*(1.-smoothstep(.01,.1,abs(facet-.17)))*nearK;
+    col+=vec3f(.24,.16,.042)*(1.-smoothstep(.015,.048+aa,rim));
+  }else if(m>1.66 && m<1.7){
+    var flute=abs(fract(along*2.6)-.5);
+    var stripe=smoothstep(.12,.2+aa,flute)-smoothstep(.29,.39+aa,flute)*.98;
+    col*=1.0-.156*stripe*nearK+.055*soft;
+    col*=.832+.168*smoothstep(.014,.32,rim);
+  }else if(m>1.7 && m<1.74){
+    var gleam=abs(uv.x-.37*uv.y+.19);
+    col=mix(col*.57,col*1.21,hi)+vec3f(.224,.312,.38)*(.63*(1.-smoothstep(.02,.12,gleam))+.38*hi);
+  }else if(m>1.74 && m<1.78){
+    var stripe=abs(fract((along+.65*up)*2.32)-.5);
+    col*=mix(.53,.088+.912*smoothstep(.2-aa,.26+aa,stripe),nearK);
+  }else if(m>1.78 && m<1.82){
+    var s=abs(fract((along+spanXY.x*.5)*.25+.5)-.5)*4.;
+    var t=abs(fract(p.y*.4+.5)-.5)*2.5;
+    col*=1.-.24*(1.-smoothstep(.003,.023+aa,min(s,t)))*nearK/(1.+aa*28.);
+    col*=.86+.14*smoothstep(.0,1.7,p.y);
+  }else if(m>1.82 && m<1.86){
+    var vane=fract(up*5.2);
+    col*=1.-.36*(1.-smoothstep(.0,.28+aa,vane))*nearK;
+  }else if(m>1.86 && m<1.90){
+    col*=.94+.28*hi+.067*soft;
+    col+=vec3f(.062,.132,.118)*(1.-smoothstep(.02,.38,rim));
+  }else if(m>1.90 && m<1.94){
+    // Twin mountain chevrons on the side of a freight module.
+    var x=abs(uv.x*spanXY.x)/max(.1,spanXY.y);
+    var g=abs(uv.y+.18);
+    var mark=abs(uv.y+.03+1.18*x);
+    var logo=(1.-smoothstep(.044,.055+aa*.21,mark))*(1.-smoothstep(.274,.286,g));
+    var second=abs(uv.y-.22+1.18*x);
+    logo+= (1.-smoothstep(.044,.055+aa*.21,second))*(1.-smoothstep(.14,.16,abs(uv.y-.11)));
+    col=mix(col,vec3f(.962,.962,.928),clamp(logo,0.,1.));
+  }else if(m>1.94){
+    var glacier=hi+.18*soft+.09*speck+.077*sin(along*1.57);
+    col=mix(col*vec3f(.46,.67,.88),vec3f(.868,.932,1.),smoothstep(-.18,1.1,glacier));
+    col+=vec3f(.087,.069,.056)*(1.0-smoothstep(.0,.46,rim));
+  }
+  var bevel=1.-smoothstep(.0,.034+aa*.26,rim);
+  col=mix(col,col*1.12+vec3f(.043,.055,.076),bevel*nearK);
+  return col;
+}
 fn stone533(c:vec3f,ink:vec4f,lc:vec3f,dim:vec3f,m:f32,dist:f32)->vec3f{
  var edges=floor((m-2.1)*1000.+.51);
  var a=(lc.xz+.5)*dim.xz;
@@ -530,6 +629,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
   if (m>0.5 && m<1.5) { return vec4f(tone(mix(c*1.12,u.fogSpec.rgb,fogFactor(v.world)*0.55)),1.0); }
   let rounded=m>4.5;
   if(rounded){c=coat523(c,v.local,v.localN,m,distance(u.eyeFog.xyz,v.world));}
+  let polar550=m>1.505&&m<1.99&&abs(fract(u.field.x)-.0625)<.007;
   let stoneTop=m>2.08&&m<2.15&&n.y>.9;
   var ink=vec4f(.5);
   let dist533=distance(v.world,u.eyeFog.xyz);
@@ -543,7 +643,10 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
       ink=textureSampleGrad(inkTex,inkSampler,vec2f(dot(axis,v.world),dot(up,v.world))*.134,
         vec2f(dot(axis,dx533),dot(up,dx533))*.134,vec2f(dot(axis,dy533),dot(up,dy533))*.134);
     }
-    if(stoneTop){
+    if(polar550){
+      if(m<1.59 && n.y>.95){ink.a=textureSampleGrad(inkTex,inkSampler,v.world.xz/160.,dx533.xz/160.,dy533.xz/160.).a;}
+      c=ice550(c,v.world,n,v.local,v.localN,v.scale,ink,m,dist533,max(length(dx533),length(dy533)));
+    }else if(stoneTop){
       c=stone533(c,ink,v.local,v.scale,m,dist533)*.9;
       if(u.climate.z>.01){c*=1.-u.climate.z*(.169+.182*n522(v.world.xz*.72));}
     }else if(m>2.08 && m<2.49){
@@ -562,6 +665,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
       c*=mix(0.78,1.0,smoothstep(0.0,0.07,min(plank,1.0-plank)));
       if (u.groundDetail.w>0.5) { c*=0.92+0.14*noise(vec3f(uv.x*0.7,uv.y*16.0,floor(uv.y*2.5+0.5)*3.1)); }
     }
+    if(!polar550){
     if (u.groundDetail.w>0.5 && !stoneTop && u.arena.x<.5) {
       c*=0.9+0.2*noise(v.world*0.33)+0.07*(noise(v.world*7.3)-0.5);
       if (abs(n.y)<0.5) { c*=mix(0.8,1.0,smoothstep(0.0,0.9,v.world.y)); }
@@ -574,6 +678,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
     if(!stoneTop){c*=mix(0.72,1.0,smoothstep(0.,select(.045,.005,m>.15&&m<.4),edgeDist));}
     if(u.arena.x>.5 && abs(n.y)<.5){c*=mix(.82,1.,smoothstep(.0,.94,v.world.y));}
     c=paint530(c,n,v.world,u.eyeFog.xyz,m,edgeDist,ink,u.arena,dist533);
+    }
   }else{c=paint530(c,n,v.world,u.eyeFog.xyz,m,1.,ink,u.arena,dist533);}
   var result=shade(c,n,v.world,rounded);
   if(m>5.22 && m<5.5){
@@ -609,6 +714,16 @@ struct Sky { @builtin(position) clip: vec4f, @location(0) ndc: vec2f }
   let s=max(dot(ray,u.sunBrightness.xyz),0.0);
   col+=u.sunColorFlash.rgb*u.horizonSun.w*(smoothstep(0.99935,0.99965,s)*1.6+pow(s,64.0)*0.28+pow(s,7.0)*0.12);
   col=sky522(col,ray,u.sunBrightness.xyz,u.sunColorFlash.rgb,u.horizonSun.rgb);
+  // Thin auroral curtain above the terminal, strongest at night.
+  if(abs(fract(u.field.x)-.0625)<.007 && ray.y>.013 && u.climate.y>=0.){
+    var t=u.climate.x*.045;
+    var a=ray.x*2.3+ray.z*2.9;
+    var v=ray.y-.275-.08*sin(a*2.4+t)-.15*sin(a*.7-t);
+    var curtain=smoothstep(-.115,.041,v)*(1.-smoothstep(.008,.39,v));
+    var folds=.68+.32*n522(vec2f(5.2*a+t,.66*v));
+    col+=mix(vec3f(.012,.24,.18),vec3f(.135,.066,.261),smoothstep(.01,.31,v))*curtain*folds*(.55+u.climate.w);
+  }
+
   return vec4f(tone(col),1.0);
 }
 `;

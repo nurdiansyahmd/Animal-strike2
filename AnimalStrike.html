@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.49</title>
+    <title>Animal Strike · v5.50</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4423,12 +4423,13 @@
       <div class="castLine523"><button id="castHat523"></button><button id="castZoom523"></button><button id="castPick523"></button></div>
     </dialog>
     <script src="./src/render/character-meshes.js?v=523"></script>
-    <script src="./src/render/arena533.js?v=533"></script>
+    <script src="./src/render/arena533.js?v=550"></script>
     <script src="./src/nav547.js?v=549"></script>
     <script src="./src/wire548.js?v=549"></script>
-    <script src="./src/perf549.js?v=549"></script>
-    <script src="./src/render/culling539.js?v=549"></script>
+    <script src="./src/perf549.js?v=550"></script>
+    <script src="./src/render/culling539.js?v=550"></script>
     <script src="./src/maps/rise.js?v=549"></script>
+    <script src="./src/maps/icerush.js?v=550"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
 
@@ -5062,6 +5063,105 @@
 // The low bits of the stone material identify the edges facing solid geometry.
 // Straight world-space paving. The hardware filters all nine mip levels.
 // Explicit gradients are computed before the material branches.
+// IceRush, 1.52–1.96. World-space pigment is prefiltered by the existing ink atlas.
+// The material suffix of the floor stores four contact edges, not texture coordinates.
+vec3 ice550(vec3 base,vec3 p,vec3 normal,vec3 cp,vec3 localN,vec3 dim,vec4 wash,float m,float reach,float footprint) {
+  vec3 col=base;
+  if(p.x<26.1 && p.z>71.9 && p.z<94.1){
+    float strip=min(abs(p.x-10.63),min(abs(p.x-18.44),abs(p.x-23.25)));
+    float beam=(1.-smoothstep(5.,7.1,abs(p.z-83.)))/(1.0+.98*strip*strip+.4*p.y*p.y);
+    col*=vec3(1.21,1.047,.914);
+    col+=vec3(.252,.106,.019)*beam;
+  }
+  float nearK=1.0-smoothstep(12.0,43.0,reach);
+  float aa=clamp(footprint*0.48,0.002,0.14);
+  vec2 uv=cp.xy;
+  vec2 spanXY=dim.xy;
+  if(abs(localN.x)>.5){uv=cp.zy;spanXY=dim.zy;}
+  if(abs(localN.y)>.5){uv=cp.xz;spanXY=dim.xz;}
+  vec2 side=(vec2(0.5)-abs(uv))*spanXY;
+  float rim=min(side.x,side.y);
+  float soft=wash.g-.5;
+  float speck=(wash.b-.5)*nearK;
+  float along=uv.x*spanXY.x;
+  float up=uv.y*spanXY.y;
+  if(m<1.59 && normal.y>.95) {
+    float masks=floor(fract(m*25.0)*40.0+.5);
+    if(masks>17.0){masks=0.0;}
+    vec2 a=(cp.xz+.5)*dim.xz;
+    vec2 b=(.5-cp.xz)*dim.xz;
+    float edge=2.0;
+    if(fract(masks*.5)>.4){edge=min(edge,a.x);}
+    if(fract(floor(masks*.5)*.5)>.4){edge=min(edge,b.x);}
+    if(fract(floor(masks*.25)*.5)>.4){edge=min(edge,a.y);}
+    if(masks>7.5){edge=min(edge,b.y);}
+    float ao=1.0-smoothstep(.0,1.55,edge);
+    if(m<1.55){
+      float powder=n522(p.xz*.39+soft*.38);
+      float frost=smoothstep(.25,.83,powder+soft*.26+speck*.12);
+      // Soft drifts and swept, bluish patches along the cargo lanes.
+      float drift=smoothstep(.41,.76,powder*.63+.185+speck*.19+soft*.53);
+      col*=.91+.19*frost+.11*speck+.068*soft;
+      col=mix(col*vec3(.88,.932,.986),col*vec3(1.08,1.055,1.022),drift);
+      col+=vec3(.034,.025,.018)*(1.0-frost);
+      col*=1.0-.058*(1.0-smoothstep(.01,.23,abs(powder-.38)))*nearK;
+    }else{
+      vec2 seam=abs(fract(p.xz*.625+.5)-.5)*1.6;
+      float d=min(seam.x,seam.y);
+      float tile=(1.0-smoothstep(.002,.019+aa,d))*.23/(1.0+aa*31.0);
+      col*=1.0+.06*soft+.021*speck-tile*nearK;
+    }
+    if(m<1.55 && p.y>.04){return col;}
+    return col*mix(vec3(1.0),vec3(.46,.52,.66),max(wash.a,ao*.35));
+  }
+  float hi=smoothstep(-.5,.49,uv.y);
+  col*=.919+.135*hi+.047*soft+.021*speck;
+  if(m>1.62 && m<1.66){
+    col=mix(col*vec3(.33,.7,1.),vec3(.8,1.,.99),hi*.64+soft*.21+.12);
+    float facet=uv.x+uv.y*.43+soft*.18;
+    col*=.79+.27*smoothstep(-.44,.5,facet);
+    col+=vec3(.18,.24,.28)*(1.-smoothstep(.01,.1,abs(facet-.17)))*nearK;
+    col+=vec3(.24,.16,.042)*(1.-smoothstep(.015,.048+aa,rim));
+  }else if(m>1.66 && m<1.7){
+    float flute=abs(fract(along*2.6)-.5);
+    float stripe=smoothstep(.12,.2+aa,flute)-smoothstep(.29,.39+aa,flute)*.98;
+    col*=1.0-.156*stripe*nearK+.055*soft;
+    col*=.832+.168*smoothstep(.014,.32,rim);
+  }else if(m>1.7 && m<1.74){
+    float gleam=abs(uv.x-.37*uv.y+.19);
+    col=mix(col*.57,col*1.21,hi)+vec3(.224,.312,.38)*(.63*(1.-smoothstep(.02,.12,gleam))+.38*hi);
+  }else if(m>1.74 && m<1.78){
+    float stripe=abs(fract((along+.65*up)*2.32)-.5);
+    col*=mix(.53,.088+.912*smoothstep(.2-aa,.26+aa,stripe),nearK);
+  }else if(m>1.78 && m<1.82){
+    float s=abs(fract((along+spanXY.x*.5)*.25+.5)-.5)*4.;
+    float t=abs(fract(p.y*.4+.5)-.5)*2.5;
+    col*=1.-.24*(1.-smoothstep(.003,.023+aa,min(s,t)))*nearK/(1.+aa*28.);
+    col*=.86+.14*smoothstep(.0,1.7,p.y);
+  }else if(m>1.82 && m<1.86){
+    float vane=fract(up*5.2);
+    col*=1.-.36*(1.-smoothstep(.0,.28+aa,vane))*nearK;
+  }else if(m>1.86 && m<1.90){
+    col*=.94+.28*hi+.067*soft;
+    col+=vec3(.062,.132,.118)*(1.-smoothstep(.02,.38,rim));
+  }else if(m>1.90 && m<1.94){
+    // Twin mountain chevrons on the side of a freight module.
+    float x=abs(uv.x*spanXY.x)/max(.1,spanXY.y);
+    float g=abs(uv.y+.18);
+    float mark=abs(uv.y+.03+1.18*x);
+    float logo=(1.-smoothstep(.044,.055+aa*.21,mark))*(1.-smoothstep(.274,.286,g));
+    float second=abs(uv.y-.22+1.18*x);
+    logo+= (1.-smoothstep(.044,.055+aa*.21,second))*(1.-smoothstep(.14,.16,abs(uv.y-.11)));
+    col=mix(col,vec3(.962,.962,.928),clamp(logo,0.,1.));
+  }else if(m>1.94){
+    float glacier=hi+.18*soft+.09*speck+.077*sin(along*1.57);
+    col=mix(col*vec3(.46,.67,.88),vec3(.868,.932,1.),smoothstep(-.18,1.1,glacier));
+    col+=vec3(.087,.069,.056)*(1.0-smoothstep(.0,.46,rim));
+  }
+  float bevel=1.-smoothstep(.0,.034+aa*.26,rim);
+  col=mix(col,col*1.12+vec3(.043,.055,.076),bevel*nearK);
+  return col;
+}
 vec3 stone533(vec3 c,vec4 ink,vec3 lc,vec3 dim,float m,float dist){
  float edges=floor((m-2.1)*1000.+.51);
  vec2 a=(lc.xz+.5)*dim.xz;
@@ -5505,6 +5605,7 @@ void main(){
   if(m > 3.5){ o = vec4(c*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(mix(c,uFog,f*0.6)*uBright,1.0); return; }
   vec3 n = normalize(vNor);
+  bool polar550=m>1.505&&m<1.99&&abs(fract(uField.x)-.0625)<.007;
   bool stoneTop=m>2.08&&m<2.15&&n.y>.9;
   vec4 ink=vec4(.5);
   if(stoneTop){
@@ -5516,7 +5617,10 @@ void main(){
     ink=textureGrad(uInk,vec2(dot(u,vWorld),dot(v,vWorld))*.134,
        vec2(dot(u,dx533),dot(v,dx533))*.134,vec2(dot(u,dy533),dot(v,dy533))*.134);
   }
-  if(stoneTop){
+  if(polar550){
+    if(m<1.59 && n.y>.95)ink.a=textureGrad(uInk,vWorld.xz/160.,dx533.xz/160.,dy533.xz/160.).a;
+    c=ice550(c,vWorld,n,vLocal,vLN,vScale,ink,m,dist,max(length(dx533),length(dy533)));
+  }else if(stoneTop){
     c=stone533(c,ink,vLocal,vScale,m,dist);
   }else if(m>2.08 && m<2.49){
     if(m<2.25||m>2.295)c=riseSurface(c,vWorld,n,m);
@@ -5536,8 +5640,8 @@ void main(){
   if(fract(uField.x)>.1 && m>.4 && m<3.5 && e<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
     c+=vec3(.143,.121,.093)*(1.-smoothstep(.001,.036,e));
   }
-  if(stoneTop)e=1.;
-  c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
+  if(stoneTop||polar550)e=1.;
+  if(!polar550)c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
   c *= mix(0.7,1.0,smoothstep(0.0,0.045,e));
   float dif = max(dot(n,uLight),0.0);
   vec3 lit = c*(uLightCol*dif + mix(uGround,uAmb,n.y*0.5+0.5)) + c*uFlash;
@@ -6227,6 +6331,7 @@ void main(){
   bool smoothM = m > 4.5;
   if(smoothM)c=coat523(c,vLocal,vLN,m,dist);
   vec3 n = normalize(vNor);
+  bool polar550=m>1.505&&m<1.99&&abs(fract(uField.x)-.0625)<.007;
   bool stoneTop=m>2.08&&m<2.15&&n.y>.9;
   vec4 ink=vec4(.5);
   if(stoneTop){
@@ -6238,7 +6343,10 @@ void main(){
     ink=textureGrad(uInk,vec2(dot(u,vWorld),dot(v,vWorld))*.134,
        vec2(dot(u,dx533),dot(v,dx533))*.134,vec2(dot(u,dy533),dot(v,dy533))*.134);
   }
-  if(stoneTop){
+  if(polar550){
+    if(m<1.59 && n.y>.95)ink.a=textureGrad(uInk,vWorld.xz/160.,dx533.xz/160.,dy533.xz/160.).a;
+    c=ice550(c,vWorld,n,vLocal,vLN,vScale,ink,m,dist,max(length(dx533),length(dy533)));
+  }else if(stoneTop){
     c=stone533(c,ink,vLocal,vScale,m,dist);
   }else if(m>2.08 && m<2.49){
     if(m<2.25||m>2.295)c=riseSurface(c,vWorld,n,m);
@@ -6254,7 +6362,7 @@ void main(){
     float pl = fract(uv.y*2.5+0.5); c *= mix(0.78,1.0,smoothstep(0.0,0.07,min(pl,1.0-pl)));
     if(uDetail > 0.5){ float gr = vn(vec3(uv.x*0.7, uv.y*16.0, floor(uv.y*2.5+0.5)*3.1)); c *= 0.92 + 0.14*gr; }
   }
-  if(uDetail > 0.5 && !stoneTop && uArena.x<.5){
+  if(uDetail > 0.5 && !stoneTop && !polar550 && uArena.x<.5){
     float big = fbm(vWorld*0.33), fine = vn(vWorld*7.3);
     c *= 0.9 + 0.2*big + 0.07*(fine-0.5);                                 // weathering + grain
     if(abs(n.y) < 0.5) c *= mix(0.8, 1.0, smoothstep(0.0, 0.9, vWorld.y)); // grime / contact darkening at the base of walls
@@ -6264,8 +6372,8 @@ void main(){
   if(fract(uField.x)>.1 && m>.4 && m<3.5 && e<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
     c+=vec3(.143,.121,.093)*(1.-smoothstep(.001,.036,e));
   }
-  if(stoneTop)e=1.;
-  c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
+  if(stoneTop||polar550)e=1.;
+  if(!polar550)c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
   if(!smoothM) c *= mix(0.72,1.0,smoothstep(0.0,(m>.15&&m<.4)?.005:.045,e));
   if(uArena.x>.5 && !smoothM && abs(n.y)<.5)c*=mix(.82,1.,smoothstep(.0,.94,vWorld.y));
   float ndl = smoothM ? max((dot(n,uLight)+0.18)/1.18,0.0) : max(dot(n,uLight),0.0);
@@ -6370,6 +6478,16 @@ void main(){
   float s = max(dot(dir, uSun), 0.0);
   col += uSunCol*uSunK*(smoothstep(0.99935, 0.99965, s)*1.6 + pow(s, 64.0)*0.28 + pow(s, 7.0)*0.12);
   col=sky522(col,dir,uSun,uSunCol,uHor);
+  // Thin auroral curtain above the terminal, strongest at night.
+  if(abs(fract(uField.x)-.0625)<.007 && dir.y>.013 && uClimate.y>=0.){
+    float t=uClimate.x*.045;
+    float a=dir.x*2.3+dir.z*2.9;
+    float v=dir.y-.275-.08*sin(a*2.4+t)-.15*sin(a*.7-t);
+    float curtain=smoothstep(-.115,.041,v)*(1.-smoothstep(.008,.39,v));
+    float folds=.68+.32*n522(vec2(5.2*a+t,.66*v));
+    col+=mix(vec3(.012,.24,.18),vec3(.135,.066,.261),smoothstep(.01,.31,v))*curtain*folds*(.55+uClimate.w);
+  }
+
   o = vec4(tone(col)*uBright, 1.0);
 }`;
         // ---- bloom: only emissive surfaces (neon, muzzle flash, fire, explosions, lamps) glow ----
@@ -7140,7 +7258,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=549").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=550").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -7871,7 +7989,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.49"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.50"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -10104,6 +10222,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       const Rise524=createRise524();
       THEMES.rise=Rise524.theme;
       MAPS.push(Rise524.def);
+      THEMES.icerush=IceRush550.theme;
+      MAPS.push(IceRush550.def);
       const mapModeOk = (i, mode) =>
         Number.isInteger(i) &&
         !!MAPS[i] &&
@@ -10513,6 +10633,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const def = MAPS[idx];
         const th = THEMES[def.theme];
         W.theme = th;
+        W.terrain550 = def === IceRush550.def ? IceRush550 : def === Rise524.def ? Rise524 : null;
         W.themeKey = def.theme; // v5.10: surface materials
         W.mapName = def.name;
         Renderer.selectOceanliner?.(!!def.oceanliner);
@@ -11021,7 +11142,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           );
         W.siteAC = cen(W.siteA);
         W.siteBC = cen(W.siteB);
-        if(Rise524.active())Rise524.install();
+        if(W.terrain550)W.terrain550.install();
         buildStatic();
         buildRadar();
       }
@@ -11096,7 +11217,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       function groundAt(a) {
         const r = RADIUS * 0.75;
-        const rise=Rise524.active();
+        const rise=W.terrain550;
         let g = rise?-50:0;
         const x0 = cellOf(a.x - r),
           x1 = cellOf(a.x + r),
@@ -11115,9 +11236,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
             // v5.3 roof guard: wall tops, railings and roofs above the upper floor are never standable
             if(rise){
-              if(Rise524.level[i]<0)continue;
-              if(Rise524.level[i]<=a.y+allow)g=Math.max(g,Rise524.level[i]);
-              if(hgt>Rise524.level[i]+3.1)continue;
+              if(W.terrain550.level[i]<0)continue;
+              if(W.terrain550.level[i]<=a.y+allow)g=Math.max(g,W.terrain550.level[i]);
+              if(hgt>W.terrain550.level[i]+3.1)continue;
             }else if (hgt > ROOF_LIM && hgt < 20) continue;
             if (hgt > 20 || hgt > a.y + allow) {
               // second box (window sill tops etc.)
@@ -11381,7 +11502,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         let best = maxT,
           bn = [0, 1, 0],
           bc = -2; // v5.10: which cell was hit (-1 = ground, -2 = nothing)
-        if (dy < -1e-6 && !Rise524.active()) {
+        if (dy < -1e-6 && !W.terrain550) {
           const tg = -oy / dy;
           if (tg < best) {
             best = tg;
@@ -11423,7 +11544,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               }
             }
             if (hitCell) break;
-          } else if (hgt > 0 || (hgt===0 && Rise524.active())) {
+          } else if (hgt > 0 || (hgt===0 && W.terrain550)) {
             const mx = cx * CS + CS / 2,
               mz = cz * CS + CS / 2;
             let hitCell = false;
@@ -11448,7 +11569,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               hitCell = true;
             }
             if(Rise524.active()&&(W.hex[i]<1||W.hez[i]<1)&&dy<0){
-              const depth=(Rise524.level[i]-oy)/dy;
+              const depth=(W.terrain550.level[i]-oy)/dy;
               if(depth>=0&&depth<best&&Math.abs(ox+dx*depth-mx)<=1&&Math.abs(oz+dz*depth-mz)<=1){
                 best=depth;bn=[0,1,0];bc=i;hitCell=true;
               }
@@ -11503,7 +11624,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         return rayWorld(x0, y0, z0, dx / d, dy / d, dz / d, d) >= d - 0.05;
       }
       function clearLine(x0, z0, x1, z1) {
-        if(Rise524.active()&&!Rise524.route(x0,z0,x1,z1))return false;
+        if(W.terrain550&&!W.terrain550.route(x0,z0,x1,z1))return false;
         const dx = x1 - x0,
           dz = z1 - z0,
           d = Math.hypot(dx, dz);
@@ -11554,7 +11675,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           s = best;
         }
         Perf549.stats.searches++;
-        const ids=Nav547.route(W.walk,w,Rise524.active()?Rise524.level:null,s,g);
+        const ids=Nav547.route(W.walk,w,W.terrain550?W.terrain550.level:null,s,g);
         return Jobs547.points(ids,gx,gz,w);
       }
       function randomReachable(nearX, nearZ, radius) {
@@ -12454,7 +12575,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const w = W.w,
           h = W.h;
         const LT = (W.lights = []);
-        if(Rise524.active()){Rise524.staticWorld(b);Renderer.commitStatic();return;}
+        if(W.terrain550){W.terrain550.staticWorld(b);Renderer.commitStatic();return;}
          // point-light candidates (neon, lit windows, headlights, site signs)
         Perf549.floors(b,w,h,th);
         b.box(
@@ -13029,7 +13150,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           W.radarImg = null;
           return;
         }
-        if(Rise524.active()){Rise524.map(x);W.radarImg=c;return;}
+        if(W.terrain550){W.terrain550.map(x);W.radarImg=c;return;}
         for (let z = 0; z < W.h; z++)
           for (let xx = 0; xx < W.w; xx++) {
             const ch = W.ch[cellIdx(xx, z)];
@@ -17194,7 +17315,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.spawnTime = G.time;
         a.x = x;
         a.z = z;
-        a.py=a.y=Rise524.active()?Math.max(0,Rise524.at(x,z)):0;
+        a.py=a.y=W.terrain550?Math.max(0,W.terrain550.at(x,z)):0;
         a.riseSafe=null;a.riseKey=false;a.riseFire=0;
         a.adjust528=null;a.view528=null;
         Feel525.reset(a);
@@ -17456,6 +17577,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         mart: ["stone", "stone"],
         feedworks: ["stone", "stone"],
         rise:["stone","stone"],
+        icerush:["snow","metal"],
       };
       function gfThemeMat(i) {
         const t = GF_MAT_THEME[W.themeKey];
@@ -17470,7 +17592,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (inB(cx, cz) && W.ch[cellIdx(cx, cz)] === "w") return "water";
           return gfThemeMat(0);
         }
-        if(Rise524.active())return Rise524.material(cell);
+        if(W.terrain550)return W.terrain550.material(cell);
         return GF_MAT_TILE[W.ch[cell]] || gfThemeMat(1);
       }
       // material under an actor's feet
@@ -17478,7 +17600,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const cx = cellOf(a.x),
           cz = cellOf(a.z);
         if (!inB(cx, cz)) return gfThemeMat(0);
-        if(Rise524.active())return Rise524.material(cellIdx(cx,cz));
+        if(W.terrain550)return W.terrain550.material(cellIdx(cx,cz));
         const ch = W.ch[cellIdx(cx, cz)];
         if (a.y < 0.2) return ch === "w" ? "water" : gfThemeMat(0);
         return GF_MAT_TILE[ch] || gfThemeMat(1);
@@ -17499,7 +17621,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       };
       // bullet impact: particles + sound per surface (+ bullet hole on hard surfaces)
       function gfImpact(x, y, z, nx, ny, nz, decalOk, cell) {
-        const m = (y<0.12||W.themeKey==="rise") && cell!==-2 && Env522.surface(x,z,y) ? "water" : gfMatAt(x,y,z,cell);
+        const m = (y<0.12||W.terrain550) && cell!==-2 && Env522.surface(x,z,y) ? "water" : gfMatAt(x,y,z,cell);
         if (m) Env522.impact(x,y,z,m);
         if (!m) return;
         const D = GF_IMP[m],
@@ -17980,14 +18102,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       }
       /* ---------- v3.1 bullets: hitscan or projectile, limb hits, falloff, wall penetration ---------- */
       function solidAt(x, y, z) {
-        if (y <= 0 && !Rise524.active()) return true;
+        if (y <= 0 && !W.terrain550) return true;
         const cx = cellOf(x),
           cz = cellOf(z);
         if (!inB(cx, cz)) return false;
         const i = cellIdx(cx, cz),
           mx = cx * CS + CS / 2,
           mz = cz * CS + CS / 2;
-        if(Rise524.active()&&Rise524.level[i]>=0&&y<=Rise524.level[i])return true;
+        if(W.terrain550&&W.terrain550.level[i]>=0&&y<=W.terrain550.level[i])return true;
         const sbx = W.shot && W.shot[i]; // v5.9.2
         if (sbx) {
           for (const sb of sbx) if (inOBB(x, y, z, sb)) return true;
@@ -19891,7 +20013,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if(!inB(cx,cz)) return 0;
           const i=cellIdx(cx,cz);
           if(Math.abs(x-(cx+.5)*CS)>W.hex[i] || Math.abs(z-(cz+.5)*CS)>W.hez[i]) return 0;
-          const h=W.hm[i],h2=W.hi2[i],top=Math.min(Rise524.active()?11:ROOF_LIM,limit);
+          const h=W.hm[i],h2=W.hi2[i],top=Math.min(W.terrain550?11:ROOF_LIM,limit);
           return Math.max(h<=top?h:0,h2<=top?h2:0);
         }
         function clear(a,x,y,z) {
@@ -19933,7 +20055,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if(Math.abs(x-(cx+.5)*CS)>W.hex[i] || Math.abs(z-(cz+.5)*CS)>W.hez[i]) continue;
             const h=W.hm[i];
             if(h<=a.y+.05) continue;
-            if(W.step[i] || W.lo[i]>a.y+.04 || h-a.y<=STEP_UP || h-a.y>1.32 || h>(Rise524.active()?11:ROOF_LIM)) return null;
+            if(W.step[i] || W.lo[i]>a.y+.04 || h-a.y<=STEP_UP || h-a.y>1.32 || h>(W.terrain550?11:ROOF_LIM)) return null;
             near=d;top=h;break;
           }
           if(!near) return null;
@@ -20608,7 +20730,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (a.onGround && a.y > g + 0.001) a.y = g;
         if (!a.onGround && a.y <= g + 0.001) a.onGround = true;
         if (a.onGround && !wasGround) a.landT = G.time; // v5.1 hop window starts on touchdown
-        if (!Rise524.active() && a.y > ROOF_LIM + 0.2 && a.onGround) {
+        if (!W.terrain550 && a.y > ROOF_LIM + 0.2 && a.onGround) {
           // v5.3 roof guard: standing above the upper floor → slide off toward the nearest open cell
           const cx = cellOf(a.x),
             cz = cellOf(a.z);
@@ -24094,7 +24216,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           recent.push({x,z,time});
         }
         function safeCell(x,z){
-          if(Rise524.active())return Rise524.safeCell(x,z);
+          if(W.terrain550)return W.terrain550.safeCell(x,z);
           if(!walkableXZ(x,z))return false;
           const i=cellIdx(cellOf(x),cellOf(z));
           if(!W.reach[i] || W.step[i])return false;
@@ -24104,7 +24226,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return Math.abs(probe.x-x)+Math.abs(probe.z-z)<.001;
         }
         function hazard(x,z){
-          const floor=Rise524.active()?Rise524.at(x,z):0;
+          const floor=W.terrain550?W.terrain550.at(x,z):0;
           for(const f of FX.areas){
             if(!["fire","toxic","poop"].includes(f.type) || f.age>=f.dur || Math.abs(f.y-floor)>3)continue;
             if((f.x-x)**2+(f.z-z)**2<(f.r+1)**2)return true;
@@ -24118,7 +24240,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         function score(a,x,z){
           let nearest=60,visible=0,watched=0,near=0,density=0,occupied=false;
           const hot=hazard(x,z);
-          const floor=Rise524.active()?Rise524.at(x,z):0;
+          const floor=W.terrain550?W.terrain550.at(x,z):0;
           for(const t of G.actors){
             if(t===a || !t.alive || Math.abs(t.y-floor)>7)continue;
             const dx=x-t.x,dz=z-t.z,d=Math.hypot(dx,dz);
@@ -26153,6 +26275,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const defaults = {
           dust: "clear",
           rise: "clear",
+          icerush: "snow",
           docks: "rain",
           jungle: "fog",
           snow: "snow",
@@ -26241,10 +26364,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         const poolY = () => (zone === "mart" ? 0.022 : 0.012);
         function waterY(x, z) {
-          return W.ch?.[cell(x, z)] === "w" ? -0.077 : poolY()+(zone==="rise"?Rise524.at(x,z):0);
+          return W.ch?.[cell(x, z)] === "w" ? -0.077 : poolY()+(W.terrain550?W.terrain550.at(x,z):0);
         }
         function surface(x, z, y = 0) {
-          if(zone==="rise")y-=Rise524.at(x,z);
+          if(W.terrain550)y-=W.terrain550.at(x,z);
           if (!grid || grid !== W.ch || y > 0.115 || y < -0.25) return false;
           const i = cell(x, z);
           if (i < 0) return false;
@@ -26271,7 +26394,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               h = hash(i + 4821);
             if ("Ppb".includes(c)) flora.push({ i, x, z, k: c, h, press: 0, kick: 0 });
             if (zone === "feedworks" && c === "%") stations.push({ x, z, id: i });
-            if (!W.walk[i] || (zone==="rise"? !Rise524.safeCell(x,z) : W.hm[i]>0.01) || roof(i,x,z))continue;
+            if (!W.walk[i] || (W.terrain550? !W.terrain550.safeCell(x,z) : W.hm[i]>0.01) || roof(i,x,z))continue;
             if (r < 0.175) {
               const p = {
                 i,
@@ -26352,9 +26475,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 : zone === "docks" || zone === "rise"
                   ? "sunset"
                   : "default";
-          const weather =
+          let weather =
             request === "dynamic" ? mix(fronts[wx], fronts[pick(interval + 1)], blend) : fronts[wx];
           skyOff = !!base.indoor || zone === "library";
+          if(zone==="icerush"&&wx==="snow"&&request!=="dynamic")weather=[.38,0,.62,.095,0];
           rain = skyOff ? 0 : weather[1];
           flakes = skyOff ? 0 : weather[2];
           storm = skyOff ? 0 : weather[4];
@@ -26362,7 +26486,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           wind = 0.72 + 0.34 * Math.sin(t * 0.53) + 0.19 * Math.cos(0.91 * t) + rain * 0.95;
           const night = time === "night" || (time === "default" && base.sky2 === "stars");
           climate.set([t % 32768, S.skyDecor && !skyOff ? weather[0] : -1, wet, night ? 1 : 0]);
-          field.set([q+(zone==="rise"&&S.palette530!==false&&S.style529!==false?.25:0), wind * 0.86, wind * (0.38 + Math.sin(0.12 * t) * 0.33), rain]);
+          field.set([q+(zone==="icerush"?.0625:zone==="rise"&&S.palette530!==false&&S.style529!==false?.25:0), wind * 0.86, wind * (0.38 + Math.sin(0.12 * t) * 0.33), rain]);
           for (const p of pools) p.k = unit((wet - p.start) * 3.8);
           if (skyOff) return Arena533.grade(base,zone,W.mapName,night);
           const th = { ...base },
@@ -26655,7 +26779,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const k = big ? 1.52 : 1;
           emit533("blast",x,y,z,k,flare533);
           impulse(x, z, 5 * k, 2);
-          const baseY=zone==="rise"?Rise524.at(x,z):0;
+          const baseY=W.terrain550?W.terrain550.at(x,z):0;
           if (y-baseY < 2 && surface(x,z,baseY)) splash(x,z,3*k);
           if (y-baseY < 2) {
             for (let j = 0; j < 6 + q * 4; j++) {
@@ -26785,7 +26909,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               actors.delete(a);
               continue;
             }
-            const on = !!a.onGround && Math.abs(a.y-(zone==="rise"?Rise524.at(a.x,a.z):0)) < 0.12;
+            const on = !!a.onGround && Math.abs(a.y-(W.terrain550?W.terrain550.at(a.x,a.z):0)) < 0.12;
             let f = actors.get(a);
             if (!f || f.life !== a.spawnSeq || Math.hypot(a.x - f.x, a.z - f.z) > 3.5) {
               f = { life: a.spawnSeq, x: a.x, z: a.z, stride: 0, side: 1, on, air: 0 };
@@ -27085,7 +27209,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 sprite(14, x, y, z, s, s, snow, 0.62 + d * 0.35, cam[3], cam[4], d * 6 + t * 0.71);
               } else {
                 sprite(13, x, y, z, 0.013 + 0.008 * e, 0.22 + 0.36 * d, water, 0.32 + 0.24 * c, cam[3], 0);
-                if (q > 0 && y - ground < 0.56 && (ground < 0.1 || (zone==="rise" && W.walk[id])) && sq(x,z)<100) {
+                if (q > 0 && y - ground < 0.56 && (ground < 0.1 || (W.terrain550 && W.walk[id])) && sq(x,z)<100) {
                   const v = (y - ground) / 0.56;
                   sprite(
                     16,
@@ -27456,6 +27580,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             cam[0]=64+Math.sin(t*.084)*31;cam[1]=44+3*Math.cos(t*.11);cam[2]=122+Math.cos(t*.084)*8;
             cam[3]=faceYawToward(cam[0],cam[2],64,62);cam[4]=-.457;
           }
+          if(W.terrain550===IceRush550) {
+            cam=[112+3.8*Math.sin(.085*t),11+.82*Math.sin(.17*t),111,0,-.39,0];
+            cam[3]=faceYawToward(cam[0],cam[2],126,94);
+          }
           if(Cull539.state.pose) cam=Cull539.state.pose;
           G.camPos = [cam[0], cam[1], cam[2]];
         } else cam = cameraSetup();
@@ -27593,7 +27721,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const t = G.time;
         for (const it of W.items) {
           if (!it.active) continue;
-          const bottom=Rise524.active()?Rise524.at(it.x,it.z):0, y = bottom+0.55 + Math.sin(t * 2 + it.x) * 0.08,
+          const bottom=W.terrain550?W.terrain550.at(it.x,it.z):0, y = bottom+0.55 + Math.sin(t * 2 + it.x) * 0.08,
             r = t * 1.5 + it.z;
           if (it.type === "medkit") {
             b.box(it.x, y, it.z, 0.5, 0.36, 0.36, [0.95, 0.95, 0.95], 0, r);
@@ -28256,7 +28384,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                     ? "You were eaten… you revive when the wave is cleared"
                     : "You were eaten…";
           }
-          Rise524.hud(P);
+          if(W.terrain550===IceRush550){
+            const focus=G.spectating||P;
+            const place=IceRush550.label(focus.x,focus.z);
+            if($("riseLabel").textContent!==place)$("riseLabel").textContent=place;
+          }else Rise524.hud(P);
           if(P.alive&&Rise524.active()&&!prog)hint=Rise524.hint(P)||hint;
           if (!hint && P.alive) hint = ZD.hint(P);
           if (!hint && P.alive && isThrow(P.cur))
@@ -39927,6 +40059,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.50",title:"IceRush · Arctic terminal",date:"2026-12-21",items:[
+          "New Bomb, Team Deathmatch and Free for All arena. Take the north or south station and fight through the frozen fountain.",
+          "A · Reactor hall with a raised gallery. B · Cargo stacks, a gantry crane and the upper drop. Check the map for 24 callouts.",
+          "Snow, ice, painted alloy and ceramic panels with filtered surface detail on WebGL 2 and WebGPU."
+        ]},
         {v:"5.49",title:"Adaptive workload",date:"2026-12-21",items:["Adjust noncritical updates when frame times rise."]},
         {v:"5.48",title:"Network",date:"2026-12-21",items:["Compact binary snapshots with full keyframes and JSON fallback."]},
         {v:"5.47",title:"Navigation",date:"2026-12-21",items:["Run route requests on a worker with a local fallback."]},
@@ -42250,7 +42387,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
           x.imageSmoothingEnabled = false;
           x.drawImage(img, ox, oy, img.width * sc, img.height * sc);
-          if(Rise524.active())Rise524.labels(x,ox,oy,k);
+          if(W.terrain550)W.terrain550.labels(x,ox,oy,k);
           const dot = (px, pz, col, r) => {
             x.fillStyle = col;
             x.beginPath();
@@ -44097,7 +44234,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.49</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.50</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -44148,7 +44285,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.49-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.50-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -44206,7 +44343,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.49]', type, e);
+            console.warn('[AnimalStrike v5.50]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -44262,7 +44399,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.49', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.50', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

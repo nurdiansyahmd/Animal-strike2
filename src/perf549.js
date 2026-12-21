@@ -384,7 +384,7 @@ const Jobs547 = (() => {
           version,
           w: W.w,
           walk: grid,
-          level: Rise524.active() ? Rise524.level : null,
+          level: W.terrain550?.level ?? null,
         });
       }
       return true;
