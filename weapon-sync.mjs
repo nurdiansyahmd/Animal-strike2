@@ -147,7 +147,7 @@ export async function loadAllConfigs(){
  console.info('[Weapon GLB] Config → file:',Object.keys(file).join(', ')||'-','| database:',Object.keys(db).join(', ')||'-');
  return {version:1,items};
 }
-export function makeWeaponRuntime(T){
+export function makeWeaponRuntime(T,finish){
  const world=new T.Scene(), vm=new T.Scene();
  // Lampu per scene. Three.js r155+ tidak lagi mengalikan lampu dengan π,
  // jadi intensitas di bawah memakai skala π agar 1.0 = terang penuh seperti shader game.
@@ -275,6 +275,8 @@ export function makeWeaponRuntime(T){
     const model=buildModel(T,a,e.length);root.add(model);scene.add(root);
     slot=pool[k][i]={id,asset:a,root,model};
    }
+   // Clones share the asset materials. Apply the finish to the source once.
+   finish?.(a,true);
    let p=pose;
    if(isPOV&&e.poses.ads&&ads>0){const t=Math.min(1,ads),b=e.poses.ads,lerp=(x,y)=>x+(y-x)*t;p={position:p.position.map((n,j)=>lerp(n,b.position[j])),rotation:p.rotation.map((n,j)=>n+(((b.rotation[j]-n+540)%360+360)%360-180)*t),scale:lerp(p.scale,b.scale)};}
    applyPose(T,slot.model,e,p);slot.root.matrix.fromArray(base);slot.root.matrixWorldNeedsUpdate=true;slot.root.visible=true;used[k]++;return true;

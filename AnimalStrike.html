@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.29</title>
+    <title>Animal Strike · v5.33</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4423,7 +4423,8 @@
       <div class="castLine523"><button id="castHat523"></button><button id="castZoom523"></button><button id="castPick523"></button></div>
     </dialog>
     <script src="./src/render/character-meshes.js?v=523"></script>
-    <script src="./src/maps/rise.js?v=529"></script>
+    <script src="./src/render/arena533.js?v=533"></script>
+    <script src="./src/maps/rise.js?v=533"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
 
@@ -5055,35 +5056,66 @@
    ===================================================================== */
       const riseSurface524 = `// v5.29 · A quarter step in the quality channel selects the Rise palette.
 // The low bits of the stone material identify the edges facing solid geometry.
+// Straight world-space paving. The hardware filters all nine mip levels.
+// Explicit gradients are computed before the material branches.
+vec3 stone533(vec3 c,vec4 ink,vec3 lc,vec3 dim,float m,float dist){
+ float edges=floor((m-2.1)*1000.+.51);
+ vec2 a=(lc.xz+.5)*dim.xz;
+ vec2 b=(.5-lc.xz)*dim.xz;
+ float d=2.;
+ if(fract(edges*.5)>.45){d=min(d,a.x);}
+ if(fract(floor(edges*.5)*.5)>.45){d=min(d,b.x);}
+ if(fract(floor(edges*.25)*.5)>.45){d=min(d,a.y);}
+ if(edges>7.5){d=min(d,b.y);}
+ float ao=1.-smoothstep(.03,1.16,d);
+ float detail=1.-smoothstep(8.,29.,dist);
+ float stone=mix(.74,ink.r,detail);
+ vec3 rock=mix(c,vec3(.595,.594,.632),.48)*stone*1.17;
+ rock*=mix(vec3(.938,.97,1.044),vec3(1.04,1.018,.956),ink.g);
+ return rock*mix(vec3(1.),vec3(.57,.65,.78),ao);
+}
+// Low-frequency brush colour shared by architectural materials.
+// Keep sky, effects, and optical glass separate from colour grading.
+vec3 paint530(vec3 sourceColor,vec3 n,vec3 p,vec3 eye,float m,float edge,vec4 brush,vec4 style,float depth){
+ vec3 c=sourceColor;
+ if(m>4.5){
+   if(style.z>.5){
+     float rim=1.-max(0.,dot(n,normalize(eye-p)));
+     float band=smoothstep(-.32,.43,n.y*.84-n.x*.33);
+     c*=.896+.182*band;
+     c+=vec3(.106,.148,.174)*rim*rim*smoothstep(.1,.71,rim);
+   }
+   return c;
+ }
+ if(m>.15 && m<.4){
+   if(style.z>.5){
+     float edgeLight=1.-smoothstep(.0001,.004,edge);
+     float sheen=smoothstep(.65,.93,dot(n,normalize(vec3(-.47,.85,.35))));
+     c=c*vec3(.973,1.,1.035)+vec3(.036,.052,.073)*(sheen+edgeLight*.92);
+   }
+   return c;
+ }
+ if(style.x<.5 || (m>=2.08 && m<2.15)){return c;}
+ float face=smoothstep(-.56,.45,n.y+n.z*.24-n.x*.17);
+ float nearPaint=1.-smoothstep(9.,34.,depth);
+ float mark=mix(brush.g,brush.b,.28*nearPaint);
+ float strokeMask=smoothstep(.42,.45,mark)+smoothstep(.63,.66,mark)-1.;
+ float tint=dot(c,vec3(.26,.62,.12));
+ vec3 wash=mix(vec3(tint),c,1.085);
+ wash*=mix(vec3(.893,.938,1.021),vec3(1.025,1.012,.979),face);
+ wash*=1.+.061*(mark-.5)+.028*strokeMask;
+ if(m<2.08 || m>2.49){
+    float bevel=(1.-smoothstep(.001,.026,edge))*nearPaint;
+    wash+=vec3(.079,.066,.043)*bevel*(.33+.67*face);
+ }
+ return max(vec3(0.),wash);
+}
 vec3 glaze529(vec3 base,vec3 p,vec3 n,vec3 lc,vec3 dim,float m,float quality,float dist){
   vec3 c=base;
   vec2 uv=p.xz;
   if(abs(n.x)>.59){uv=p.zy;}else if(abs(n.z)>.59){uv=p.xy;}
   float nearDetail=(1.-smoothstep(14.,49.,dist))*smoothstep(.25,1.24,quality);
-  if(m<2.15 && n.y>.9){
-    float edges=floor((m-2.1)*1000.+.51);
-    vec2 leftSide=(lc.xz+.5)*dim.xz;
-    vec2 rightSide=(.5-lc.xz)*dim.xz;
-    float separation=1.5;
-    if(fract(edges*.5)>.45){separation=min(separation,leftSide.x);}
-    if(fract(floor(edges*.5)*.5)>.45){separation=min(separation,rightSide.x);}
-    if(fract(floor(edges*.25)*.5)>.45){separation=min(separation,leftSide.y);}
-    if(edges>7.5){separation=min(separation,rightSide.y);}
-    float ao=1.-smoothstep(.012,1.08,separation);
-    float wide=n522(uv*.35);
-    c=mix(c,vec3(.745,.717,.72),.16);
-    c*=mix(vec3(.947,.975,1.08),vec3(1.074,1.033,.966),wide);
-    c*=mix(vec3(1.),vec3(.57,.66,.792),ao);
-    if(nearDetail>.01){
-      vec2 block=uv*vec2(1.79,3.2);
-      block+=.032*vec2(n522(uv*3.4),n522(uv*4.1));
-      block.x+=floor(block.y)*.5;
-      vec2 tile=fract(block);
-      float lip=(1.-smoothstep(.065,.18,min(tile.x,tile.y)))*smoothstep(.02,.087,min(tile.x,tile.y));
-      float tint=h522(floor(block));
-      c+=nearDetail*(vec3(.13,.11,.08)*lip+vec3(.072,.029,-.048)*(tint-.52));
-    }
-  }else if(m<2.25){
+  if(m<2.25){
     vec2 grain=uv*vec2(.48,1.81);
     float wash=n522(uv*.39);
     float stroke=n522(grain+vec2(.0,uv.x*.33));
@@ -5140,7 +5172,7 @@ vec3 riseSurface(vec3 col,vec3 p,vec3 normal,float m){
   vec2 uv=p.xz;
   if(abs(normal.x)>0.59){uv=p.zy;}
   else if(abs(normal.z)>0.59){uv=p.xy;}
-  if(m<2.15 || (m>2.35 && m<2.45)){
+  if(m>2.35 && m<2.45){
     vec2 tile=uv*vec2(1.79,3.2);
     if(m>2.35){tile=uv*vec2(1.24,2.84);}
     tile+=0.032*vec2(n522(uv*3.4),n522(uv*4.1));
@@ -5292,12 +5324,49 @@ vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 ligh
     vec2 smokeUV = p.xz*1.6+p.xy*0.79+vec2(t*0.12,-t*0.31);
     float depth522 = fb522(smokeUV+fb522(smokeUV*0.73));
     float fill522 = 0.57+0.69*depth522+0.05*face.y;
+    if(uArena.y>.5){
+      fill522=mix(fill522,.712+.225*smoothstep(.345,.46,depth522)+.18*smoothstep(.608,.708,depth522),.63);
+      rgb*=mix(vec3(.775,.847,1.048),vec3(1.1,1.043,.926),smoothstep(.14,.86,depth522+.143*face.y));
+    }
     return vec4(mix(rgb*fill522*(ambient*0.78+sun*0.54+0.1),fog,mist)*bright,1.0);
   }
   if(abs(face.z)<0.9) {discard;}
   vec2 q = local522.xy*2.0;
   float rad = length(q);
   float alpha = opacity;
+  if(kind>19.5){
+    if(rad>1.){discard;}
+    float axis=min(abs(q.x),abs(q.y));
+    if(kind<20.5){
+      // A short expanding pressure front, with a hot inner lip.
+      float band=1.-smoothstep(.014,.097,abs(rad-.826));
+      alpha*=.82*band+.23*(1.-smoothstep(.56,.84,rad));
+      rgb=mix(rgb,vec3(1.,.957,.715),band*.68);
+    }else if(kind<21.5){
+      float cut=abs(q.x*q.y)*2.;
+      float ring=1.-smoothstep(.016,.063,abs(rad-.77));
+      float orbit=smoothstep(.32,.51,cut);
+      float ticks=(1.-smoothstep(.022,.049,axis))*smoothstep(.53,.72,rad);
+      alpha*=(ring*(.38+.62*orbit)+ticks)*(1.-smoothstep(.84,1.,rad));
+      rgb+=.32*ticks;
+    }else if(kind<22.5){
+      float weave=abs(abs(q.x)-abs(q.y));
+      float spine=1.-smoothstep(.01,.11,axis);
+      float rays=1.-smoothstep(.03,.125,weave);
+      float star=max(spine,rays*.58)*(1.-rad);
+      alpha*=max(star,1.-smoothstep(.02,.42,rad));
+      rgb+=.68*(1.-smoothstep(.04,.36,rad));
+    }else{
+      float ray=1.-smoothstep(0.,.126,axis);
+      float hot=1.-smoothstep(.077,.41,rad);
+      float flare=hot+ray*(1.-rad);
+      if(flare<.072){discard;}
+      rgb=mix(vec3(1.,.327,.059),vec3(1.,.979,.762),min(1.,flare));
+      alpha*=smoothstep(.055,.31,flare);
+    }
+    if(alpha<.01){discard;}
+    return vec4(mix(rgb,fog,mist)*bright,alpha);
+  }
   if(kind<12.5) {
     if(rad>1.0){discard;}
     vec2 uv = q*1.8+vec2(t*0.11,-t*0.24)+tint.rgb.xy*18.3;
@@ -5317,6 +5386,9 @@ vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 ligh
       alpha=max(alpha,opacity*(1.0-transmit));
     }
     rgb*=scatter*(ambient*0.75+sun*0.55+0.12);
+    if(uArena.y>.5&&kind<10.5){
+      rgb+=vec3(.085,.098,.132)*smoothstep(.23,.68,rad)*smoothstep(.08,.68,q.y+.28);
+    }
     if(kind>11.5) {
       float tongues = n522(q*vec2(4.1,1.65)+vec2(t*0.36,-t*2.3));
       float flame = clamp((1.0-rad)*1.13+n*0.38-q.y*0.16+0.48*(tongues-0.5),0.0,1.0);
@@ -5409,6 +5481,7 @@ void main(){
         const FS = `#version 300 es
 precision highp float;
 in vec3 vNor; in vec3 vWorld; in vec4 vCol; in vec3 vLocal; in vec3 vScale; in vec3 vLN;
+uniform vec4 uArena; uniform highp sampler2D uInk;
 uniform vec3 uLight, uLightCol, uAmb, uGround, uFog, uCam; uniform float uFogD, uFlash, uBright;
 out vec4 o;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
@@ -5418,6 +5491,7 @@ ${riseSurface524}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-dist*uFogD),0.0,1.0);
+  vec3 dx533=dFdx(vWorld), dy533=dFdy(vWorld);
   if (m < -0.5) {o=env522(vWorld,vLocal,vLN,vCol,uCam,uFog,uLight,uLightCol,uAmb,f,uBright);return;}
   if(m > 6.9 && m < 7.5){ o = vec4(c*uBright, clamp((m - 7.0)/0.4, 0.0, 1.0)); return; }   // v5.3 light beam (laser)
   if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
@@ -5427,7 +5501,20 @@ void main(){
   if(m > 3.5){ o = vec4(c*uBright,1.0); return; }
   if(m > 0.5 && m < 1.5){ o = vec4(mix(c,uFog,f*0.6)*uBright,1.0); return; }
   vec3 n = normalize(vNor);
-  if(m>2.08 && m<2.49){
+  bool stoneTop=m>2.08&&m<2.15&&n.y>.9;
+  vec4 ink=vec4(.5);
+  if(stoneTop){
+    vec2 uvScale=vec2(1./5.76,1./5.16);
+    ink=textureGrad(uInk,vWorld.xz*uvScale,dx533.xz*uvScale,dy533.xz*uvScale);
+  }else if(uArena.x>.5&&m<3.5){
+    vec3 u=abs(n.y)>.56?vec3(1,0,0):abs(n.x)>.56?vec3(0,0,1):vec3(1,0,0);
+    vec3 v=abs(n.y)>.56?vec3(0,0,1):vec3(0,1,0);
+    ink=textureGrad(uInk,vec2(dot(u,vWorld),dot(v,vWorld))*.134,
+       vec2(dot(u,dx533),dot(v,dx533))*.134,vec2(dot(u,dy533),dot(v,dy533))*.134);
+  }
+  if(stoneTop){
+    c=stone533(c,ink,vLocal,vScale,m,dist);
+  }else if(m>2.08 && m<2.49){
     if(m<2.25||m>2.295)c=riseSurface(c,vWorld,n,m);
     if(fract(uField.x)>.1)c=glaze529(c,vWorld,n,vLocal,vScale,m,uField.x,dist);
   }
@@ -5442,13 +5529,18 @@ void main(){
   }
   vec3 d = (0.5-abs(vLocal))*vScale; vec3 an = abs(vLN);
   float e = 1e3; if(an.x<0.5) e=min(e,d.x); if(an.y<0.5) e=min(e,d.y); if(an.z<0.5) e=min(e,d.z);
-  if(fract(uField.x)>.1 && m<3.5 && e<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
+  if(fract(uField.x)>.1 && m>.4 && m<3.5 && e<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
     c+=vec3(.143,.121,.093)*(1.-smoothstep(.001,.036,e));
   }
-  if(m>=2.08 && m<2.15 && n.y>.9)e=1.;
+  if(stoneTop)e=1.;
+  c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
   c *= mix(0.7,1.0,smoothstep(0.0,0.045,e));
   float dif = max(dot(n,uLight),0.0);
   vec3 lit = c*(uLightCol*dif + mix(uGround,uAmb,n.y*0.5+0.5)) + c*uFlash;
+  if(uArena.x>.5){
+    float hi=max(0.,max(max(lit.r,lit.g),lit.b)-.704);
+    lit*=(.704+hi/(1.+3.5*hi))/(.704+hi);
+  }
   o = vec4(mix(lit,uFog,f)*uBright,1.0);
 }`;
         function buildCube() {
@@ -5636,9 +5728,11 @@ void main(){
               return false;
             }
             gl.useProgram(p);
+            Arena533.raw(gl);
+            gl.uniform1i(gl.getUniformLocation(p,"uInk"),0);
             for (const n of [
               "uVP",
-              "uClimate","uField",
+              "uClimate","uField","uArena",
               "uLight",
               "uLightCol",
               "uAmb",
@@ -5687,6 +5781,7 @@ void main(){
             gl.uniformMatrix4fv(U.uVP, false, VP);
             gl.uniform4fv(U.uClimate, f.climate);
             gl.uniform4fv(U.uField, f.field);
+            gl.uniform4fv(U.uArena, f.arena);
             gl.uniform3fv(U.uLight, L.dir);
             gl.uniform3fv(U.uLightCol, L.color);
             gl.uniform3fv(U.uAmb, L.ambient);
@@ -5793,9 +5888,9 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null;
-        import("./weapon-sync.mjs?v=5.21gpu1")
+        import("./weapon-sync.mjs?v=533")
           .then(m => {
-            syncedWeapons = m.makeWeaponRuntime(THREE);
+            syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if (primeId) syncedWeapons.prime(primeId);
           })
           .catch(e => console.warn("[Weapon GLB] Legacy visuals retained:", e));
@@ -6083,6 +6178,7 @@ void main(){
         const FS = `
 precision highp float; precision highp sampler2DShadow;
 in vec3 vNor; in vec3 vWorld; in vec4 vCol; in vec3 vLocal; in vec3 vScale; in vec3 vLN;
+uniform vec4 uArena; uniform highp sampler2D uInk;
 uniform vec3 uLight, uLightCol, uAmb, uGround, uFog, uCam; uniform float uFogD, uFlash, uBright;
 uniform float uDetail, uShadowOn, uSpec, uSoft; uniform mat4 uLVP; uniform sampler2DShadow uShadow; uniform vec2 uSTex;
 uniform vec4 uPL[8]; uniform vec3 uPC[8]; uniform int uNL;
@@ -6100,6 +6196,11 @@ float shadowF(vec3 n, float ndl){
   vec4 lp = uLVP*vec4(wp,1.0); vec3 p = lp.xyz/lp.w*0.5 + 0.5;
   if(p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
   float z = p.z - 0.0004, s = 0.0;
+  if(uArena.w>.5){
+    vec2 k=uSTex*.83*uSoft;
+    return .25*(textureLod(uShadow,vec3(p.xy+k,z),0.)+textureLod(uShadow,vec3(p.xy-k,z),0.)
+      +textureLod(uShadow,vec3(p.xy+vec2(k.x,-k.y),z),0.)+textureLod(uShadow,vec3(p.xy+vec2(-k.x,k.y),z),0.));
+  }
   for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) s += textureLod(uShadow, vec3(p.xy + vec2(float(i),float(j))*uSTex*1.3*uSoft, z), 0.0);
   return s/9.0;                                                          // 9 hardware-filtered taps = soft edges
 }
@@ -6109,6 +6210,7 @@ ${riseSurface524}
 void main(){
   vec3 c = vCol.rgb; float m = vCol.a;
   float dist = length(vWorld-uCam); float f = clamp(1.0-exp(-pow(dist*uFogD, 1.35)), 0.0, 1.0);   // clearer near, smooth far fade
+  vec3 dx533=dFdx(vWorld), dy533=dFdy(vWorld);
   if (m < -0.5) {o=env522(vWorld,vLocal,vLN,vCol,uCam,uFog,uLight,uLightCol,uAmb,f,uBright);return;}
   if(m > 6.9 && m < 7.5){ o = vec4(c*uBright, clamp((m - 7.0)/0.4, 0.0, 1.0)); return; }   // v5.3 light beam (laser)
   if(m > 7.5){ float ga = m - 8.0; vec3 gn = normalize(vNor); vec3 gv = normalize(uCam - vWorld); float rim = pow(1.0 - abs(dot(gn, gv)), 2.5);   // v5.0 ghost
@@ -6120,7 +6222,20 @@ void main(){
   bool smoothM = m > 4.5;
   if(smoothM)c=coat523(c,vLocal,vLN,m,dist);
   vec3 n = normalize(vNor);
-  if(m>2.08 && m<2.49){
+  bool stoneTop=m>2.08&&m<2.15&&n.y>.9;
+  vec4 ink=vec4(.5);
+  if(stoneTop){
+    vec2 uvScale=vec2(1./5.76,1./5.16);
+    ink=textureGrad(uInk,vWorld.xz*uvScale,dx533.xz*uvScale,dy533.xz*uvScale);
+  }else if(uArena.x>.5&&m<3.5){
+    vec3 u=abs(n.y)>.56?vec3(1,0,0):abs(n.x)>.56?vec3(0,0,1):vec3(1,0,0);
+    vec3 v=abs(n.y)>.56?vec3(0,0,1):vec3(0,1,0);
+    ink=textureGrad(uInk,vec2(dot(u,vWorld),dot(v,vWorld))*.134,
+       vec2(dot(u,dx533),dot(v,dx533))*.134,vec2(dot(u,dy533),dot(v,dy533))*.134);
+  }
+  if(stoneTop){
+    c=stone533(c,ink,vLocal,vScale,m,dist);
+  }else if(m>2.08 && m<2.49){
     if(m<2.25||m>2.295)c=riseSurface(c,vWorld,n,m);
     if(fract(uField.x)>.1)c=glaze529(c,vWorld,n,vLocal,vScale,m,uField.x,dist);
   }
@@ -6134,18 +6249,20 @@ void main(){
     float pl = fract(uv.y*2.5+0.5); c *= mix(0.78,1.0,smoothstep(0.0,0.07,min(pl,1.0-pl)));
     if(uDetail > 0.5){ float gr = vn(vec3(uv.x*0.7, uv.y*16.0, floor(uv.y*2.5+0.5)*3.1)); c *= 0.92 + 0.14*gr; }
   }
-  if(uDetail > 0.5){
+  if(uDetail > 0.5 && !stoneTop && uArena.x<.5){
     float big = fbm(vWorld*0.33), fine = vn(vWorld*7.3);
     c *= 0.9 + 0.2*big + 0.07*(fine-0.5);                                 // weathering + grain
     if(abs(n.y) < 0.5) c *= mix(0.8, 1.0, smoothstep(0.0, 0.9, vWorld.y)); // grime / contact darkening at the base of walls
   }
   vec3 d = (0.5-abs(vLocal))*vScale; vec3 an = abs(vLN);
   float e = 1e3; if(an.x<0.5) e=min(e,d.x); if(an.y<0.5) e=min(e,d.y); if(an.z<0.5) e=min(e,d.z);
-  if(fract(uField.x)>.1 && m<3.5 && e<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
+  if(fract(uField.x)>.1 && m>.4 && m<3.5 && e<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
     c+=vec3(.143,.121,.093)*(1.-smoothstep(.001,.036,e));
   }
-  if(m>=2.08 && m<2.15 && n.y>.9)e=1.;
-  if(!smoothM) c *= mix(0.72,1.0,smoothstep(0.0,0.045,e));
+  if(stoneTop)e=1.;
+  c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
+  if(!smoothM) c *= mix(0.72,1.0,smoothstep(0.0,(m>.15&&m<.4)?.005:.045,e));
+  if(uArena.x>.5 && !smoothM && abs(n.y)<.5)c*=mix(.82,1.,smoothstep(.0,.94,vWorld.y));
   float ndl = smoothM ? max((dot(n,uLight)+0.18)/1.18,0.0) : max(dot(n,uLight),0.0);
   float sh = (uShadowOn > 0.5 && ndl > 0.0) ? shadowF(n, ndl) : 1.0;
   float wet522 = n.y>0.96 && (abs(vWorld.y)<0.009 || (m>2.08&&m<2.15)) ? uClimate.z : 0.0;
@@ -6154,6 +6271,8 @@ void main(){
     c*=1.0-wet522*0.35;
   }
   vec3 amb = mix(uGround,uAmb,n.y*0.5+0.5)*1.08;                         // slightly brighter fill = clean look
+  if(stoneTop){ndl*=.84;amb*=.944;}
+  if(uArena.x>.5 && !smoothM)ndl=mix(ndl,smoothstep(.06,.95,ndl),.19);
   vec3 lit = c*(uLightCol*ndl*sh + amb) + c*uFlash;
   vec3 V = normalize(uCam-vWorld); vec3 H = normalize(uLight+V);
   if(m>5.22 && m<5.5)lit+=vec3(0.61,0.73,0.84)*pow(max(dot(n,H),0.0),88.0)*0.78;
@@ -6165,6 +6284,10 @@ void main(){
     vec3 L = uPL[i].xyz - vWorld; float dl = length(L) + 1e-4; float a = clamp(1.0 - dl/uPL[i].w, 0.0, 1.0); a *= a;
     lit += c*uPC[i]*a*max(dot(n, L/dl)*0.75 + 0.25, 0.0);
     if(wet522>0.01)lit+=uPC[i]*a*wet522*pow(max(dot(reflect(-V,n),L/dl),0.0),17.0);
+  }
+  if(uArena.x>.5){
+    float hi=max(0.,max(max(lit.r,lit.g),lit.b)-.704);
+    lit*=(.704+hi/(1.+3.5*hi))/(.704+hi);
   }
   o = vec4(tone(mix(lit,uFog,f))*uBright,1.0);
 }`;
@@ -6532,6 +6655,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // hide players in visually open lanes. Collision and shadow passes are unchanged.
         function renderMainWorld(f) {
           if (oceanRequested && oceanScene) {
+            Arena533.dress(oceanScene);
             oceanUpdate?.(performance.now() * 0.001, f);
             const mesh = layers.static.mesh, visible = mesh?.visible;
             try {
@@ -6545,6 +6669,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             renderer.render(world, cam);
             return;
           }
+          Arena533.dress(externalModel);
           externalFog.color.setRGB(...f.fog.color);
           externalFog.density = f.fog.density;
           applyExternalLights(f.quality);
@@ -6606,6 +6731,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           pass(matComp, outRT || null);
         }
         const mkUniforms = () => ({
+          uInk:{value:Arena533.three(THREE,renderer)}, uArena:{value:Arena533.flags},
           uVP: { value: new Float32Array(16) },
           uLight: { value: [0, 1, 0] },
           uLightCol: { value: [1, 1, 1] },
@@ -6963,8 +7089,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=529").then(m => m.startWebGPU({
-                aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers,
+              const start = import("./src/render/webgpu.mjs?v=533").then(m => m.startWebGPU({
+                aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(),
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
               const candidate = await Promise.race([start, timeout]);
@@ -7606,6 +7732,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         vault519: true,
         recap521: true,
         showcase521: true,
+        palette530:true, lod531:true, finish532:true, vfx533:true,
         stairs525:true, gun526:true, net528:"auto", style529:true,
         before527:null,
         moveFeel: "precision", // v5.10: responsive · classic (movement before v5.10)
@@ -7676,7 +7803,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.29"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.33"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -8406,6 +8533,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return { enabled: !!S.autoPerf, target: this.target(), step: this.step(),
             scale: this.scale(), savedScale: S.resScale, p95Ms: this.p95,
             visibility:typeof View527==="undefined"?null:View527.report(), profile:S.gfx,
+            arena:typeof Arena533==="undefined"?null:Arena533.report(),
             worstMs: this.worst, changes: this.changes, fpsCap: +S.fpsCap || 0,
             particleCap: this.particles().cap, shadows: this.shadows(), bloom: this.bloom() };
         },
@@ -20775,8 +20903,33 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               p[4],
               p[5],
               useSkin && !p[8] ? skinCol(sk, p[6], i) : p[6],
-              extraMode !== undefined ? extraMode : p[8] || 0,
+              extraMode !== undefined ? extraMode : p[8] || (S.finish532 && w.st ? .25 : 0),
             );
+        }
+        if(S.finish532 && w.st && batch===Renderer.layers.viewmodel && !w.shoulder && !w.laser){
+          let receiver=null,volume=0;
+          for(const p of w.parts){
+            const v=p[3]*p[4]*p[5];
+            if(!p[7]&&!p[8]&&!p[9]&&p[5]>.124&&p[4]>.034&&v>volume){
+               volume=v;receiver=p;
+            }
+          }
+          if(receiver){
+            const [cx,cy,cz,width,height,length]=receiver;
+            const dark=[.042,.052,.078],steel=[.279,.329,.382],brass=[.78,.575,.25];
+            const side=cx-width*.5;
+            const trim=(x,y,z,a,h,l,c)=>part(batch,base,0,0,0,0,x,y,z,a,h,l,c,.25);
+            trim(side-.001,cy,cz,.003,height*.49,length*.84,steel);
+            trim(side-.002,cy,cz,.004,height*.39,length*.81,dark);
+            for(let j=0;j<5;j++)
+              trim(side-.005,cy,cz+length*(j*.055-.32),.003,height*.28,length*.026,steel);
+            for(const s of [-1,1]){
+              trim(side-.004,cy,cz+length*(.256+s*.065),.003,height*.135,.006,brass);
+              trim(cx+s*width*.366,cy+height*.5,cz,width*.086,.003,length*.77,steel);
+            }
+            trim(cx,cy+height*.105,cz+length*.5,width*.63,height*.13,.003,dark);
+            trim(cx,cy+height*.115,cz+length*.5+.002,width*.46,height*.042,.002,brass);
+          }
         }
       }
       // v5.23 • Procedural animal rigs. All coordinates in metres.
@@ -21508,6 +21661,20 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           box(ink, 0, 0.91, -0.24, 0.091, 0.05, 0.012);
           box(team, 0, 1.265, -0.263, 0.203, 0.073, 0.014);
+          // Team shield, raised collar stitching and two-tone webbing.
+          if(S.finish532){
+            for(const s of sides){
+              tab(team,s*.167,1.337,-.247,.047,.201,.038,0,-s*.19,0,CLOTH);
+              tab(steel,s*.157,1.295,-.268,.061,.044,.01);
+              tab(white,s*.039,1.235,.276,.09,.021,.012,0,s*.53);
+              if(near){
+                tab(leather,s*.108,1.084,-.26,.137,.145,.066,.044);
+                tab(armor,s*.108,1.124,-.297,.145,.055,.017);
+                d(steel,s*.108,1.114,-.31,.019,.018,.011);
+                tab(team,s*.105,.932,.246,.049,.049,.022,0,.785);
+              }
+            }
+          }
           box(team, 0, 1.24, 0.264, 0.265, 0.088, 0.014);
           if (near) {
             for (let i = -1; i <= 1; i++) tab(white, i * 0.047, 1.268, -0.273, 0.018, 0.046, 0.009, 0, -0.54);
@@ -21815,6 +21982,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             put("limb", skin, (x + offset) * 0.5, -0.116, z + 0.139, 0.086, 0.211, 0.086, 2.098, 0, 0, coat);
             box(leather, x + 0.019 * s, -0.081, z + 0.077, 0.107, 0.104, 0.062, 0.502);
             tab(armor, x + 0.021 * s, -0.076, z + 0.078, 0.113, 0.081, 0.042, 0.502);
+            if(S.finish532){
+              tab(ink,x+.021*s,-.065,z+.096,.116,.057,.025,.502);
+              tab(team,x+.021*s,-.064,z+.104,.091,.037,.02,.502);
+              for(let j=-1;j<=1;j++)
+                tab(white,x+.021*s+j*.019,-.054,z+.117,.009,.022,.006,.502,.39);
+              tab(steel,x+.052*s,-.033,z+.01,.012,.037,.064,.17);
+            }
             box(leather, x, -0.043, z, 0.094, 0.096, 0.103, 0.14);
             tab(plate, x + 0.043 * s, -0.037, z, 0.018, 0.061, 0.083, 0.23);
             for (let j = 0; j < 4; j++) {
@@ -22722,6 +22896,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                       ? -0.45
                       : -0.78,
             my = WEAPONS[a.cur].shoulder ? 0.09 : 0.035;
+          if(S.vfx533){
+            const fade=clamp(a.flashT/.06,0,1), size=(w.cls==="pistol"?.15:.235)*(.46+.54*fade)*(1-.48*ak);
+            part(b,_B,0,0,0,0,0,my,mz,size,size*.85,.005,[1,.72,.21],-23.94,G.time*14);
+            part(b,_B,0,0,0,0,0,my,mz-.068,size*.19,size*.2,.174*fade,[1,.756,.283],4,G.time*17);
+            return;
+          }
           part(
             b,
             _B,
@@ -25863,7 +26043,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             s: d - pri,
           });
         };
-        for (const L of W.lights || []) add(L.x,L.y,L.z,L.c,L.k*(0.985+0.045*Math.sin(Env522.climate[0]*3.7+L.x+L.z)),L.r,0);
+        const lightScale = W.themeKey==="rise" ? (Env522.climate[3]>.5?.64:.34) : 1;
+        for (const L of W.lights || []) {
+          if (S.lod531 && !View527.visible(L.x,L.y,L.z,L.r+.75))continue;
+          add(L.x,L.y,L.z,L.c,L.k*lightScale*(.985+.045*Math.sin(Env522.climate[0]*3.7+L.x+L.z)),L.r,0);
+        }
         for (const L of FX.lights) {
           const u = 1 - L.t / L.life;
           add(L.x, L.y, L.z, L.c, L.k * u * u, L.r, 40);
@@ -25915,7 +26099,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             );
           }
         out.sort((p, q) => p.s - q.s);
-        if (out.length > 8) out.length = 8;
+        const cap=Arena533.flags[3]>.5?4:8;
+        if(out.length>cap)out.length=cap;
         return out;
       }
       // v5.22. Visual simulation only. Weather and footprints use a separate random
@@ -26097,6 +26282,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           actors.clear();
           tracks.length = waves.length = 0;
           while (drops.length) spare.push(drops.pop());
+          while(effects533.length)spare533.push(effects533.pop());
           if (!grid) return;
           const green = ["jungle", "valley", "dust"].includes(zone) && W.mapName !== "Dust II";
           for (let i = 0; i < grid.length; i++) {
@@ -26198,9 +26384,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           wind = 0.72 + 0.34 * Math.sin(t * 0.53) + 0.19 * Math.cos(0.91 * t) + rain * 0.95;
           const night = time === "night" || (time === "default" && base.sky2 === "stars");
           climate.set([t % 32768, S.skyDecor && !skyOff ? weather[0] : -1, wet, night ? 1 : 0]);
-          field.set([q+(zone==="rise"&&S.style529!==false?.25:0), wind * 0.86, wind * (0.38 + Math.sin(0.12 * t) * 0.33), rain]);
+          field.set([q+(zone==="rise"&&S.palette530!==false&&S.style529!==false?.25:0), wind * 0.86, wind * (0.38 + Math.sin(0.12 * t) * 0.33), rain]);
           for (const p of pools) p.k = unit((wet - p.start) * 3.8);
-          if (skyOff) return base;
+          if (skyOff) return Arena533.grade(base,zone,W.mapName,night);
           const th = { ...base },
             p = palettes[time];
           if (p) {
@@ -26208,7 +26394,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             th.ground = scale(th.amb, 0.68);
             th.sky2 = night ? "stars" : "clouds";
           }
-          if(zone==="rise"&&S.style529!==false&&!night){
+          if(zone==="rise"&&S.palette530!==false&&S.style529!==false&&!night){
             const sunset=time==="sunset";
             const amount=sunset? .84:.37;
             th.sky=mix(th.sky,[.364,.641,.898],amount);
@@ -26227,7 +26413,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           th.sun = scale(th.sun, 1 - 0.44 * cloud + flash * 0.64);
           th.amb = scale(th.amb, 1 - 0.06 * cloud + flash * 0.61);
           th.sky = scale(th.sky, 1 + flash * 0.73);
-          return th;
+          return Arena533.grade(th,zone,W.mapName,night);
         }
         function prepare(view) {
           cam = view;
@@ -26299,7 +26485,167 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (waves.length >= 36) waves.shift();
           waves.push({ x, z, r, power, age: 0 });
         }
+        // A separate bounded sprite budget. Cosmetic bursts never take slots
+        // from weather, smoke volumes, impact simulation or weapon events.
+        const effects533 = [],
+          spare533 = [];
+        const skills533 = {
+          laser: [1, 0.136, 0.528],
+          clone: [0.313, 1, 0.651],
+          poopbomb: [0.794, 0.902, 0.203],
+          msmoke: [0.353, 0.867, 1],
+        };
+        function emit533(type, x, y, z, k, color) {
+          if (!grid || S.vfx533 === false || ![x, y, z, k].every(Number.isFinite) || sq(x, z) > 6400) return;
+          const limit = [10, 18, 27, 36][q];
+          if (effects533.length >= limit) {
+            if (type === "hit") return;
+            const victim = effects533.findIndex((p) => p.type === "hit");
+            spare533.push(effects533.splice(Math.max(0, victim), 1)[0]);
+          }
+          const p = spare533.pop() || {};
+          Object.assign(p, {
+            type,
+            x,
+            y,
+            z,
+            k,
+            color,
+            age: 0,
+            duration: type === "hit" ? 0.105 : type === "blast" ? 0.39 : 0.66,
+          });
+          effects533.push(p);
+        }
+        function skill533(key, x, y, z) {
+          if (Object.hasOwn(skills533, key)) emit533("skill", x, y, z, 1, skills533[key]);
+        }
+        const flare533 = [1, 0.593, 0.116],
+          alloy533 = [1, 0.848, 0.472],
+          glass533 = [0.578, 0.894, 1];
+        function draw533(dt) {
+          if (S.vfx533 === false || menu) {
+            while (effects533.length) spare533.push(effects533.pop());
+            return;
+          }
+          let budget = [20, 37, 64, 92][q];
+          const star = (x, y, z, w, h, c, a, r) => {
+            if (budget <= 0) return;
+            budget--;
+            sprite(22, x, y, z, w, h, c, a, cam[3], cam[4], r);
+          };
+          for (let i = effects533.length - 1; i >= 0; i--) {
+            const p = effects533[i],
+              t = p.age / p.duration;
+            p.age += dt;
+            if (t >= 1) {
+              const last = effects533.pop();
+              if (i < effects533.length) effects533[i] = last;
+              spare533.push(p);
+              continue;
+            }
+            const { x, y, z, k, color } = p;
+            if (budget <= 0 || !View527.visible(x, y, z, 5 * k)) continue;
+            const fade = 1 - t,
+              spread = 1 - fade * fade;
+            if (p.type === "hit") {
+              star(x, y, z, 0.36 * fade, 0.56 * fade, color, 0.91 * fade, t * 1.21 + x);
+              continue;
+            }
+            const blast = p.type === "blast";
+            const size = blast ? k * (0.34 + spread * 7.6) : 1.15 + spread * 2.47;
+            if (blast) {
+              // Do not put a full-screen flash directly on the local camera.
+              if (sq(x, z) > 2.5) {
+                sprite(20, x, y + 0.33 * k, z, size, size, color, 0.75 * fade * fade, cam[3], cam[4]);
+                budget--;
+                star(x, y + 0.33 * k, z, k * (1.4 + t), k * (1.4 + t), alloy533, fade ** 5, 0.57);
+              }
+            } else {
+              sprite(21, x, y + 0.056 + spread * 0.37, z, size, size, color, 0.91 * fade, 0, -Math.PI / 2, t * 2.15);
+              budget--;
+              if (q && budget > 0) {
+                sprite(
+                  21,
+                  x,
+                  y + 0.108 + spread * 0.74,
+                  z,
+                  size * 0.72,
+                  size * 0.72,
+                  color,
+                  0.56 * fade,
+                  0,
+                  -Math.PI / 2,
+                  -t * 1.82,
+                );
+                budget--;
+              }
+            }
+            for (let j = 0; j < 3 + 2 * q && budget > 0; j++) {
+              const a = j * 2.39996 + x * 0.42 + (blast ? 0 : spread * 1.58);
+              const dist = (blast ? spread * 2.7 * k : 0.56 + 0.42 * spread) * (0.78 + 0.2 * Math.sin(j * 7.4));
+              const dy = blast ? 0.35 + k * (t * (2.96 + (j % 3)) - 2.35 * t * t) : 0.18 + t * (1.3 + 0.48 * (j % 3));
+              star(
+                x + Math.cos(a) * dist,
+                y + dy,
+                z + Math.sin(a) * dist,
+                0.23 * fade,
+                (blast ? 0.53 : 0.36) * fade,
+                color,
+                0.9 * fade,
+                a,
+              );
+            }
+          }
+          for (const sh of FX.shots) {
+            if (budget <= 0) break;
+            if (sh.type !== "msmoke" && sh.type !== "mpoop" && sh.type !== "mortar") continue;
+            if (
+              !Number.isFinite(sh.vx) ||
+              !Number.isFinite(sh.vy) ||
+              !Number.isFinite(sh.vz) ||
+              !View527.visible(sh.x, sh.y, sh.z, 2)
+            )
+              continue;
+            const c = sh.type === "msmoke" ? skills533.msmoke : sh.type === "mpoop" ? skills533.poopbomb : flare533;
+            for (let j = 1; j <= 2 + q && budget > 0; j++) {
+              const tim = j * 0.016;
+              star(sh.x - sh.vx * tim, sh.y - sh.vy * tim, sh.z - sh.vz * tim, 0.2, 0.23, c, 0.78 / j, j * 0.71);
+            }
+          }
+          for (const bm of FX.beams) {
+            if (budget <= 0) break;
+            star(bm.x1, bm.y1, bm.z1, 3.55, 3.55, skills533.laser, 0.85, t * 4.6);
+          }
+          for (const a of G.actors) {
+            if (budget <= 0) break;
+            if (
+              a === G.player ||
+              !a.alive ||
+              !(a.flashT > 0) ||
+              a.ghost ||
+              isInvis(a) ||
+              !WEAPONS[a.cur] ||
+              meleeLike(WEAPONS[a.cur]) ||
+              (G.mode === "prophunt" && a.prop >= 0) ||
+              (G.mode === "ghost" && a.team === "T") ||
+              !View527.visible(a.x, a.y + 1, a.z, 2)
+            )
+              continue;
+            const m = muzzlePos(a);
+            star(
+              m[0],
+              m[1],
+              m[2],
+              0.53,
+              0.38,
+              alloy533,
+              Math.min(0.86, a.flashT * 18),
+              (Number(a.id) || 0) * 0.65 + t * 10,
+            );
+          }
+        }
         function impact(x, y, z, m) {
+          if(m==="metal" || m==="glass")emit533("hit",x,y,z,1,m==="metal"?alloy533:glass533);
           if (!grid || sq(x, z) > 1600) return;
           if (m === "water") {
             splash(x, z, 1.15);
@@ -26327,6 +26673,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         function blast(x, y, z, big) {
           if (!grid || sq(x, z) > 3600) return;
           const k = big ? 1.52 : 1;
+          emit533("blast",x,y,z,k,flare533);
           impulse(x, z, 5 * k, 2);
           const baseY=zone==="rise"?Rise524.at(x,z):0;
           if (y-baseY < 2 && surface(x,z,baseY)) splash(x,z,3*k);
@@ -27051,6 +27398,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           fixtures(b);
           air();
           advance(dt);
+          draw533(dt);
           ambient();
           stats = {
             weather: skyOff ? "indoors" : wx,
@@ -27066,6 +27414,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             footprints: tracks.length,
             impulses: waves.length,
             bursts: drops.length,
+            accents533:effects533.length,
             compute: !!gpu && fx.n > 0,
           };
         }
@@ -27091,6 +27440,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           impact,
           blast,
           trail,
+          skill533,
           climate,
           field,
           weatherNames,
@@ -27178,7 +27528,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           sl = Math.hypot(...sd);
         Renderer.render({
           clear: th.sky,
-          climate:Env522.climate, field:Env522.field,
+          climate:Env522.climate, field:Env522.field, arena:Arena533.flags,
           camera: {
             x: cam[0],
             y: cam[1],
@@ -27355,6 +27705,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const mx = tr.x0 + dx * (st + seg / len / 2),
             my = tr.y0 + dy * (st + seg / len / 2),
             mz = tr.z0 + dz * (st + seg / len / 2);
+          if(S.vfx533 && Perf517.step()<3){
+            const drag=(1.-k)*tr.w;
+            b.box(mx-dx*seg*.185/len,my-dy*seg*.185/len,mz-dz*seg*.185/len,
+              drag*1.7,drag*1.7,seg*.6,[1,.448,.126],4,Math.atan2(-dx,-dz),Math.asin(dy/len));
+          }
           b.box(
             mx,
             my,
@@ -27362,7 +27717,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             tr.w,
             tr.w,
             seg,
-            tr.col,
+            S.vfx533?[1,.895,.587]:tr.col,
             4,
             Math.atan2(-dx, -dz),
             Math.asin(dy / len),
@@ -29809,6 +30164,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 ],
               ],
               ["autoPerf", "Auto Performance", "check"],
+              ["palette530","Stylized arenas · all maps","check"],
+              ["lod531","Adaptive scenery & shadows","check"],
+              ["finish532","Character & weapon finish","check"],
+              ["vfx533","Combat effects","check"],
               ["style529","Painted city · Rise","check"],
               ["autoTarget", "Target FPS", "select", [[30, "30"], [45, "45"], [60, "60"], [90, "90"], [120, "120"], [144,"144"]]],
               ["resScale", "Render scale", "range", 0.5, 1.5, 0.05],
@@ -30235,6 +30594,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.rendererStatus();
           $("s_autoTarget").disabled = !S.autoPerf;
           $("s_footIK519").disabled = !S.animate519;
+          $("s_style529").disabled = S.palette530===false;
           $("s_smooth519").disabled = S.moveFeel!=="responsive";
           for (const [, list] of this.fields)
             for (const [k, , type] of list) {
@@ -32659,6 +33019,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               break;
             case "refill":
               if (P) refillAmmo(P);
+              break;
+            case "cast533":
+              Env522.skill533(ev[1],ev[2],ev[3],ev[4]);
               break;
             case "snd":
               Snd.play(ev[1], ev[2], ev[3]);
@@ -35359,6 +35722,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (!k || !a.alive || !this.on()) return;
           const it = ZD_ITEMS[k];
           if (it.cat === "skill") {
+            Env522.skill533(k,a.x,a.y,a.z);
+            netEv(["cast533",k,r2(a.x),r2(a.y),r2(a.z)]);
             if (k === "laser") {
               a.laserT = SKILLS.horse.dur;
               Snd.play("bazooka", a.x, a.z);
@@ -39411,6 +39776,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.33",title:"Combat effects",date:"2026-12-18",items:["Muzzle flashes, explosion fronts, smoke shading and skill trails with adjustable density."]},
+        {v:"5.32",title:"Team and equipment",date:"2026-12-18",items:["New character shading, squad patches, weapon materials and details."]},
+        {v:"5.31",title:"Detail by distance",date:"2026-12-18",items:["Lighter shadows on lower settings, fewer distant details and improved Rise visibility."]},
+        {v:"5.30",title:"Stylized arenas",date:"2026-12-18",items:["Individual colour, lighting and material profiles across all twelve maps."]},
+        {v:"5.29.1",title:"Steadier stone paving",date:"2026-12-18",items:["Prefiltered stones for Rise with subtler seams, controlled highlights and no coordinate wobble."]},
         {v:"5.29",title:"Rise · Painted city",date:"2026-12-18",items:["Hand-painted material effects, weathered walls, sculpted foliage and warm highlights against cooler shadows."]},
         {v:"5.28",title:"Network play",date:"2026-12-18",items:["Adaptive snapshots, bounded hit history and position corrections for online games."]},
         {v:"5.27",title:"Frame pacing",date:"2026-12-18",items:["Competitive and Balanced graphics, visibility culling and independent frame limiting."]},
@@ -43559,7 +43929,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.29</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.33</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -43608,7 +43978,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.29-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.33-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -43666,7 +44036,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.29]', type, e);
+            console.warn('[AnimalStrike v5.33]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -43722,7 +44092,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.29', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.33', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

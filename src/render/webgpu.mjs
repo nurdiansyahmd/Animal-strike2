@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=529";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=533";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -48,7 +48,7 @@ async function pipelines(device, format, samples) {
     });
   const uniform = { buffer: { type: "uniform" }, visibility: both };
   const depth = layout(uniform);
-  const main = layout(uniform, { texture: { sampleType: "depth" } }, { sampler: { type: "comparison" } });
+  const main = layout(uniform, { texture: { sampleType: "depth" } }, { sampler: { type: "comparison" } }, {texture:{}},{sampler:{}});
   const map = layout({ texture: {} }, { sampler: {} });
   const lens = layout(uniform, { texture: {} }, { sampler: {} });
   const stack = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
@@ -180,14 +180,25 @@ function build(device, context, canvas, format, samples, p, src) {
     values: new Float32Array(size),
     gpu: buf(size * 4, GPUBufferUsage.UNIFORM, label),
   });
-  const main = pack(156, "World"),
-    hand = pack(156, "First-person"),
+  const main = pack(160, "World"),
+    hand = pack(160, "First-person"),
     lens = pack(32, "Post");
   const group = (layout, ...items) =>
     device.createBindGroup({ layout, entries: items.map((resource, binding) => ({ binding, resource })) });
   const sunGroup = group(p.depth, resource(main.gpu));
   const compare = device.createSampler({ compare: "less-equal", magFilter: "linear", minFilter: "linear" });
   const linear = device.createSampler({ magFilter: "linear", minFilter: "linear" });
+  const stone=device.createTexture({
+    label:"Stone and pigment", size:[src.pigment[0].size,src.pigment[0].size],
+    format:"rgba8unorm",mipLevelCount:src.pigment.length,
+    usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST
+  });
+  src.pigment.forEach(({size,data},mipLevel)=>queue.writeTexture(
+    {texture:stone,mipLevel},data,{bytesPerRow:size*4},[size,size]));
+  const surface=stone.createView(), filter=device.createSampler({
+    addressModeU:"repeat",addressModeV:"repeat",minFilter:"linear",magFilter:"linear",
+    mipmapFilter:"linear",maxAnisotropy:4
+  });
   let shadow, shadowView;
   function setSun(size) {
     const dim = Math.max(1, size);
@@ -200,7 +211,7 @@ function build(device, context, canvas, format, samples, p, src) {
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
     shadowView = shadow.createView();
-    for (const state of [main, hand]) state.group = group(p.main, resource(state.gpu), shadowView, compare);
+    for (const state of [main, hand]) state.group = group(p.main, resource(state.gpu), shadowView, compare,surface,filter);
   }
   let width = 0,
     height = 0,
@@ -274,6 +285,7 @@ function build(device, context, canvas, format, samples, p, src) {
     d[81] = layers.env.n;
     d.set(f.climate,148);
     d.set(f.field,152);
+    d.set(f.arena,156);
     for (let i = 0; i < d[63]; i++) {
       const v = f.lights[i];
       d.set([v.x, v.y, v.z, v.rad], 84 + 4 * i);

@@ -3,6 +3,30 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.33 — Combat effects (2026-12-18)
+
+- Added short muzzle flashes, hot tracer cores, impact sparks, expanding explosion fronts and layered smoke shading. Disabling Combat effects keeps gameplay smoke and damage intact.
+- Added visible cues for Clone and Poop Bomb pickups in Zombie mode. Clients receive the cast event and draw the effects locally within a separate budget.
+
+## v5.32 — Team and equipment (2026-12-18)
+
+- Added character edge lighting, team patches, glove and armour details. Refined weapon surfaces, procedural receiver details and the finish of supported imported models.
+- Character & weapon finish can be toggled independently of scenery. Existing hitboxes, recoil and combat rules are unchanged.
+
+## v5.31 — Adaptive detail (2026-12-18)
+
+- Grouped Rise decorations by location, orientation and size. Prepared instance data at map load and reduced distant detail with separate thresholds for showing and hiding objects.
+- Reduced shadow samples and local lights on lower settings. Added arena and effect counters to the diagnostics export.
+
+## v5.30 — Stylized arenas (2026-12-18)
+
+- Added distinct lighting and colour profiles for twelve arenas, including Feedworks and Oceanliner. Introduced subtle strokes and edge shading on procedural building surfaces.
+- Added Stylized arenas · all maps and kept the existing Rise preference.
+
+## v5.29.1 — Rise paving and exposure (2026-12-18)
+
+- Replaced the warped paving pattern with a world-aligned stone texture generated at load time. Nine filtered resolutions soften distant seams. Reduced glare from daylight and café lamps.
+
 ## v5.29 — Rise lighting and materials (2026-12-18)
 
 - Added the Painted city toggle for Rise, including procedural plaster, exposed brickwork, stone paving, edge shading, sky colours and a mural in Mid. Detailed façades, glazed windows, roof tiles and foliage use distance-based rendering.

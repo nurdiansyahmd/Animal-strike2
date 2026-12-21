@@ -7,11 +7,13 @@ struct Frame {
   ambientCount: vec4f, groundDetail: vec4f, fogSpec: vec4f,
   horizonSun: vec4f, zenithSoft: vec4f, options: vec4f,
   lamp: array<vec4f,8>, power: array<vec4f,8>,
-  climate: vec4f, field: vec4f
+  climate: vec4f, field: vec4f, arena: vec4f
 }
 @group(0) @binding(0) var<uniform> u: Frame;
 @group(0) @binding(1) var shadowTex: texture_depth_2d;
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
+@group(0) @binding(3) var inkTex:texture_2d<f32>;
+@group(0) @binding(4) var inkSampler:sampler;
 @group(1) @binding(0) var albedo: texture_2d<f32>;
 @group(1) @binding(1) var texSampler: sampler;
 
@@ -52,6 +54,14 @@ fn sunVisibility(pos: vec3f, n: vec3f, l: f32) -> f32 {
   let st=p.xyz/p.w*vec3f(0.5,-0.5,0.5)+0.5;
   if (any(st<vec3f(0.0)) || any(st>vec3f(1.0))) { return 1.0; }
   var total=0.0;
+  if(u.arena.w>.5){
+    let k=.83*u.zenithSoft.w/u.options.x;
+    for(var i=0;i<4;i++){
+      let offset=vec2f(select(-k,k,i>=2),select(-k,k,i%2==1));
+      total+=textureSampleCompareLevel(shadowTex,shadowSampler,st.xy+offset,st.z-.0004);
+    }
+    return total*.25;
+  }
   for (var i=-1; i<=1; i++) {
     for (var j=-1; j<=1; j++) {
       let uv=st.xy+vec2f(f32(i),f32(j))*(1.3*u.zenithSoft.w/u.options.x);
@@ -85,7 +95,7 @@ fn shade(c: vec3f, n: vec3f, p: vec3f, rounded: bool) -> vec3f {
   let sun=u.sunBrightness.xyz; let eye=normalize(u.eyeFog.xyz-p);
   let nd=dot(n,sun);
   let diffuse=max(select(nd,(nd+0.18)/1.18,rounded),0.0);
-  let direct=diffuse*sunVisibility(p,n,diffuse);
+  let direct=mix(diffuse,smoothstep(.06,.95,diffuse),select(0.,.19,u.arena.x>.5&&!rounded))*sunVisibility(p,n,diffuse);
   let fill=mix(u.groundDetail.rgb,u.ambientCount.rgb,n.y*0.5+0.5)*1.08;
   var lit=c*(u.sunColorFlash.rgb*direct+fill+u.sunColorFlash.w);
   var wet522=0.0;
@@ -101,6 +111,10 @@ fn shade(c: vec3f, n: vec3f, p: vec3f, rounded: bool) -> vec3f {
     let k=clamp(1.0-d/max(u.lamp[i].w,0.0001),0.0,1.0);
     lit+=c*u.power[i].rgb*k*k*max(dot(n,delta/d)*0.75+0.25,0.0);
     if(wet522>0.01){lit+=u.power[i].rgb*k*k*wet522*pow(max(dot(reflect(-eye,n),delta/d),0.0),17.0);}
+  }
+  if(u.arena.x>.5){
+    let hi=max(0.,max(max(lit.r,lit.g),lit.b)-.704);
+    lit*=(.704+hi/(1.+3.5*hi))/(.704+hi);
   }
   return tone(mix(lit,u.fogSpec.rgb,fogFactor(p)));
 }
@@ -215,12 +229,49 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
     var smokeUV = p.xz*1.6+p.xy*0.79+vec2f(t*0.12,-t*0.31);
     var depth522 = fb522(smokeUV+fb522(smokeUV*0.73));
     var fill522 = 0.57+0.69*depth522+0.05*face.y;
+    if(u.arena.y>.5){
+      fill522=mix(fill522,.712+.225*smoothstep(.345,.46,depth522)+.18*smoothstep(.608,.708,depth522),.63);
+      rgb*=mix(vec3f(.775,.847,1.048),vec3f(1.1,1.043,.926),smoothstep(.14,.86,depth522+.143*face.y));
+    }
     return vec4f(mix(rgb*fill522*(ambient*0.78+sun*0.54+0.1),fog,mist)*bright,1.0);
   }
   if(abs(face.z)<0.9) {discard;}
   var q = local522.xy*2.0;
   var rad = length(q);
   var alpha = opacity;
+  if(kind>19.5){
+    if(rad>1.){discard;}
+    var axis=min(abs(q.x),abs(q.y));
+    if(kind<20.5){
+      // A short expanding pressure front, with a hot inner lip.
+      var band=1.-smoothstep(.014,.097,abs(rad-.826));
+      alpha*=.82*band+.23*(1.-smoothstep(.56,.84,rad));
+      rgb=mix(rgb,vec3f(1.,.957,.715),band*.68);
+    }else if(kind<21.5){
+      var cut=abs(q.x*q.y)*2.;
+      var ring=1.-smoothstep(.016,.063,abs(rad-.77));
+      var orbit=smoothstep(.32,.51,cut);
+      var ticks=(1.-smoothstep(.022,.049,axis))*smoothstep(.53,.72,rad);
+      alpha*=(ring*(.38+.62*orbit)+ticks)*(1.-smoothstep(.84,1.,rad));
+      rgb+=.32*ticks;
+    }else if(kind<22.5){
+      var weave=abs(abs(q.x)-abs(q.y));
+      var spine=1.-smoothstep(.01,.11,axis);
+      var rays=1.-smoothstep(.03,.125,weave);
+      var star=max(spine,rays*.58)*(1.-rad);
+      alpha*=max(star,1.-smoothstep(.02,.42,rad));
+      rgb+=.68*(1.-smoothstep(.04,.36,rad));
+    }else{
+      var ray=1.-smoothstep(0.,.126,axis);
+      var hot=1.-smoothstep(.077,.41,rad);
+      var flare=hot+ray*(1.-rad);
+      if(flare<.072){discard;}
+      rgb=mix(vec3f(1.,.327,.059),vec3f(1.,.979,.762),min(1.,flare));
+      alpha*=smoothstep(.055,.31,flare);
+    }
+    if(alpha<.01){discard;}
+    return vec4f(mix(rgb,fog,mist)*bright,alpha);
+  }
   if(kind<12.5) {
     if(rad>1.0){discard;}
     var uv = q*1.8+vec2f(t*0.11,-t*0.24)+tint.rgb.xy*18.3;
@@ -240,6 +291,9 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
       alpha=max(alpha,opacity*(1.0-transmit));
     }
     rgb*=scatter*(ambient*0.75+sun*0.55+0.12);
+    if(u.arena.y>.5&&kind<10.5){
+      rgb+=vec3f(.085,.098,.132)*smoothstep(.23,.68,rad)*smoothstep(.08,.68,q.y+.28);
+    }
     if(kind>11.5) {
       var tongues = n522(q*vec2f(4.1,1.65)+vec2f(t*0.36,-t*2.3));
       var flame = clamp((1.0-rad)*1.13+n*0.38-q.y*0.16+0.48*(tongues-0.5),0.0,1.0);
@@ -280,35 +334,66 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
 // Rise: stone setts, aged plaster, clay roofing, foundation masonry and the lower cloud bank.
 // v5.29 · A quarter step in the quality channel selects the Rise palette.
 // The low bits of the stone material identify the edges facing solid geometry.
+// Straight world-space paving. The hardware filters all nine mip levels.
+// Explicit gradients are computed before the material branches.
+fn stone533(c:vec3f,ink:vec4f,lc:vec3f,dim:vec3f,m:f32,dist:f32)->vec3f{
+ var edges=floor((m-2.1)*1000.+.51);
+ var a=(lc.xz+.5)*dim.xz;
+ var b=(.5-lc.xz)*dim.xz;
+ var d=2.;
+ if(fract(edges*.5)>.45){d=min(d,a.x);}
+ if(fract(floor(edges*.5)*.5)>.45){d=min(d,b.x);}
+ if(fract(floor(edges*.25)*.5)>.45){d=min(d,a.y);}
+ if(edges>7.5){d=min(d,b.y);}
+ var ao=1.-smoothstep(.03,1.16,d);
+ var detail=1.-smoothstep(8.,29.,dist);
+ var stone=mix(.74,ink.r,detail);
+ var rock=mix(c,vec3f(.595,.594,.632),.48)*stone*1.17;
+ rock*=mix(vec3f(.938,.97,1.044),vec3f(1.04,1.018,.956),ink.g);
+ return rock*mix(vec3f(1.),vec3f(.57,.65,.78),ao);
+}
+// Low-frequency brush colour shared by architectural materials.
+// Keep sky, effects, and optical glass separate from colour grading.
+fn paint530(sourceColor:vec3f,n:vec3f,p:vec3f,eye:vec3f,m:f32,edge:f32,brush:vec4f,style:vec4f,depth:f32)->vec3f{
+ var c=sourceColor;
+ if(m>4.5){
+   if(style.z>.5){
+     var rim=1.-max(0.,dot(n,normalize(eye-p)));
+     var band=smoothstep(-.32,.43,n.y*.84-n.x*.33);
+     c*=.896+.182*band;
+     c+=vec3f(.106,.148,.174)*rim*rim*smoothstep(.1,.71,rim);
+   }
+   return c;
+ }
+ if(m>.15 && m<.4){
+   if(style.z>.5){
+     var edgeLight=1.-smoothstep(.0001,.004,edge);
+     var sheen=smoothstep(.65,.93,dot(n,normalize(vec3f(-.47,.85,.35))));
+     c=c*vec3f(.973,1.,1.035)+vec3f(.036,.052,.073)*(sheen+edgeLight*.92);
+   }
+   return c;
+ }
+ if(style.x<.5 || (m>=2.08 && m<2.15)){return c;}
+ var face=smoothstep(-.56,.45,n.y+n.z*.24-n.x*.17);
+ var nearPaint=1.-smoothstep(9.,34.,depth);
+ var mark=mix(brush.g,brush.b,.28*nearPaint);
+ var strokeMask=smoothstep(.42,.45,mark)+smoothstep(.63,.66,mark)-1.;
+ var tint=dot(c,vec3f(.26,.62,.12));
+ var wash=mix(vec3f(tint),c,1.085);
+ wash*=mix(vec3f(.893,.938,1.021),vec3f(1.025,1.012,.979),face);
+ wash*=1.+.061*(mark-.5)+.028*strokeMask;
+ if(m<2.08 || m>2.49){
+    var bevel=(1.-smoothstep(.001,.026,edge))*nearPaint;
+    wash+=vec3f(.079,.066,.043)*bevel*(.33+.67*face);
+ }
+ return max(vec3f(0.),wash);
+}
 fn glaze529(base:vec3f,p:vec3f,n:vec3f,lc:vec3f,dim:vec3f,m:f32,quality:f32,dist:f32)->vec3f{
   var c=base;
   var uv=p.xz;
   if(abs(n.x)>.59){uv=p.zy;}else if(abs(n.z)>.59){uv=p.xy;}
   var nearDetail=(1.-smoothstep(14.,49.,dist))*smoothstep(.25,1.24,quality);
-  if(m<2.15 && n.y>.9){
-    var edges=floor((m-2.1)*1000.+.51);
-    var leftSide=(lc.xz+.5)*dim.xz;
-    var rightSide=(.5-lc.xz)*dim.xz;
-    var separation=1.5;
-    if(fract(edges*.5)>.45){separation=min(separation,leftSide.x);}
-    if(fract(floor(edges*.5)*.5)>.45){separation=min(separation,rightSide.x);}
-    if(fract(floor(edges*.25)*.5)>.45){separation=min(separation,leftSide.y);}
-    if(edges>7.5){separation=min(separation,rightSide.y);}
-    var ao=1.-smoothstep(.012,1.08,separation);
-    var wide=n522(uv*.35);
-    c=mix(c,vec3f(.745,.717,.72),.16);
-    c*=mix(vec3f(.947,.975,1.08),vec3f(1.074,1.033,.966),wide);
-    c*=mix(vec3f(1.),vec3f(.57,.66,.792),ao);
-    if(nearDetail>.01){
-      var block=uv*vec2f(1.79,3.2);
-      block+=.032*vec2f(n522(uv*3.4),n522(uv*4.1));
-      block.x+=floor(block.y)*.5;
-      var tile=fract(block);
-      var lip=(1.-smoothstep(.065,.18,min(tile.x,tile.y)))*smoothstep(.02,.087,min(tile.x,tile.y));
-      var tint=h522(floor(block));
-      c+=nearDetail*(vec3f(.13,.11,.08)*lip+vec3f(.072,.029,-.048)*(tint-.52));
-    }
-  }else if(m<2.25){
+  if(m<2.25){
     var grain=uv*vec2f(.48,1.81);
     var wash=n522(uv*.39);
     var stroke=n522(grain+vec2f(.0,uv.x*.33));
@@ -364,7 +449,7 @@ fn riseSurface(col:vec3f,p:vec3f,normal:vec3f,m:f32)->vec3f{
   var uv=p.xz;
   if(abs(normal.x)>0.59){uv=p.zy;}
   else if(abs(normal.z)>0.59){uv=p.xy;}
-  if(m<2.15 || (m>2.35 && m<2.45)){
+  if(m>2.35 && m<2.45){
     var tile=uv*vec2f(1.79,3.2);
     if(m>2.35){tile=uv*vec2f(1.24,2.84);}
     tile+=0.032*vec2f(n522(uv*3.4),n522(uv*4.1));
@@ -426,6 +511,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
 }
 @fragment fn mainFS(v: Surface) -> @location(0) vec4f {
   var c=v.color.rgb; let m=v.color.w;
+  let dx533=dpdx(v.world); let dy533=dpdy(v.world);
   if (m < -0.5) {return env522(v.world,v.local,v.localN,v.color,u.eyeFog.xyz,u.fogSpec.rgb,u.sunBrightness.xyz,u.sunColorFlash.rgb,u.ambientCount.rgb,fogFactor(v.world),u.sunBrightness.w);}
   let n=normalize(v.normal);
   if (m>7.5) {
@@ -440,8 +526,23 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
   if (m>0.5 && m<1.5) { return vec4f(tone(mix(c*1.12,u.fogSpec.rgb,fogFactor(v.world)*0.55)),1.0); }
   let rounded=m>4.5;
   if(rounded){c=coat523(c,v.local,v.localN,m,distance(u.eyeFog.xyz,v.world));}
+  let stoneTop=m>2.08&&m<2.15&&n.y>.9;
+  var ink=vec4f(.5);
+  let dist533=distance(v.world,u.eyeFog.xyz);
   if (!rounded) {
-    if(m>2.08 && m<2.49){
+    if(stoneTop){
+      let k=vec2f(1./5.76,1./5.16);
+      ink=textureSampleGrad(inkTex,inkSampler,v.world.xz*k,dx533.xz*k,dy533.xz*k);
+    }else if(u.arena.x>.5&&m<3.5){
+      let axis=select(vec3f(1,0,0),vec3f(0,0,1),abs(n.x)>.56&&abs(n.y)<=.56);
+      let up=select(vec3f(0,1,0),vec3f(0,0,1),abs(n.y)>.56);
+      ink=textureSampleGrad(inkTex,inkSampler,vec2f(dot(axis,v.world),dot(up,v.world))*.134,
+        vec2f(dot(axis,dx533),dot(up,dx533))*.134,vec2f(dot(axis,dy533),dot(up,dy533))*.134);
+    }
+    if(stoneTop){
+      c=stone533(c,ink,v.local,v.scale,m,dist533)*.9;
+      if(u.climate.z>.01){c*=1.-u.climate.z*(.169+.182*n522(v.world.xz*.72));}
+    }else if(m>2.08 && m<2.49){
       if(m<2.25||m>2.295){c=riseSurface(c,v.world,n,m);}
       if(fract(u.field.x)>.1){c=glaze529(c,v.world,n,v.local,v.scale,m,u.field.x,distance(v.world,u.eyeFog.xyz));}
       if(n.y>.96 && m<2.15){c*=1.-u.climate.z*(.169+.182*n522(v.world.xz*.72));}
@@ -457,17 +558,19 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
       c*=mix(0.78,1.0,smoothstep(0.0,0.07,min(plank,1.0-plank)));
       if (u.groundDetail.w>0.5) { c*=0.92+0.14*noise(vec3f(uv.x*0.7,uv.y*16.0,floor(uv.y*2.5+0.5)*3.1)); }
     }
-    if (u.groundDetail.w>0.5) {
+    if (u.groundDetail.w>0.5 && !stoneTop && u.arena.x<.5) {
       c*=0.9+0.2*noise(v.world*0.33)+0.07*(noise(v.world*7.3)-0.5);
       if (abs(n.y)<0.5) { c*=mix(0.8,1.0,smoothstep(0.0,0.9,v.world.y)); }
     }
     let edges=select((0.5-abs(v.local))*v.scale,vec3f(1000.0),abs(v.localN)>vec3f(0.5));
     let edgeDist=min(edges.x,min(edges.y,edges.z));
-    if(fract(u.field.x)>.1 && m<3.5 && edgeDist<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
+    if(fract(u.field.x)>.1 && m>.4 && m<3.5 && edgeDist<.036 && m!=2.2 && !(m>=2.08 && m<2.15)){
       c+=vec3f(.143,.121,.093)*(1.-smoothstep(.001,.036,edgeDist));
     }
-    if(!(m>=2.08 && m<2.15 && n.y>.9)){c*=mix(0.72,1.0,smoothstep(0.0,0.045,edgeDist));}
-  }
+    if(!stoneTop){c*=mix(0.72,1.0,smoothstep(0.,select(.045,.005,m>.15&&m<.4),edgeDist));}
+    if(u.arena.x>.5 && abs(n.y)<.5){c*=mix(.82,1.,smoothstep(.0,.94,v.world.y));}
+    c=paint530(c,n,v.world,u.eyeFog.xyz,m,edgeDist,ink,u.arena,dist533);
+  }else{c=paint530(c,n,v.world,u.eyeFog.xyz,m,1.,ink,u.arena,dist533);}
   var result=shade(c,n,v.world,rounded);
   if(m>5.22 && m<5.5){
     let halfVector=normalize(u.sunBrightness.xyz+normalize(u.eyeFog.xyz-v.world));

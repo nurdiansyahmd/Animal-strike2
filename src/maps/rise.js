@@ -640,13 +640,17 @@ function createRise524() {
     "<": "001010100010001",
   };
   let batch, rnd;
+  let scenery531 = false,
+    face531 = null,
+    total531 = 0;
   const detail = [],
     groups = new Map(),
     flags = [],
     chimneys = [];
   const mat = new Float32Array(16);
   function storePart(k, x, y, z, sx, sy, sz, c, m = 0, ry = 0, rx = 0, rz = 0, range = 31) {
-    const key = Math.floor(x / 8) + 1000 * Math.floor(z / 8) + range * 1000000;
+    const key = [Math.floor(x / 8), Math.floor(z / 8), range, face531?.id || 0].join("/");
+    total531++;
     let chunk = groups.get(key);
     if (!chunk) {
       chunk = {
@@ -657,6 +661,7 @@ function createRise524() {
         z: Math.floor(z / 8) * 8 + 4,
         range,
         parts: [],
+        face: face531,
       };
       groups.set(key, chunk);
       detail.push(chunk);
@@ -665,10 +670,26 @@ function createRise524() {
     chunk.radius = Math.max(chunk.radius, Math.abs(x - chunk.x) + d, Math.abs(z - chunk.z) + d);
     chunk.minY = Math.min(chunk.minY, y - d);
     chunk.maxY = Math.max(chunk.maxY, y + d);
-    chunk.parts.push([k, mTRS(new Float32Array(16), x, y, z, ry, rx, rz, sx, sy, sz), c, m]);
+    const major = Math.max(sx, sy, sz);
+    const breadth = Math.max(Math.min(sx, sy), Math.min(sx, sz), Math.min(sy, sz));
+    // Keep the foundation, major silhouettes and collision-bearing props in every tier.
+    const far = range >= 90;
+    const tier =
+      range === 300 || range === 74 || (far && major > 1)
+        ? 0
+        : major < 0.216 || (major < 0.8 && breadth < 0.104)
+          ? 3
+          : major < 0.78 || (major < 2.4 && breadth < 0.143)
+            ? 2
+            : major < 1.31 && breadth < 0.58
+              ? 1
+              : 0;
+    chunk.parts.push([k, mTRS(new Float32Array(16), x, y, z, ry, rx, rz, sx, sy, sz), c, m, tier, d]);
   }
   const box = (x, y, z, sx, sy, sz, c, m = 0, ry = 0, rx = 0, rz = 0) =>
-    batch.box(x, y, z, sx, sy, sz, c, m, ry, rx, rz);
+    scenery531 && sx < 200
+      ? storePart(null, x, y, z, sx, sy, sz, c, m, ry, rx, rz, 300)
+      : batch.box(x, y, z, sx, sy, sz, c, m, ry, rx, rz);
   const fine = (...a) => storePart(null, ...a);
   const round = (x, y, z, sx, sy, sz, c, r = 43, mesh = "dot", ry = 0, rx = 0, rz = 0) =>
     storePart(mesh, x, y, z, sx, sy, sz, c, 5, ry, rx, rz, r);
@@ -820,6 +841,7 @@ function createRise524() {
     arch(f, u, 2.61, 0.112, 0.986, 0.175, limestone, true);
   }
   function wallUnit(x, z, yaw, d, baseY, cap, style) {
+    face531 = { x, z, cap, dx: Math.sin(yaw), dz: Math.cos(yaw), id: total531 + 1 };
     const f = face(x, baseY, z, yaw, false, true),
       H = cap - baseY;
     const shutter = [jade, plum, slate, wood, aqua][style % 5];
@@ -869,6 +891,7 @@ function createRise524() {
       f(0.2, H + 2.291, -1.188, 1.06, 0.245, 1.067, limestone);
       if (style % 2 === 0) chimneys.push([x - Math.sin(yaw), cap + 2.45, z - Math.cos(yaw)]);
     }
+    face531 = null;
   }
   function district() {
     const isWall = (i) => level[i] < 0 && !abyss[i];
@@ -1030,18 +1053,73 @@ function createRise524() {
     }
   }
   const styleClay = (i) => [clay, copper, rose, [0.613, 0.235, 0.146]][(i * 17 + Math.floor(i / w)) % 4];
+  // Bucket each block once. Each tier writes one contiguous run of boxes,
+  // avoiding thousands of matrix and colour copies per frame.
+  function pack531(g) {
+    const packs = new Map();
+    let x0 = Infinity,
+      x1 = -Infinity,
+      z0 = Infinity,
+      z1 = -Infinity;
+    for (const [kind, M, c, m, tier, d] of g.parts) {
+      const id = tier * 2 + (kind ? 1 : 0);
+      if (!packs.has(id)) packs.set(id, { tier, raw: [], shapes: !!kind, on: true });
+      const p = packs.get(id);
+      if (kind) p.raw.push([kind, M, c, m]);
+      else p.raw.push(...M, c[0], c[1], c[2], m);
+      x0 = Math.min(x0, M[12] - d);
+      x1 = Math.max(x1, M[12] + d);
+      z0 = Math.min(z0, M[14] - d);
+      z1 = Math.max(z1, M[14] + d);
+    }
+    g.parts = null;
+    g.runs = Array.from(packs.values());
+    for (const p of g.runs) if (!p.shapes) p.raw = new Float32Array(p.raw);
+    g.x = (x0 + x1) * 0.5;
+    g.z = (z0 + z1) * 0.5;
+    g.radius = 0.5 * Math.max(x1 - x0, z1 - z0);
+  }
+  function put531(b, p) {
+    const raw = p.raw;
+    if (p.shapes) {
+      for (let i = 0; i < raw.length; i++) {
+        const e = raw[i],
+          c = e[2];
+        if (b.shape) b.shape(e[0], e[1], c[0], c[1], c[2], e[3]);
+        else b.pushM(e[1], c[0], c[1], c[2], 0);
+      }
+      return raw.length;
+    }
+    if (b.data && b.grow && b.cap > 0) {
+      const end = b.n + raw.length / 20;
+      while (end > b.cap) b.grow();
+      b.data.set(raw, b.n * 20);
+      b.n = end;
+    } else
+      for (let j = 0; j < raw.length; j += 20)
+        b.pushM(raw.subarray(j, j + 16), raw[j + 16], raw[j + 17], raw[j + 18], raw[j + 19]);
+    return raw.length / 20;
+  }
   function staticWorld(b) {
-    painted = S.style529 !== false;
+    painted = S.palette530 !== false && S.style529 !== false;
     batch = b;
     rnd = seeded(779524);
     groups.clear();
     detail.length = flags.length = chimneys.length = 0;
+    total531 = 0;
+    face531 = null;
     district();
-    artwork();
+    scenery531 = true;
+    try {
+      artwork();
+    } finally {
+      scenery531 = false;
+    }
+    for (const g of detail) pack531(g);
     batch = null;
   }
   function draw(b, cam) {
-    if (painted !== (S.style529 !== false)) buildStatic();
+    if (painted !== (S.palette530 !== false && S.style529 !== false)) buildStatic();
     batch = b;
     const x = cam[0],
       z = cam[2],
@@ -1050,16 +1128,34 @@ function createRise524() {
       menu = G.state === "menu";
     const density = { low: 0.62, medium: 0.81, high: 1, ultra: 1.18 }[S.detail522] || 1;
     const distance = menu ? 0.83 : (k >= 3 ? 0.56 : k >= 1 ? 0.79 : 1) * density;
+    const adapt = S.lod531 !== false && !menu;
+    const far = Math.max(0.6, Math.min(1.3, distance));
+    let sent = 0;
     for (const group of detail) {
       const r =
-        group.range > 90 ? group.range : group.range === 67 ? Math.max(45, 67 * distance) : group.range * distance;
-      if ((x - group.x) ** 2 + (z - group.z) ** 2 > (r + group.radius) ** 2) continue;
+        group.range >= 90
+          ? group.range
+          : group.range === 67
+            ? Math.max(45, 67 * distance)
+            : group.range * distance;
+      const d2 = (x - group.x) ** 2 + (z - group.z) ** 2;
+      if (d2 > (r + group.radius) ** 2) continue;
+      // Details on the far side of an opaque wall are hidden. Keep any
+      // projecting trims near a corner and keep both sides for overhead cameras.
+      const side = group.face;
+      if (adapt && side && cam[1] < side.cap - 1.6 && (x - side.x) * side.dx + (z - side.z) * side.dz < -3.5)
+        continue;
       if (!menu && !View527.block(group)) continue;
-      for (const [kind, M, c, mode] of group.parts) {
-        if (kind && b.shape) b.shape(kind, M, c[0], c[1], c[2], mode);
-        else b.pushM(M, c[0], c[1], c[2], kind ? 0 : mode);
+      for (const p of group.runs) {
+        if (adapt && p.tier) {
+          const reach = (p.tier === 3 ? 12.5 : p.tier === 2 ? 21 : 32) * far + group.radius + (p.on ? 1.4 : 0);
+          p.on = d2 < reach * reach;
+          if (!p.on) continue;
+        }
+        sent += put531(b, p);
       }
     }
+    Arena533.count(sent, total531 - sent);
     live(t, k);
     batch = null;
   }
