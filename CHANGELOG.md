@@ -3,6 +3,32 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.39 — Adaptive visibility and comparison (2026-12-21)
+
+- Added four visibility choices. Adaptive adjusts edge margins and filters subpixel cosmetic effects when Auto Performance is under pressure.
+- Added a fixed-view Off versus Adaptive comparison outside rooms. F8 shows visibility counters. Shift+F8 exports the last completed comparison and the current culling breakdown.
+
+## v5.38 — Shadows, light volumes and particles (2026-12-21)
+
+- Separate static shadow lists in Three.js WebGL 2 and WebGPU keep off-camera casters when their shadows could enter the frame.
+- Test whole light volumes and sprite bounds. Keep nearby splashes and footprints, and continue simulation even when a sprite is skipped.
+
+## v5.37 — Visibility through openings (2026-12-21)
+
+- Clip directions through successive openings in opaque walls. A Tree and B Market react to opening, closing, damage and network state. Windows, breakable panels and low cover do not act as solid walls.
+
+## v5.36 — Occlusion (2026-12-21)
+
+- Check the entire projected height and width of static groups before hiding them. Reuse the result when camera position and gate states are unchanged. Keep geometry visible when the check is inconclusive.
+
+## v5.35 — Camera and distance bounds (2026-12-21)
+
+- Test oriented instances against six camera planes, including zoom, aspect ratio, roll and the current far distance. Keep a margin at screen edges.
+
+## v5.34 — Map sections (2026-12-21)
+
+- Group static geometry by eight-unit cells and elevation across twelve maps. Preserve instance order and reuse existing batches. Feedworks and Oceanliner use separate bounds for visible meshes.
+
 ## v5.33 — Combat effects (2026-12-18)
 
 - Added short muzzle flashes, hot tracer cores, impact sparks, expanding explosion fronts and layered smoke shading. Disabling Combat effects keeps gameplay smoke and damage intact.

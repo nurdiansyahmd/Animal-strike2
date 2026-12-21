@@ -1125,7 +1125,7 @@ function createRise524() {
       z = cam[2],
       t = G.state === "menu" ? performance.now() * 0.001 : G.time;
     const k = Perf517.step(),
-      menu = G.state === "menu";
+      menu = G.state === "menu" && !Cull539.state.pose;
     const density = { low: 0.62, medium: 0.81, high: 1, ultra: 1.18 }[S.detail522] || 1;
     const distance = menu ? 0.83 : (k >= 3 ? 0.56 : k >= 1 ? 0.79 : 1) * density;
     const adapt = S.lod531 !== false && !menu;

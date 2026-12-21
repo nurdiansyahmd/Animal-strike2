@@ -182,7 +182,7 @@ const GZIP = new Set([
 // Share a single gzip job across simultaneous page loads. Only immutable public code
 // goes in this cache. New ETags invalidate it. Model files still stream directly.
 const hotCode = new Set([HTML, ...["vendor/three.core.js", "vendor/three.module.js",
-  "vendor/feedworks/GLTFLoader.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
+  "vendor/feedworks/GLTFLoader.js", "src/render/culling539.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
 const zipped = new Map();
 function codeGzip(file, etag) {
   const prior = zipped.get(file);
@@ -1008,7 +1008,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.33."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.39."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });

@@ -154,8 +154,11 @@ function build(device, context, canvas, format, samples, p, src) {
   for (const [kind, s] of Object.entries(shapes)) geo[kind] = mesh(interleave(s.src), s.src.index?.array);
   const set = (layer, geometry = box) => ({ layer, geometry, capacity: 0, buffer: null });
   const terrain = set(layers.static);
+  const casters = set(layers.sun539);
+  let sunRevision = -1;
   const dynamic = [set(layers.dynamic), ...Object.keys(shapes).map((k) => set(shapes[k], geo[k]))];
   const world = [terrain, ...dynamic];
+  const shadowWorld = [casters, ...dynamic];
   const spirit = Object.keys(ghosts).map((k) => set(ghosts[k], geo[k]));
   const hands = [set(layers.viewmodel), ...Object.keys(layers).filter(k=>k.startsWith("hand_"))
     .map(k=>set(layers[k],geo[k.slice(5)]))],
@@ -457,6 +460,10 @@ function build(device, context, canvas, format, samples, p, src) {
       sync(terrain);
       staticVersion = revision;
     }
+    if (size && layers.sun539.active539 && layers.sun539.rev !== sunRevision) {
+      sync(casters);
+      sunRevision = layers.sun539.rev;
+    }
     for (const b of movable) sync(b);
     if (f.viewmodel) {
       for(const b of hands) sync(b);
@@ -495,7 +502,7 @@ function build(device, context, canvas, format, samples, p, src) {
         depthStencilAttachment: { ...depthAttachment(shadowView), depthStoreOp: "store" },
       });
       shadowPass.setBindGroup(0, sunGroup);
-      draw(shadowPass, world, p.shadow);
+      draw(shadowPass, layers.sun539.active539 ? shadowWorld : world, p.shadow);
       shadowPass.end();
     }
     const screen = context.getCurrentTexture().createView();

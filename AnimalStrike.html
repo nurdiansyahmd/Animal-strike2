@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.33</title>
+    <title>Animal Strike · v5.39</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4424,7 +4424,8 @@
     </dialog>
     <script src="./src/render/character-meshes.js?v=523"></script>
     <script src="./src/render/arena533.js?v=533"></script>
-    <script src="./src/maps/rise.js?v=533"></script>
+    <script src="./src/render/culling539.js?v=539"></script>
+    <script src="./src/maps/rise.js?v=539"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
 
@@ -6659,7 +6660,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             oceanUpdate?.(performance.now() * 0.001, f);
             const mesh = layers.static.mesh, visible = mesh?.visible;
             try {
-              renderer.render(oceanScene, cam);
+              Cull539.external(THREE,renderer,oceanScene,oceanScene,cam);
               if (mesh) mesh.visible = false;
               renderer.render(world, cam);
             } finally { if (mesh) mesh.visible = visible; }
@@ -6681,7 +6682,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const oldAutoClear = renderer.autoClear;
           try {
             renderer.autoClear = false;
-            renderer.render(externalScene, cam);
+            Cull539.external(THREE,renderer,externalModel,externalScene,cam);
             if (staticMesh) staticMesh.visible = false;
             renderer.render(world, cam);
           } finally {
@@ -6855,6 +6856,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         const layers = {
           static: new TLayer(4096, world, 0),
+          sun539: new TLayer(512, world, 0),
           env: new TLayer(2048, ghostScene, 2),
           dynamic: new TLayer(8192, world, 1),
           viewmodel: new TLayer(256, vmScene, 0),
@@ -7089,7 +7091,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=533").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=539").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(),
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -7223,6 +7225,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             fsScene.add(fsMesh);
             cubeBuf = new THREE.InterleavedBuffer(RendererGL.cubeData(), 6);
             layers.static.mat = matStatic;
+            layers.sun539.mat = matStatic;
             layers.dynamic.mat = matDyn;
             layers.viewmodel.mat = matVM;
             for (const k of handKinds) layers["hand_"+k].mat=matVM;
@@ -7259,6 +7262,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             renderer.initRenderTarget(shadowRT);
             // compile everything now so a broken driver falls back to the classic renderer instead of a black screen
             layers.static.n = 1;
+            layers.sun539.mesh.visible = false;
             layers.static.sync();
             layers.viewmodel.n = 1;
             layers.viewmodel.sync();
@@ -7387,9 +7391,20 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               matDepth.uniforms.uLVP.value.set(LVP.elements);
               renderer.setRenderTarget(shadowRT);
               renderer.clear(false, true, false);
-              world.overrideMaterial = matDepth;
-              renderer.render(world, sunCam);
-              world.overrideMaterial = null;
+              const casters = layers.sun539, terrain = layers.static.mesh;
+              const shown = terrain.visible;
+              try {
+                if (casters.active539) {
+                  terrain.visible = false;
+                  casters.mesh.visible = casters.n > 0;
+                }
+                world.overrideMaterial = matDepth;
+                renderer.render(world, sunCam);
+              } finally {
+                world.overrideMaterial = null;
+                casters.mesh.visible = false;
+                terrain.visible = shown;
+              }
               renderer.setRenderTarget(null);
               lastShadow = shadowSize;
             } else lastShadow = 0;
@@ -7733,6 +7748,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         recap521: true,
         showcase521: true,
         palette530:true, lod531:true, finish532:true, vfx533:true,
+        cull539:"adaptive",
         stairs525:true, gun526:true, net528:"auto", style529:true,
         before527:null,
         moveFeel: "precision", // v5.10: responsive · classic (movement before v5.10)
@@ -7803,7 +7819,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.33"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.39"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -8534,6 +8550,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             scale: this.scale(), savedScale: S.resScale, p95Ms: this.p95,
             visibility:typeof View527==="undefined"?null:View527.report(), profile:S.gfx,
             arena:typeof Arena533==="undefined"?null:Arena533.report(),
+            culling:typeof Cull539==='undefined'?null:Cull539.report(),
             worstMs: this.worst, changes: this.changes, fpsCap: +S.fpsCap || 0,
             particleCap: this.particles().cap, shadows: this.shadows(), bloom: this.bloom() };
         },
@@ -26029,6 +26046,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           cz = cam[2];
         const add = (x, y, z, c, k, r, pri) => {
           const d2=(x-cx)**2+(y-cy)**2+(z-cz)**2;
+          if(!Cull539.light(x,y,z,r))return;
           if(d2>(r+40)**2)return;
           const d=Math.sqrt(d2);
           if (d > r + 40) return;
@@ -26427,6 +26445,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // the fraction carries opacity. Local forward faces point toward the camera.
         function sprite(k, x, y, z, w, h, col, alpha, yaw = cam[3], pitch = cam[4], roll = 0) {
           if (!(w > 0.001 && h > 0.001 && alpha > 0.012) || fx.n >= 3584) return;
+          // Protect the complete sprite, including wind displacement in the GPU breeze pass.
+          if (!Cull539.effect(x,y,z,(w+h)*.56+(k===13?h*.44:k===14||k===15?.35:.01), k===17||k===18||k===19||k===22)) return;
           if (!gpu && (k === 14 || k === 15)) {
             const d = Math.sin(t * 2.1 + x * 3 + z) * 0.087;
             x += field[1] * d;
@@ -27475,6 +27495,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             cam[0]=64+Math.sin(t*.084)*31;cam[1]=44+3*Math.cos(t*.11);cam[2]=122+Math.cos(t*.084)*8;
             cam[3]=faceYawToward(cam[0],cam[2],64,62);cam[4]=-.457;
           }
+          if(Cull539.state.pose) cam=Cull539.state.pose;
           G.camPos = [cam[0], cam[1], cam[2]];
         } else cam = cameraSetup();
         const vf = G.state === "play" ? zoomVFov() : G.baseVFov;
@@ -27487,6 +27508,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         b.reset();
         View527.begin(cam,asp,vf);
         if(Rise524.active())Rise524.draw(b,cam);
+        Cull539.begin(cam,asp,vf,VD.far,th.sunDir,vp.height);
         if (G.state !== "menu") {
           const P = G.player;
           for (const a of G.actors) {
@@ -27599,6 +27621,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           lights: sceneLights(cam, dt),
         });
         Bench522.tick?.();
+        Cull539.state.tick?.();
       }
       function drawWorldDynamic(b, dt, cam) {
         const t = G.time;
@@ -27727,10 +27750,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const s =
             p.size *
             (p.mode ? p.life / p.max : Math.min(1, (p.life / p.max) * 2));
+          if(!Cull539.effect(p.x,p.y,p.z,s,true))continue;
           b.box(p.x, p.y, p.z, s, s, s, p.col, p.mode ? 4 : 0);
         }
         for (const d of FX.decals)
-          b.box(
+          if(Cull539.effect(d.x,d.y,d.z,.071,true)) b.box(
             d.x,
             d.y,
             d.z,
@@ -29873,6 +29897,122 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       };
       // Measure actual submitted frames at the same menu viewpoint. This leaves
       // renderer preference, the URL and saved settings unchanged.
+      // A/B test the same map, renderer and camera. No preference or room writes.
+      const Bench539 = {
+        async start() {
+          const test = Cull539.state,
+            button = $("bench539"),
+            output = $("result539");
+          if (test.running) {
+            test.stop = true;
+            return;
+          }
+          if (Net.room || G.state !== "menu" || !W.ch || renderChoice.busy || Bench522.running) {
+            output.textContent = "Open Settings in the main menu outside a room.";
+            return;
+          }
+          const anchor = Rise524.active() ? [50, 112] : W.spawnT?.[0],
+            center = mapCenter();
+          if (!anchor) {
+            output.textContent = "Choose a map with an attacker spawn.";
+            return;
+          }
+          const [x, z] = anchor,
+            y = Rise524.active()
+              ? Rise524.at(x, z)
+              : Math.max(0, W.hm[Math.floor(z / CS) * W.w + Math.floor(x / CS)] || 0);
+          const name = Renderer.backend,
+            map = W.ch,
+            settings = JSON.stringify(S),
+            width = innerWidth,
+            height = innerHeight;
+          const active = () =>
+            !test.stop &&
+            G.state === "menu" &&
+            UI.screen === "settings" &&
+            !Net.room &&
+            !document.hidden &&
+            name === Renderer.backend &&
+            map === W.ch &&
+            settings === JSON.stringify(S) &&
+            width === innerWidth &&
+            height === innerHeight;
+          const results = [];
+          test.running = renderChoice.busy = true;
+          test.stop = false;
+          test.pose = [x, y + 1.62, z, Rise524.active() ? 0 : faceYawToward(x, z, center[0], center[1]), -0.14, 0];
+          button.textContent = "Cancel test";
+          try {
+            Settings.rendererStatus();
+            for (const mode of ["off", "adaptive"]) {
+              test.override = mode;
+              output.textContent = "Measuring " + mode + " · " + W.mapName + "…";
+              const values = [],
+                start = performance.now();
+              let prev = 0,
+                tris = 0,
+                calls = 0,
+                saved = 0;
+              test.tick = () => {
+                const now = performance.now();
+                if (now - start < 750) return;
+                if (prev) {
+                  const r = Renderer.stats(),
+                    info = Cull539.report();
+                  values.push(now - prev);
+                  tris += r.triangles || 0;
+                  calls += r.calls || 0;
+                  saved += info.source === "mesh" ? info.meshesSkipped : info.staticSkipped;
+                }
+                prev = now;
+              };
+              while (performance.now() - start < 3650 || values.length < 4) {
+                if (!active()) throw Error("Test cancelled. Keep the same map and settings.");
+                if (performance.now() - start > 18000) throw Error("Too few frames. Try a lower resolution.");
+                await new Promise((r) => setTimeout(r, 80));
+              }
+              test.tick = null;
+              if (!active()) throw Error("Test cancelled.");
+              values.sort((a, b) => a - b);
+              const n = values.length;
+              results.push({
+                mode,
+                renderer: name,
+                map: W.mapName,
+                frames: n,
+                fps: +((n * 1000) / values.reduce((a, b) => a + b, 0)).toFixed(1),
+                p95: +values[Math.ceil(n * 0.95) - 1].toFixed(1),
+                triangles: Math.round(tris / n),
+                calls: +(calls / n).toFixed(1),
+                skipped: Math.round(saved / n),
+              });
+            }
+            test.last = results;
+            output.textContent = results
+              .map(
+                (r) =>
+                  r.mode +
+                  " · " +
+                  r.fps +
+                  " FPS · p95 " +
+                  r.p95 +
+                  " ms · " +
+                  r.triangles +
+                  " tris · " +
+                  r.calls +
+                  " draws",
+              )
+              .join("\n");
+          } catch (e) {
+            output.textContent = e.message;
+          } finally {
+            test.running = renderChoice.busy = false;
+            test.pose = test.tick = test.override = null;
+            button.textContent = "Compare culling";
+            Settings.rendererStatus();
+          }
+        },
+      };
       const Bench522 = {
         running: false,
         stop: false,
@@ -30004,7 +30144,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (r.rendererFallback) lines.push(r.rendererFallback);
           if (r.rendererSource === "url") lines.push("URL override · " + r.rendererRequested);
           if (r.rendererStorageError) lines.push("Browser storage unavailable. Changes apply to this tab only.");
-          if (renderChoice.busy) lines.push("Starting renderer…");
+          if (renderChoice.busy) lines.push(Cull539.state.running ? "Measuring culling…" : "Starting renderer…");
           else if (r.rendererPending) {
             lines.push(!Renderer.enableGPU || S.renderer === "classic"
               ? "Classic changes require a page reload outside the room."
@@ -30013,9 +30153,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           label.textContent = lines.join(" · ");
           label.style.color = r.rendererPending || r.rendererFallback || r.rendererStorageError ? "#ffd37a" : "#79dfcb";
-          button.textContent = renderChoice.busy ? "Applying…" : retry && !r.rendererPending ? "Retry renderer" : "Apply renderer";
+          button.textContent = Cull539.state.running ? "Apply renderer" : renderChoice.busy ? "Applying…" : retry && !r.rendererPending ? "Retry renderer" : "Apply renderer";
           button.disabled = !canApply || !(retry || r.rendererPending || renderChoice.dirty);
           $("s_renderer").disabled = $("sBack").disabled = $("sReset").disabled = renderChoice.busy;
+          $("bench522").disabled = Cull539.state.running;
+          $("bench539").disabled = renderChoice.busy && !Cull539.state.running;
         },
         async applyRenderer() {
           if (!this.canApplyRenderer()) return;
@@ -30166,6 +30308,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ["autoPerf", "Auto Performance", "check"],
               ["palette530","Stylized arenas · all maps","check"],
               ["lod531","Adaptive scenery & shadows","check"],
+              ["cull539","Visibility culling","select",[
+                ["adaptive","Adaptive"],["full","Full"],["basic","Frustum only"],["off","Off · v5.33"]
+              ]],
               ["finish532","Character & weapon finish","check"],
               ["vfx533","Combat effects","check"],
               ["style529","Painted city · Rise","check"],
@@ -30433,6 +30578,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               if (sec === "Game feel")
                 h += '<div style="font-size:12px;line-height:1.55;color:#afc4db;padding:8px 0">Move forward and press Jump at a low obstacle to vault. Open ground keeps the normal jump. Foot IK follows steps when Character motion is on. Ghost hops and Prop Hunt keep their original movement.</div>';
               if (sec === "Graphics & FPS") {
+                h += '<div class="render-switch"><div id="result539" role="status" style="white-space:pre-line">Compare Off and Adaptive at the same spawn. FPS cap stays active.</div><button type="button" id="bench539">Compare culling</button></div>';
                 h += '<div class="render-switch"><div id="benchResult522" role="status" style="white-space:pre-line">Compare frame times in this menu scene. Your FPS cap stays active.</div><button type="button" id="bench522">Compare WebGL 2 / WebGPU</button></div>';
                 h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:5px 0">WebGPU is experimental. Switch from the lobby. Classic requires a reload. Oceanliner and GLB maps use WebGL 2. Bloom, SSAO, motion blur and sun shafts require Three.js WebGL 2. F8 shows the active renderer.</div>';
                 h += '<div style="font-size:12px;line-height:1.5;color:#afc4db;padding:8px 0">Auto Performance uses Render scale as the upper limit. It lowers effects and resolution during sustained slowdowns, then restores them. Max FPS limits the target.</div>';
@@ -30449,6 +30595,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             $("sbody").innerHTML = h;
             $("applyRenderer521").onclick = () => this.applyRenderer();
             $("bench522").onclick=()=>Bench522.start();
+            $("bench539").onclick=()=>Bench539.start();
             for (const [, list] of this.fields)
               for (const [k, , type] of list) {
                 const el = $("s_" + k);
@@ -39776,6 +39923,12 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.39",title:"Adaptive visibility",date:"2026-12-21",items:["Compare culling in Graphics & FPS. F8 and the saved report include visibility and shadow counts."]},
+        {v:"5.38",title:"Shadows, lights and effects",date:"2026-12-21",items:["Separate sun casters, light volumes and off-screen effect checks."]},
+        {v:"5.37",title:"Street openings",date:"2026-12-21",items:["Visibility follows openings between buildings and both gates on Rise."]},
+        {v:"5.36",title:"Occlusion",date:"2026-12-21",items:["Solid walls can hide entire groups of scenery."]},
+        {v:"5.35",title:"Camera and distance",date:"2026-12-21",items:["Visibility accounts for the camera angle, roll, zoom and view distance."]},
+        {v:"5.34",title:"Map sections",date:"2026-12-21",items:["Group static scenery by location and elevation across all maps."]},
         {v:"5.33",title:"Combat effects",date:"2026-12-18",items:["Muzzle flashes, explosion fronts, smoke shading and skill trails with adjustable density."]},
         {v:"5.32",title:"Team and equipment",date:"2026-12-18",items:["New character shading, squad patches, weapon materials and details."]},
         {v:"5.31",title:"Detail by distance",date:"2026-12-18",items:["Lighter shadows on lower settings, fewer distant details and improved Rise visibility."]},
@@ -43231,6 +43384,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         buildStatic = function () {
           _bs();
           LIB.build();
+          Cull539.capture();
         };
         const _dw = drawWorldDynamic;
         drawWorldDynamic = function (b, dt, cam) {
@@ -43929,7 +44083,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.33</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.39</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -43953,6 +44107,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ...rendererReport521(),
             renderer: rs.backend || 'unknown', resolution: [rs.width || 0, rs.height || 0],
             drawCalls: rs.calls ?? 0, triangles: rs.triangles ?? null, objects: rs.objects ?? 0,
+            cull:Cull539.report(),
             lights: rs.lights ?? null, shadows: rs.shadows ?? null,
             effects: typeof FX !== 'undefined' ? FX.parts.length : 0,
             actors: Array.isArray(G.actors) ? G.actors.length : 0,
@@ -43966,7 +44121,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           try {
             last = collect();
             const d = last;
-            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nRequested   ${d.rendererRequested} (${d.rendererSource})\nSaved       ${d.rendererSaved || "default"}${d.rendererStorageError ? " (save failed)" : ""}\nSelected    ${d.rendererSelected}${d.rendererPending ? " (pending)" : ""}${d.rendererFallback ? "\nFallback    " + d.rendererFallback : ""}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
+            statsEl.textContent = `State       ${d.state} / ${d.mode}${d.online ? ' (online)' : ''}\nMap         ${d.map}\nFPS         ${d.fps}\nFrame       ${d.frameMs} ms\nRenderer    ${d.renderer}\nRequested   ${d.rendererRequested} (${d.rendererSource})\nSaved       ${d.rendererSaved || "default"}${d.rendererStorageError ? " (save failed)" : ""}\nSelected    ${d.rendererSelected}${d.rendererPending ? " (pending)" : ""}${d.rendererFallback ? "\nFallback    " + d.rendererFallback : ""}\nResolution  ${d.resolution.join(' x ')}\nDraw calls  ${d.drawCalls}\nTriangles   ${d.triangles ?? 'N/A'}\nObjects     ${d.objects}\nCulling     ${d.cull.mode} · ${d.cull.source==="mesh" ? d.cull.meshesSkipped+"/"+d.cull.meshes+" meshes" : d.cull.staticSkipped+"/"+d.cull.staticTotal+" static ("+d.cull.percent+"%)"} skipped\nChunks      ${d.cull.drawnChunks}/${d.cull.chunks} · ${d.cull.cpuMs} ms\nWalls/gaps  ${d.cull.blocked} / ${d.cull.portals} skipped\nSun/FX/lamp ${d.cull.shadowSkipped} / ${d.cull.particles} / ${d.cull.lights} skipped\nLights      ${d.lights ?? 'N/A'}\nShadows     ${d.shadows ?? 'N/A'}\nActors      ${d.actors} (bot estimate ${d.bots})\nMap cells   ${d.mapCells}\nParticles   ${d.effects}\nQuality     ${d.graphics} / scale ${d.resolutionScale}\nPlayer      ${d.player ? `${d.player.x}, ${d.player.y}, ${d.player.z}` : 'not spawned'}\n${Diag5161.summary()}`;
           } catch (e) { msg.textContent = 'Diagnostics unavailable: ' + e.message; }
         }
         panel.querySelector('#as-dev-close').addEventListener('click', () => toggle(false));
@@ -43978,7 +44133,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.33-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.39-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -44036,7 +44191,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.33]', type, e);
+            console.warn('[AnimalStrike v5.39]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -44092,9 +44247,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.33', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.39', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
-            current: snapshot(), benchmark:safe(()=>Bench522.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
+            current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };
         }
         function resetGap() { prev = gap = 0; }

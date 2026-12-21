@@ -1,11 +1,11 @@
 {
   "name": "animal-strike",
-  "version": "5.33.0",
+  "version": "5.39.0",
   "private": true,
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test_ai.mjs && node tests/performance.mjs && node tests/gameplay.mjs && node tests/network.mjs && node tests/motion.mjs && node tests/bots.mjs && node tests/highlights.mjs && node tests/environment.mjs && node tests/characters.mjs && node tests/rise.mjs && node tests/update529.mjs && node tests/update533.mjs"
+    "test": "node test_ai.mjs && node tests/performance.mjs && node tests/gameplay.mjs && node tests/network.mjs && node tests/motion.mjs && node tests/bots.mjs && node tests/highlights.mjs && node tests/environment.mjs && node tests/characters.mjs && node tests/rise.mjs && node tests/update529.mjs && node tests/update533.mjs && node tests/update539.mjs"
   },
   "engines": {
     "node": ">=18"
