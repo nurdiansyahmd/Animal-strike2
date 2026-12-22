@@ -1,6 +1,6 @@
 {
   "name": "animal-strike",
-  "version": "5.57.0",
+  "version": "5.57.1",
   "private": true,
   "main": "server.js",
   "scripts": {

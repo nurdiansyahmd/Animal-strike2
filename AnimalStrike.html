@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.57 · Mirage Relay</title>
+    <title>Animal Strike · v5.57.1 · Mirage Relay</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4454,7 +4454,7 @@
     <script src="./src/render/culling539.js?v=557"></script>
     <script src="./src/maps/rise.js?v=549"></script>
     <script src="./src/maps/icerush.js?v=55410"></script>
-    <script src="./src/maps/mirage.js?v=557"></script>
+    <script src="./src/maps/mirage.js?v=5571"></script>
     <link rel="stylesheet" href="./src/studio556.css?v=55613">
     <script src="./src/armory556.js?v=55613"></script>
     <script src="./src/smith556.js?v=55613"></script>
@@ -5254,16 +5254,18 @@ vec3 souk557(vec3 base,vec3 p,vec3 normal,vec3 cp,vec3 localN,vec3 dim,vec4 wash
     float fret=1.-smoothstep(.046,.074+aa*3.,min(q.x,q.y));
     col=mix(col,vec3(.62,.342,.17),fret*detail);
   }else if(m<1.82){
-    float flake=smoothstep(.085,.35,ink+.45*grain-.065*p.y+.196);
-    col*=1.+.186*ink+.097*grain+flake*(stone*1.86-.061);
-    col*=.77+.23*smoothstep(.1,2.35,p.y);
-    col*=1.-.17*(1.-smoothstep(.025,.96,side.y));
+    // Uniform honed sandstone. No brick mask, diagonal brush or per-box seams.
+    float drift=n522(world*.318)-.5;
+    float sand=n522(vec2(world.x*.83+world.y*.56,world.y*.83-world.x*.56)*5.7)-.5;
+    float warmth=1.+.052*drift+.024*sand*detail;
+    col*=warmth*(.884+.116*smoothstep(.06,2.7,p.y));
+    col*=1.-.083*(1.-smoothstep(.012,.74,side.y));
     return col;
   }else if(m>1.85&&m<1.86){
     col=vec3(.32,.941,.724)*(.87+.157*grain+.33*uv.y);
     col*=.65+.35*smoothstep(.01,.276,rim);
   }else if(m<1.86){
-    col*=1.+.66*stone+.124*ink+.055*grain;
+    col*=1.+.056*(n522(world*.68)-.5);
   }else if(m<1.90){
     col*=.96+.092*ink+.055*grain;
     col+=vec3(.134,.095,.048)*(1.-smoothstep(.012,.025+aa,rim))*detail;
@@ -5283,9 +5285,17 @@ vec3 souk557(vec3 base,vec3 p,vec3 normal,vec3 cp,vec3 localN,vec3 dim,vec4 wash
     col+=vec3(.086,.52,.81)*smoothstep(.78,.98,abs(wave+surge*.28))*smoothstep(.09,.84,r);
     col+=vec3(.18,.56,.77)*smoothstep(.73,1.,wave*surge+grain*.72+.21)*r;
     return col*(1.-smoothstep(.994,1.04,r))+.055;
+  }else if(m<1.97){
+    // One radius in metres across every rotated sector of the basin.
+    float radius=length(uv*spanXY);
+    float arc=sin(radius*17.4-clock557*5.6+wash.g*.71);
+    float chop=sin(dot(p.xz,vec2(7.3,-5.6))+clock557*3.2+grain);
+    float glint=smoothstep(.86,1.,.65*arc+.35*chop);
+    return col*(1.+.083*ink+.061*grain+.092*arc+.05*chop)+vec3(.096,.148,.154)+vec3(.31,.24,.21)*glint*detail;
   }else{
-    float ripple=sin(length(uv)*56.-clock557*3.+wash.g*1.7+grain);
-    return col*(1.+.13*ink+.095*grain+.085*ripple*detail)+vec3(.08,.135,.148);
+    float wave=.5+.5*sin(p.y*24.-clock557*13.8+dot(p.xz,vec2(3.3,5.1)));
+    float rimLight=smoothstep(.23,.5,min(abs(cp.x),abs(cp.z)));
+    return mix(vec3(.09,.64,.816),vec3(.921,1.,1.),clamp(.79*base.r+.22*wave+.13*rimLight,0.,1.));
   }
   return col*(1.+.122*detail*(1.-smoothstep(.002,.027+aa,rim)));
 }
@@ -5885,7 +5895,7 @@ void main(){
   if(stoneTop){
     vec2 uvScale=vec2(1./5.76,1./5.16);
     ink=textureGrad(uInk,vWorld.xz*uvScale,dx533.xz*uvScale,dy533.xz*uvScale);
-  }else if((uArena.x>.5||bazaar557)&&m<3.5){
+  }else if((uArena.x>.5||bazaar557)&&m<3.5&&!(bazaar557&&((m>=1.78&&m<=1.85)||m>1.97))){
     vec3 u=abs(n.y)>.56?vec3(1,0,0):abs(n.x)>.56?vec3(0,0,1):vec3(1,0,0);
     vec3 v=abs(n.y)>.56?vec3(0,0,1):vec3(0,1,0);
     ink=textureGrad(uInk,vec2(dot(u,vWorld),dot(v,vWorld))*.134,
@@ -5893,7 +5903,7 @@ void main(){
   }
   if(bazaar557){
     c=souk557(c,vWorld,n,vLocal,vLN,vScale,ink,m,dist,max(length(dx533),length(dy533)),uClimate.x);
-    if(m>1.90&&m<1.94){o=vec4(mix(c,uFog,f)*uBright,1.);return;}
+    if((m>1.90&&m<1.94)||m>1.97){o=vec4(mix(c,uFog,f)*uBright,1.);return;}
   }else if(polar550){
     if(m<1.59 && n.y>.95)ink.a=textureGrad(uInk,vWorld.xz/160.,dx533.xz/160.,dy533.xz/160.).a;
     c=ice550(c,vWorld,n,vLocal,vLN,vScale,ink,m,dist,max(length(dx533),length(dy533)));
@@ -6601,7 +6611,7 @@ void main(){
   if(stoneTop){
     vec2 uvScale=vec2(1./5.76,1./5.16);
     ink=textureGrad(uInk,vWorld.xz*uvScale,dx533.xz*uvScale,dy533.xz*uvScale);
-  }else if((uArena.x>.5||bazaar557)&&m<3.5){
+  }else if((uArena.x>.5||bazaar557)&&m<3.5&&!(bazaar557&&((m>=1.78&&m<=1.85)||m>1.97))){
     vec3 u=abs(n.y)>.56?vec3(1,0,0):abs(n.x)>.56?vec3(0,0,1):vec3(1,0,0);
     vec3 v=abs(n.y)>.56?vec3(0,0,1):vec3(0,1,0);
     ink=textureGrad(uInk,vec2(dot(u,vWorld),dot(v,vWorld))*.134,
@@ -6609,7 +6619,7 @@ void main(){
   }
   if(bazaar557){
     c=souk557(c,vWorld,n,vLocal,vLN,vScale,ink,m,dist,max(length(dx533),length(dy533)),uClimate.x);
-    if(m>1.90&&m<1.94){o=vec4(mix(c,uFog,f)*uBright,1.);return;}
+    if((m>1.90&&m<1.94)||m>1.97){o=vec4(mix(c,uFog,f)*uBright,1.);return;}
   }else if(polar550){
     if(m<1.59 && n.y>.95)ink.a=textureGrad(uInk,vWorld.xz/160.,dx533.xz/160.,dy533.xz/160.).a;
     c=ice550(c,vWorld,n,vLocal,vLN,vScale,ink,m,dist,max(length(dx533),length(dy533)));
@@ -6678,7 +6688,7 @@ void main(){
         const DEPTH_VS = `
 in vec3 position; in vec4 iM0; in vec4 iM1; in vec4 iM2; in vec4 iM3; in vec4 iCol;
 uniform mat4 uLVP; out float vM;
-void main(){ vM = iCol.a; gl_Position = uLVP*(mat4(iM0,iM1,iM2,iM3)*vec4(position,1.0)); }`;
+void main(){ vM = iCol.a; if(abs(vM-1.98)<.001){gl_Position=vec4(2.,2.,2.,1.);return;} gl_Position = uLVP*(mat4(iM0,iM1,iM2,iM3)*vec4(position,1.0)); }`;
         const DEPTH_FS = `
 precision highp float; in float vM; out vec4 o;
 void main(){ if(vM < 0.0 || (vM > 0.5 && vM < 1.5) || (vM > 3.5 && vM < 4.5)) discard; o = vec4(1.0); }`; // glow / unlit (particles, neon, sky) cast no shadow
@@ -7566,7 +7576,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=557").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=5571").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -8300,7 +8310,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.57"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.57.1"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -27859,6 +27869,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         b.reset();
         View527.begin(cam,asp,vf);
         if(Rise524.active())Rise524.draw(b,cam);
+        if(W.terrain550===Mirage557) Mirage557.spray(b,cam,Env522.climate[0],Math.floor(Env522.field[0]));
         Cull539.begin(cam,asp,vf,VD.far,th.sunDir,vp.height);
         if (G.state !== "menu") {
           const P = G.player;
@@ -40359,6 +40370,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.57.1",title:"Mirage Relay · Sandstone and fountains",date:"2026-12-22",items:[
+          "Smoother sandstone walls without the exposed brick pattern or diagonal paint streaks.",
+          "Larger fountains in Mid Bazaar, B Fountain and Bath Garden. Animated water jets, splashes and ripples scale with distance and quality."
+        ]},
         {v:"5.57",title:"Mirage Relay · The twin gates",date:"2026-12-22",items:[
           "Explore the citadel in Bomb, Team Deathmatch and Free for All. Rotate through Mid Bazaar, Market Hall or Lamps Alley.",
           "Step into the blue gates at A Short or B Long for a one-way trip to B Exit or A Exit. Both rooms have two ways out.",
@@ -44568,7 +44583,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.57</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.57.1</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -44619,7 +44634,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.57-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.57.1-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -44678,7 +44693,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.57]', type, e);
+            console.warn('[AnimalStrike v5.57.1]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -44734,7 +44749,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.57', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.57.1', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

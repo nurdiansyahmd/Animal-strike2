@@ -30,12 +30,15 @@ function createMirage557() {
     rect(l, t, r, b, (i) => {
       if (level[i] >= 0) roof[i] = y;
     });
+  const brim = 1.02,
+    waterY = 0.96;
   function prop(l, t, r, b, k, H, variant = 0) {
     const y = at(l + 1, t + 1);
     rect(l, t, r, b, (i, x, z) => {
       if (level[i] < 0 || blocks[i] || level[i] !== y) throw Error("Mirage obstacle at " + x + "," + z);
       plan[i] = H < 1.5 ? "x" : "X";
-      blocks[i] = H;
+      const edge = k === "water" && (x !== (l + r) / 2 || z !== (t + b) / 2);
+      blocks[i] = edge ? brim : H;
     });
     props.push({ x: (l + r) / 2, z: (t + b) / 2, w: r - l, d: b - t, k, H, y, variant });
   }
@@ -179,7 +182,7 @@ function createMirage557() {
   zone(64, 10, 76, 16, "C");
   zone(92, 42, 112, 58, "A");
   zone(24, 36, 38, 52, "B");
-  // All substantial pieces of cover are physical, including counters and both fountains.
+  // All substantial pieces of cover are physical, including counters and all three fountains.
   prop(66, 18, 70, 20, "wood", 2.08);
   prop(70, 18, 72, 20, "bags", 1.17);
   prop(76, 12, 78, 16, "wood", 2.1);
@@ -198,7 +201,7 @@ function createMirage557() {
   prop(26, 64, 28, 68, "garden", 1.24);
   prop(16, 70, 18, 74, "wood", 2.08);
   prop(12, 80, 14, 84, "bags", 1.14);
-  prop(22, 94, 26, 98, "water", 1.28);
+  prop(20, 94, 26, 100, "water", 1.31);
   prop(28, 100, 32, 102, "wood", 2.1);
   prop(14, 90, 16, 92, "jars", 1.24);
   prop(18, 86, 20, 88, "wood", 1.24);
@@ -212,7 +215,7 @@ function createMirage557() {
   prop(56, 58, 58, 64, "stall", 1.23, 0);
   prop(76, 68, 78, 74, "stall", 1.23, 2);
   prop(60, 76, 66, 78, "stall", 1.23, 3);
-  prop(64, 60, 68, 64, "water", 1.28);
+  prop(62, 60, 68, 66, "water", 1.31);
   prop(68, 58, 70, 60, "relay", 2.1);
   prop(70, 58, 72, 60, "relay", 1.25);
   prop(60, 66, 62, 68, "wood", 2.16);
@@ -233,7 +236,7 @@ function createMirage557() {
   prop(96, 62, 100, 64, "bags", 1.13);
   prop(84, 68, 86, 72, "wood", 2.12);
   prop(116, 62, 120, 64, "bags", 1.18);
-  prop(108, 74, 110, 76, "water", 1.25);
+  prop(108, 74, 112, 78, "water", brim);
   prop(112, 78, 116, 80, "garden", 1.24);
   prop(122, 90, 126, 92, "cart", 2.03);
   prop(112, 96, 116, 98, "wood", 2.12);
@@ -275,7 +278,7 @@ function createMirage557() {
     ["Lamps Alley", 85, 61],
     ["A Site", 103, 53],
     ["A Bath", 115, 67],
-    ["Bath Garden", 111, 75],
+    ["Bath Garden", 113, 75],
     ["A Cubby", 83, 73],
     ["A Teleporter", 80, 77],
     ["A Short", 93, 83],
@@ -734,8 +737,8 @@ function createMirage557() {
     merge(
       (i) => (level[i] < 0 && skin[i] ? heights[i] : null),
       (x, z, sx, sz, i, H) => {
-        const col = [0xdca67d, 0xd7966e, 0xe2b789, 0xdba779, 0xc5866c, 0xdfb285];
-        box(x, (H - 5) / 2, z, sx, H + 5, sz, col[hash(x, z) % col.length], plaster);
+        const sand = 0xdbad86;
+        box(x, (H - 5) / 2, z, sx, H + 5, sz, sand, plaster);
         box(x, H + 0.099, z, sx + 0.18, 0.197, sz + 0.18, 0xc38a64);
       },
     );
@@ -1172,8 +1175,8 @@ function createMirage557() {
     gate(8, 66, HPI, "02>A");
   }
   // Overlapping prisms give stepped octagonal profiles in the existing instanced batch.
-  function drum(x, y, z, r, h, col, m = stone, vertical = true) {
-    for (let i = 0; i < 4; i += reduced ? 2 : 1)
+  function drum(x, y, z, r, h, col, m = stone, vertical = true, full = false) {
+    for (let i = 0; i < 4; i += reduced && !full ? 2 : 1)
       box(
         x,
         y + 0.0008 * i,
@@ -1196,28 +1199,231 @@ function createMirage557() {
       f(1.98, (i % 2) * 0.3 - 0.13, 0, 1.15, 0.137, 0.28, i % 3 ? leaf : olive, stone, -0.67);
     }
   }
+  // The square stone apron matches the navigation grid. The bowl is shallow enough
+  // to jump onto. Only the solid central pedestal rises above the outer rim.
+  const fountains = props.filter((p) => p.k === "water");
+
+  function basin(x, y, z, r, h, c, m) {
+    // The rim needs eight sides even when other props use reduced geometry.
+    drum(x, y, z, r, h, c, m, true, true);
+  }
   function fountain(p) {
     const { x, z, w, H } = p,
-      r = w * 0.5;
-    drum(x, 0.084, z, r, 0.165, rock);
-    drum(x, 0.22, z, r * 0.91, 0.109, cream);
-    drum(x, 0.445, z, r * 0.836, 0.365, blue, mosaic);
-    drum(x, 0.665, z, r * 0.875, 0.123, cream);
-    drum(x, 0.731, z, r * 0.779, 0.032, 0x3fa8ae, pool);
-    drum(x, 0.9, z, r * 0.241, 0.357, rock);
-    if (!reduced) {
-      for (let i = 0; i < 8; i++) {
-        const f = face(x, 0, z, (i * PI) / 4);
-        f(0, 0.45, r * 0.771, 0.54 * r, 0.096, 0.024, gold, metal);
+      r = w / 2,
+      big = w === 6;
+    const t = big ? 1 : 0.72;
+    box(x, 0.082, z, w, 0.164, w, rock);
+    box(x, 0.206, z, w - 0.18, 0.093, w - 0.18, cream);
+    basin(x, 0.341, z, r, 0.19, shade);
+    basin(x, 0.604, z, r * 0.98, 0.416, blue, mosaic);
+    basin(x, 0.844, z, r, 0.119, cream);
+    // A recessed water surface with a raised octagonal coping. Use the same radial
+    // distance in all four overlapping strips, including on Low.
+    for (let j = 0; j < 4; j++)
+      box(x, waterY - 0.032 + j * 0.0006, z, 1.816 * r, 0.064, 0.753 * r, 0x269aab, pool, (j * PI) / 4);
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * PI) / 4,
+        f = face(x, 0, z, angle);
+      f(0, 0.776, 0.909 * r, 0.754 * r, 0.046, 0.066, gold, metal);
+      f(0, 0.421, 0.916 * r, 0.76 * r, 0.062, 0.059, bronze, metal);
+      f(0, 0.951, 0.892 * r, 0.744 * r, 0.138, 0.103 * r, cream);
+      if (!reduced) {
+        f(0, 0.93, 0.946 * r, 0.66 * r, 0.045, 0.023, 0xca9050, metal);
+        f(0, 0.598, 0.913 * r, 0.242, 0.242, 0.047, cream, stone, 0.785);
+        f(0, 0.598, 0.942 * r, 0.152, 0.152, 0.049, teal, metal, 0.785);
       }
     }
-    drum(x, 1.14, z, r * 0.394, 0.117, cream);
-    drum(x, 1.22, z, r * 0.344, 0.053, 0x5ccbd4, pool);
-    for (let i = 0; i < 6; i++) {
-      const f = face(x, 0, z, (PI * i) / 3);
-      f(0.39 * r, 0.991, 0, 0.061, 0.47, 0.075, 0x89dbd8, pool);
+    for (const u of [-1, 1])
+      for (const v of [-1, 1]) {
+        const X = x + u * (r - 0.275 * t),
+          Z = z + v * (r - 0.275 * t);
+        box(X, 0.471, Z, 0.53 * t, 0.438, 0.53 * t, wallTan);
+        box(X, 0.722, Z, 0.58 * t, 0.094, 0.58 * t, cream);
+        box(X, 0.776, Z, 0.29 * t, 0.022, 0.29 * t, blue, mosaic, 0.785);
+      }
+    if (big) {
+      basin(x, 1.038, z, 0.83, 0.157, bronze, metal);
+      basin(x, 1.153, z, 1.018, 0.144, blue, mosaic);
+      basin(x, 1.239, z, 1.064, 0.082, cream);
+      basin(x, 1.283, z, 0.924, 0.044, 0x34aabc, pool);
     }
-    box(x, H - 0.025, z, 0.21, 0.06, 0.21, gold, metal, 0.79);
+    basin(x, H - 0.038, z, 0.258 * t, 0.076, bronze, metal);
+    basin(x, H + 0.001, z, 0.163 * t, 0.022, blue, metal);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * PI) / 4,
+        rr = 0.232 * r;
+      box(x + rr * Math.cos(a), H - 0.013, z + rr * Math.sin(a), 0.153 * t, 0.066, 0.153 * t, gold, metal, -a);
+    }
+  }
+
+  // Water has no solidity. Draw it from the shared game clock without spawning
+  // particles, changing the world grid, or sending any additional room messages.
+  const heading = Array.from({ length: 8 }, (_, i) => [Math.cos((PI * i) / 4), Math.sin((PI * i) / 4)]);
+  const waterMatrix = new Float32Array(16);
+  waterMatrix[15] = 1;
+  // +Y follows each chord of a parabolic jet. The other two axes form its section.
+  function stream(batch, x, y, z, c, s, dr, dy, width, light, round) {
+    const M = waterMatrix,
+      len = Math.sqrt(dr * dr + dy * dy);
+    const extend = 1 + Math.min(0.19, (width * 0.33) / len);
+    M[0] = -s * width;
+    M[1] = 0;
+    M[2] = c * width;
+    M[4] = c * dr * extend;
+    M[5] = dy * extend;
+    M[6] = s * dr * extend;
+    M[8] = (-c * width * dy) / len;
+    M[9] = (width * dr) / len;
+    M[10] = (-s * width * dy) / len;
+    M[12] = x;
+    M[13] = y;
+    M[14] = z;
+    if (round && batch.shape) batch.shape("dot", M, light, 0.895, 1, 1.98);
+    else batch.pushM(M, light, 0.895, 1, 1.98);
+  }
+  function spray(batch, cam, time, quality) {
+    for (let k = 0; k < fountains.length; k++) {
+      const p = fountains[k],
+        x = p.x,
+        z = p.z,
+        r = p.w / 2;
+      const ds = (cam[0] - x) ** 2 + (cam[2] - z) ** 2 + (cam[1] - 2) ** 2;
+      if (ds > 56 * 56 || !View527.visible(x, 2, z, r + 0.6)) continue;
+      const fine = quality > 1 && ds < 22 * 22,
+        normal = quality > 0 && ds < 35 * 35;
+      const increment = fine ? 1 : 2,
+        steps = fine ? 12 : normal ? 9 : 6;
+      const t = time + k * 1.73,
+        size = r / 3;
+      const lift = 0.86 + 0.115 * Math.sin(t * 2.19) + 0.055 * Math.sin(t * 3.91);
+      const y0 = p.H + 0.01;
+      // The trajectory ends at the water plane for every combination of height
+      // and radius. In flight, a stream narrows as gravity increases its speed.
+      for (let i = 0; i < 8; i += increment) {
+        const c = heading[i][0],
+          s = heading[i][1],
+          phase = i * 2.356;
+        const height = size * (lift + (i % 2 ? 0.14 : 0.61) + 0.107 * Math.cos(t * 2.82 + phase));
+        const vy = Math.sqrt(19.62 * height);
+        const duration = (vy + Math.sqrt(vy * vy + 19.62 * (y0 - waterY))) / 9.81;
+        const start = 0.232 * r,
+          target = r * (0.702 + 0.043 * Math.sin(t * 2.37 + phase));
+        const stepR = (target - start) / steps;
+        let last = y0;
+        for (let j = 1; j <= steps; j++) {
+          const v = j / steps,
+            age = v * duration,
+            y = y0 + age * (vy - 4.905 * age);
+          const d = start + stepR * (j - 0.5);
+          const shine = 0.5 + 0.5 * Math.cos(32 * v - t * 11.8 + phase);
+          const width = (0.063 + 0.022 * shine + 0.018 * Math.sin(v * PI)) * (0.75 + 0.25 * size);
+          stream(
+            batch,
+            x + c * d,
+            (last + y) * 0.5,
+            z + s * d,
+            c,
+            s,
+            stepR,
+            y - last,
+            width,
+            0.29 + 0.24 * shine,
+            false,
+          );
+          last = y;
+        }
+        // Falling beads, a spreading splash at each impact and a broken white crest.
+        if (normal) {
+          // Keep emission frequency independent of instantaneous height.
+          // Dividing the game clock by a changing duration would reverse
+          // the motion of droplets in long matches.
+          const baseV = Math.sqrt(19.62 * size * (i % 2 ? 1 : 1.47));
+          const rate = 9.81 / (baseV + Math.sqrt(baseV * baseV + 19.62 * (y0 - waterY)));
+          const number = fine ? 4 : 2;
+          for (let j = 0; j < number; j++) {
+            const v = (t * rate + j / number + i * 0.171) % 1,
+              age = v * duration;
+            const d = start + (target - start) * v,
+              scatter = (j % 2 ? 1 : -1) * 0.089 * Math.sin(PI * v);
+            const y = y0 + age * (vy - 4.905 * age) + 0.12 * Math.sin(PI * v + j * 3.14) * Math.sin(PI * v);
+            stream(
+              batch,
+              x + c * d + s * scatter,
+              y,
+              z + s * d - c * scatter,
+              c,
+              s,
+              0.031,
+              0.021 * (vy - 9.81 * age),
+              0.038,
+              0.83,
+              true,
+            );
+          }
+          const v = (t * 2.9 + i * 0.77) % 1,
+            d = target + 0.27 * v;
+          stream(
+            batch,
+            x + c * d,
+            waterY + 0.03 + 0.81 * v * (1 - v),
+            z + s * d,
+            c,
+            s,
+            0.042,
+            0.08 * (1 - 2 * v),
+            0.058,
+            0.86,
+            true,
+          );
+          stream(
+            batch,
+            x + c * target,
+            waterY + 0.018,
+            z + s * target,
+            c,
+            s,
+            0.025,
+            0.096,
+            0.224 + 0.116 * v,
+            0.64,
+            true,
+          );
+        }
+      }
+      // Centre geyser with a pulsating crown of independent outward filaments.
+      const peak = size * (2.31 + 0.37 * Math.sin(t * 1.84) + 0.145 * Math.sin(t * 4.33));
+      const speed = Math.sqrt(19.62 * peak);
+      const count = fine ? 14 : normal ? 9 : 5;
+      for (let i = 0; i < count; i++) {
+        const q = (i + 0.5) / count,
+          h = q * peak;
+        const d = 0.026 * Math.sin(11 * q + t * 3.07) * q;
+        const width = (0.21 - 0.109 * q + 0.044 * Math.sin(16 * q - t * 9.2)) * (0.74 + 0.26 * size);
+        stream(batch, x + d, y0 + h, z - d * 0.5, 1, 0, 0.009, peak / count, width, 0.43 + q * 0.2, false);
+      }
+      const drops = fine ? 42 : normal ? 22 : 10,
+        rate = 4.905 / Math.sqrt(19.62 * 2.31 * size);
+      for (let i = 0; i < drops; i++) {
+        const life = (t * rate + i * 0.61803399) % 1,
+          age = (life * speed) / 4.905;
+        const radial = life * (0.33 + (i % 7) * 0.089) * size;
+        const a = heading[i % 8];
+        const y = y0 + 4 * peak * life * (1 - life) * (1.03 - 0.039 * (i % 6));
+        stream(
+          batch,
+          x + a[0] * radial,
+          y,
+          z + a[1] * radial,
+          a[0],
+          a[1],
+          0.034,
+          0.026 * (speed - 9.81 * age),
+          0.04 + 0.015 * (i % 3),
+          0.85,
+          fine,
+        );
+      }
+    }
   }
   function pottery(x, y, z, h, c) {
     const r = h * 0.305;
@@ -1424,6 +1630,7 @@ function createMirage557() {
     install,
     material,
     staticWorld,
+    spray,
     route,
     pois,
     label,

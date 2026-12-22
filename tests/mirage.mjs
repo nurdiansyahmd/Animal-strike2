@@ -20,7 +20,7 @@ run(
       };
       const p = start("bomb");
       assert.equal(R.pois.length, 31);
-      assert.equal(W.walk.reduce((a, b) => a + b, 0) * 4, 7228);
+      assert.equal(W.walk.reduce((a, b) => a + b, 0) * 4, 7176);
       const visit = () => {
         const first = pt(...W.spawnT[0]),
           seen = new Set([first]),
@@ -207,6 +207,63 @@ run(
         );
         return total;
       };
+      const pools = R.props.filter((p) => p.k === "water");
+      assert.deepEqual(
+        pools.map((p) => [p.x, p.z, p.w, p.d]),
+        [
+          [23, 97, 6, 6],
+          [65, 63, 6, 6],
+          [110, 76, 4, 4],
+        ],
+      );
+      const jets = (x, z, time, q, turn = 0) => {
+        const cam = [x, 1.62, z, turn, 0, 0];
+        View527.begin(cam, 16 / 9, 1.1);
+        const parts = [];
+        const pushM = (M, r, g, b, mode) => {
+          assert.equal(mode, 1.98);
+          assert(M.every(Number.isFinite));
+          parts.push([...M]);
+        };
+        R.spray(
+          {
+            pushM,
+            shape: (kind, ...args) => {
+              assert.equal(kind, "dot");
+              pushM(...args);
+            },
+          },
+          cam,
+          time,
+          q,
+        );
+        return parts;
+      };
+      for (const pool of pools) {
+        const { x, z, w, H } = pool;
+        const r = w * 0.5;
+        close(W.hm[pt(x, z)], H);
+        close(W.hm[pt(x - r + 0.3, z)], 1.02);
+        // The rim stops low shots. Standing fire can cross the flowing water.
+        close(rayWorld(x - r - 0.45, 0.75, z - 0.25, 1, 0, 0, w + 1), 0.45);
+        close(rayWorld(x - r - 0.45, 1.62, z - 0.25, 1, 0, 0, w + 0.9), w + 0.9);
+        const own = (time, q, d = 7) =>
+          jets(x, z + d, time, q).filter((m) => Math.abs(m[12] - x) < r && Math.abs(m[14] - z) < r);
+        const first = own(1, 2),
+          later = own(1.4, 2),
+          low = own(1, 0),
+          medium = own(1, 1);
+        assert(
+          first.length <= 210 && first.length > medium.length && medium.length > low.length && low.length > 0,
+        );
+        assert.notDeepEqual(first, later);
+        assert.deepEqual(first, own(1, 2));
+        assert(Math.max(...first.map((m) => m[13])) > 2);
+        assert(own(1, 2, 38).length === low.length);
+        assert.equal(own(1, 2, 60).length, 0);
+        assert.equal(own(258.41, 2).length, first.length);
+      }
+      assert.equal(jets(23, 104, 1, 2, Math.PI).length, 0);
       const high = sample("high"),
         physical = W.hm.slice(),
         paths = W.walk.slice();

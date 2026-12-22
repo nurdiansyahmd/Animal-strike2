@@ -43,7 +43,13 @@ fn mappedNormal(v: Vertex) -> vec3f {
 }
 struct ShadowOut { @builtin(position) clip: vec4f, @location(0) mode: f32 }
 @vertex fn shadowVS(v: Vertex) -> ShadowOut {
-  return ShadowOut(clipZ(u.sunVP*(model(v)*vec4f(v.p,1.0))),v.col.w);
+  var point=v.p;
+  // Match the WebGL back-face depth pass for thick Mirage wall boxes only.
+  // Reflecting local X reverses the winding of a symmetric box without
+  // moving its boundary, so filtered shadows no longer stripe the plaster.
+  if(abs(fract(u.field.x)-.03125)<.005 && abs(v.col.w-1.8)<.001){point.x=-point.x;}
+  if(abs(v.col.w-1.98)<.001){return ShadowOut(vec4f(2.,2.,2.,1.),v.col.w);}
+  return ShadowOut(clipZ(u.sunVP*(model(v)*vec4f(point,1.0))),v.col.w);
 }
 @fragment fn shadowFS(v: ShadowOut) {
   if (v.mode<0.0 || (v.mode>0.5 && v.mode<1.5) || (v.mode>3.5 && v.mode<4.5)) { discard; }
@@ -615,16 +621,18 @@ fn souk557(base:vec3f,p:vec3f,normal:vec3f,cp:vec3f,localN:vec3f,dim:vec3f,wash:
     var fret=1.-smoothstep(.046,.074+aa*3.,min(q.x,q.y));
     col=mix(col,vec3f(.62,.342,.17),fret*detail);
   }else if(m<1.82){
-    var flake=smoothstep(.085,.35,ink+.45*grain-.065*p.y+.196);
-    col*=1.+.186*ink+.097*grain+flake*(stone*1.86-.061);
-    col*=.77+.23*smoothstep(.1,2.35,p.y);
-    col*=1.-.17*(1.-smoothstep(.025,.96,side.y));
+    // Uniform honed sandstone. No brick mask, diagonal brush or per-box seams.
+    let drift=n522(world*.318)-.5;
+    let sand=n522(vec2f(world.x*.83+world.y*.56,world.y*.83-world.x*.56)*5.7)-.5;
+    let warmth=1.+.052*drift+.024*sand*detail;
+    col*=warmth*(.884+.116*smoothstep(.06,2.7,p.y));
+    col*=1.-.083*(1.-smoothstep(.012,.74,side.y));
     return col;
   }else if(m>1.85&&m<1.86){
     col=vec3f(.32,.941,.724)*(.87+.157*grain+.33*uv.y);
     col*=.65+.35*smoothstep(.01,.276,rim);
   }else if(m<1.86){
-    col*=1.+.66*stone+.124*ink+.055*grain;
+    col*=1.+.056*(n522(world*.68)-.5);
   }else if(m<1.90){
     col*=.96+.092*ink+.055*grain;
     col+=vec3f(.134,.095,.048)*(1.-smoothstep(.012,.025+aa,rim))*detail;
@@ -644,9 +652,17 @@ fn souk557(base:vec3f,p:vec3f,normal:vec3f,cp:vec3f,localN:vec3f,dim:vec3f,wash:
     col+=vec3f(.086,.52,.81)*smoothstep(.78,.98,abs(wave+surge*.28))*smoothstep(.09,.84,r);
     col+=vec3f(.18,.56,.77)*smoothstep(.73,1.,wave*surge+grain*.72+.21)*r;
     return col*(1.-smoothstep(.994,1.04,r))+.055;
+  }else if(m<1.97){
+    // One radius in metres across every rotated sector of the basin.
+    let radius=length(uv*spanXY);
+    let arc=sin(radius*17.4-clock557*5.6+wash.g*.71);
+    let chop=sin(dot(p.xz,vec2f(7.3,-5.6))+clock557*3.2+grain);
+    let glint=smoothstep(.86,1.,.65*arc+.35*chop);
+    return col*(1.+.083*ink+.061*grain+.092*arc+.05*chop)+vec3f(.096,.148,.154)+vec3f(.31,.24,.21)*glint*detail;
   }else{
-    var ripple=sin(length(uv)*56.-clock557*3.+wash.g*1.7+grain);
-    return col*(1.+.13*ink+.095*grain+.085*ripple*detail)+vec3f(.08,.135,.148);
+    let wave=.5+.5*sin(p.y*24.-clock557*13.8+dot(p.xz,vec2f(3.3,5.1)));
+    let rimLight=smoothstep(.23,.5,min(abs(cp.x),abs(cp.z)));
+    return mix(vec3f(.09,.64,.816),vec3f(.921,1.,1.),clamp(.79*base.r+.22*wave+.13*rimLight,0.,1.));
   }
   return col*(1.+.122*detail*(1.-smoothstep(.002,.027+aa,rim)));
 }
@@ -880,7 +896,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
     if(stoneTop){
       let k=vec2f(1./5.76,1./5.16);
       ink=textureSampleGrad(inkTex,inkSampler,v.world.xz*k,dx533.xz*k,dy533.xz*k);
-    }else if((u.arena.x>.5||bazaar557)&&m<3.5){
+    }else if((u.arena.x>.5||bazaar557)&&m<3.5&&!(bazaar557&&((m>=1.78&&m<=1.85)||m>1.97))){
       let axis=select(vec3f(1,0,0),vec3f(0,0,1),abs(n.x)>.56&&abs(n.y)<=.56);
       let up=select(vec3f(0,1,0),vec3f(0,0,1),abs(n.y)>.56);
       ink=textureSampleGrad(inkTex,inkSampler,vec2f(dot(axis,v.world),dot(up,v.world))*.134,
@@ -888,7 +904,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
     }
     if(bazaar557){
       c=souk557(c,v.world,n,v.local,v.localN,v.scale,ink,m,dist533,max(length(dx533),length(dy533)),u.climate.x);
-      if(m>1.90&&m<1.94){return vec4f(tone(mix(c,u.fogSpec.rgb,fogFactor(v.world))),1.);}
+      if((m>1.90&&m<1.94)||m>1.97){return vec4f(tone(mix(c,u.fogSpec.rgb,fogFactor(v.world))),1.);}
     }else if(polar550){
       if(m<1.59 && n.y>.95){ink.a=textureSampleGrad(inkTex,inkSampler,v.world.xz/160.,dx533.xz/160.,dy533.xz/160.).a;}
       c=ice550(c,v.world,n,v.local,v.localN,v.scale,ink,m,dist533,max(length(dx533),length(dy533)));

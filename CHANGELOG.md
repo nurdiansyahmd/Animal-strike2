@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.57.1 — Mirage Relay sandstone and fountains (2026-12-22)
+
+- Replaced tiled masonry marks and diagonal streaks on plaster with low-contrast sandstone in all three renderers. WebGPU uses back faces for the solid wall shadow pass.
+- Enlarged the basins in Mid Bazaar and B Fountain to 6 × 6 m, and Bath Garden to 4 × 4 m. Updated cover, navigation and the Bath Garden callout.
+- Animated the centre spray, arching jets, droplets and pool ripples. Water streams follow the match clock, reduce detail by distance and never block shots.
+- Added regression checks for basin footprints, cover height, water animation, view culling and distance-based detail.
+
 ## v5.57 — Mirage Relay (2026-12-22)
 
 - New desert market for Bomb, Team Deathmatch and Free for All. The 31 callouts include Mid Bazaar, B Window, Hookah Stairs, A Tower and Bath Garden.
