@@ -18,6 +18,17 @@ const Arms555 = (() => {
     tan = [0.56, 0.46, 0.315],
     teal = [0.092, 0.75, 0.69];
   const lenses = { dot: 1, reflex: 1, holo: 1, acog: 4, scope: 8, variable: 6, factory: 1 };
+  // Visual dimensions in the shared weapon space. Radius and depth are
+  // independent of magnification and of the current mesh detail setting.
+  const optics = {
+    reflex: { radius: 0.022, depth: 0.028, pistolRadius: 0.0185 },
+    dot: { radius: 0.024, depth: 0.035, pistolRadius: 0.02 },
+    holo: { radius: 0.027, depth: 0.041, pistolRadius: 0.022 },
+    acog: { radius: 0.03, depth: 0.101 },
+    variable: { radius: 0.031, depth: 0.128 },
+    scope: { radius: 0.032, depth: 0.144 },
+    factory: { radius: 0.032, depth: 0.144 },
+  };
   const finish = { metal: 0.281, rubber: 0.306, wood: 0.329, paint: 0.352, lit: 4 };
   function build(key, c = {}, lod = 2) {
     const type = K.types[key],
@@ -124,9 +135,15 @@ const Arms555 = (() => {
     const pad = (x, y, z, w, d, l, col, p = 0, r = 0) => box(x, y, z, w, d, l, col, p, r, mid ? "pad" : "box");
     const pipe = (x, y, z, d, l, col) => box(x, y, z, d, l, d, col, Math.PI / 2, 0, "cyl");
     const stud = (x, y, z, d, col) => box(x, y, z, d, 0.005, d, col, 0, Math.PI / 2, "cyl");
+    const profile = optics[optic] || optics.dot;
+    const rad = pistol ? profile.pistolRadius || profile.radius : profile.radius;
+    // Seat the housing on the slide or rail. The rail loses its teeth on low
+    // detail, so extend the foot downwards without moving the sight axis.
+    const railTop = pistol ? (rev ? 0.054 : 0.068) : mid ? 0.089 : 0.072;
+    const opticY = (pistol ? 0.083 : 0.106) + rad;
     const sockets = {
       muzzle: [0, 0.036, -tube],
-      optic: [0, pistol ? 0.117 : 0.151, -0.053],
+      optic: [0, opticY, -0.053],
       under: [0, -0.052, -fore + 0.061],
       mag: [0, -0.117, pistol ? 0.01 : bull ? 0.146 : -0.147],
       stock: [0, -0.013, 0.178],
@@ -134,8 +151,6 @@ const Arms555 = (() => {
       laser: [-width * 0.74, 0, -fore + 0.06],
       grip: [0, -0.066, 0.018],
     };
-    const ox = sockets.optic,
-      rad = optic === "reflex" ? 0.033 : optic === "dot" ? 0.036 : pistol ? 0.035 : 0.046;
     if (!pistol) {
       slot = "stock";
       const end = c.stock === "light" ? 0.292 : c.stock === "heavy" ? 0.406 : short ? 0.126 : bull ? 0.32 : 0.364;
@@ -375,43 +390,52 @@ const Arms555 = (() => {
       }
     if (optic) {
       slot = "optic";
-      const [x, y, z] = ox,
-        tubeSight = ["factory", "variable", "acog", "scope"].includes(optic),
-        l = tubeSight ? 0.175 : 0.046;
-      pad(0, y - rad - 0.018, z - l * 0.4, 0.058, 0.036, l + 0.025, ink);
+      const [, y, z] = sockets.optic;
+      const tubeSight = ["factory", "variable", "acog", "scope"].includes(optic);
+      const length = profile.depth * (pistol ? 0.84 : 1);
+      const wall = rad * 0.18,
+        radius = rad + wall / 2;
+      const baseTop = y - rad - wall * 0.4;
+      pad(
+        0,
+        (railTop + baseTop) / 2,
+        z - length * 0.44,
+        Math.min(rad * 1.67, 0.048),
+        baseTop - railTop,
+        length + 0.011,
+        ink,
+      );
       const count = mid ? 20 : 10;
+      // Cover the joints between adjacent segments even on the ten-sided LOD.
+      const span = 2 * Math.tan(Math.PI / count);
       for (let i = 0; i < count; i++) {
         const a = (i * tau) / count,
-          r = rad + 0.004;
+          sx = Math.sin(a),
+          sy = Math.cos(a);
         box(
-          r * Math.sin(a),
-          y + r * Math.cos(a),
-          z - l * 0.5,
-          2 * r * Math.tan(Math.PI / count) * 1.04,
-          0.009,
-          l,
+          radius * sx,
+          y + radius * sy,
+          z - length / 2,
+          (rad + wall) * span,
+          wall,
+          length,
           i === 0 ? gun : ink,
           0,
           -a,
         );
-        if (high && tubeSight)
-          box(
-            (r + 0.004) * Math.sin(a),
-            y + (r + 0.004) * Math.cos(a),
-            z - 0.021,
-            2 * (r + 0.004) * Math.tan(Math.PI / count) * 1.05,
-            0.008,
-            0.032,
-            rub,
-            0,
-            -a,
-          );
+        if (high && tubeSight) {
+          const rim = rad + wall * 1.31;
+          box(rim * sx, y + rim * sy, z - 0.016, (rim + wall * 0.39) * span, wall * 0.78, 0.024, rub, 0, -a);
+        }
       }
       if (tubeSight || optic === "holo") {
-        box(0, y + rad + 0.013, z - l * 0.47, 0.033, 0.021, 0.033, gun, 0, 0, "cyl");
-        box(rad + 0.012, y, z - l * 0.47, 0.034, 0.024, 0.034, ink, 0, Math.PI / 2, "cyl");
+        const knob = rad * 0.7,
+          offset = rad + wall * 1.95,
+          center = z - length * 0.48;
+        box(0, y + offset, center, knob, knob * 0.62, knob, gun, 0, 0, "cyl");
+        box(offset, y, center, knob, knob * 0.7, knob, ink, 0, Math.PI / 2, "cyl");
       }
-      if (mid) box(-rad - 0.009, y, z - l * 0.63, 0.006, 0.012, 0.027, bronze);
+      if (mid) box(-rad - wall * 1.24, y, z - length * 0.63, wall * 0.64, rad * 0.27, rad * 0.54, bronze);
     }
     slot = "cosmetic";
     if (c.cosmetic === "tag") {
@@ -529,6 +553,21 @@ const Arms555 = (() => {
       zoom(a, w) > 1 &&
       !MAPS[G.mapIdx]?.blender
     );
+  }
+  // Project the actual glass transform (4x4 matrix + RGBA mode) into a
+  // radius in viewport heights. Only the magnified reticle uses mode -37.96.
+  function insetRadius(glass, vfov) {
+    const d = glass.data;
+    for (let i = 0; i < glass.n * 20; i += 20) {
+      if (d[i + 19] > -37.5 || d[i + 19] < -38) continue;
+      const radius = Math.hypot(d[i], d[i + 1], d[i + 2]) / 2;
+      const offset = Math.hypot(d[i + 12], d[i + 13]);
+      const depth = -d[i + 14];
+      if (depth <= 0 || offset > radius * 0.05) return 0;
+      // Keep the inset centred on the aim ray and inside the rim during recoil.
+      return (radius - offset) / (2 * depth * Math.tan(vfov / 2));
+    }
+    return 0;
   }
   function pose(a, w, ak, dt, x, y, z, yaw, pitch, roll) {
     if (!enabled(a, w)) return false;
@@ -690,6 +729,7 @@ const Arms555 = (() => {
     sight,
     hand,
     pip,
+    insetRadius,
     quality,
     cache,
   };

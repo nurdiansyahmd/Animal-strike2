@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.56.13</title>
+    <title>Animal Strike · v5.56.13 · Optic Fix</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4457,7 +4457,7 @@
     <link rel="stylesheet" href="./src/studio556.css?v=55613">
     <script src="./src/armory556.js?v=55613"></script>
     <script src="./src/smith556.js?v=55613"></script>
-    <script src="./src/arms555.js?v=55613"></script>
+    <script src="./src/arms555.js?v=55613-optic1"></script>
     <script src="./src/render/combat554.js?v=55410"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
@@ -6958,6 +6958,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         function drawInset555(frame) {
           const a=G.player,w=a&&WEAPONS[a.cur];
           if(!frame.viewmodel||!a||!Arms555.aim(a)||a.adsK<.98||!Arms555.pip(a,w))return;
+          const r=Arms555.insetRadius(layers.vmGlass,frame.viewmodel.vfov);
+          if(!(r>0))return;
           if(!lens555){
             const rt=new THREE.WebGLRenderTarget(384,384,{depthBuffer:true});
             const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
@@ -6973,7 +6975,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             lens555.scene.add(quad);
           }
           const {rt,quad,cam:second,scene,matrix}=lens555;
-          const prev=renderer.getRenderTarget(),r=.046/(2*Math.tan(frame.viewmodel.vfov/2)*(.232-(a.kick||0)*.009));
+          const prev=renderer.getRenderTarget();
           second.copy(cam);second.aspect=1;
           second.fov=360/Math.PI*Math.atan(Math.tan(G.baseVFov/2)*2*r/Arms555.zoom(a,w));
           second.updateProjectionMatrix();second.updateMatrixWorld(true);
@@ -40270,6 +40272,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {v:"5.56.13",title:"Gunsmith · loadouts and range",date:"2026-12-22",items:[
+          "Optic Fix · Smaller sights and scope mounts, a dedicated pistol fit and picture-in-picture matched to the lens.",
           "Open Gunsmith in the lobby. Fit 39 weapons, inspect assemblies, save five presets and try locked parts on the range.",
           "Weapon XP is credited at match end. Equipped builds replace the old weapon mod multipliers for that gun."
         ]},
