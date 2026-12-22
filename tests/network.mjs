@@ -143,6 +143,10 @@ async function checkSockets() {
     assert(a.run('mapModeOk(Net.room.map, "tdm")'), "retired map on create must resolve to a playable arena");
     a.run('Net.send({t:"cfg",map:0})');
     await until(()=>a.run("Net.room.map===0"),"choose Dust Farm");
+    a.run('Net.send({t:"cfg",map:14})');
+    await until(()=>a.run("Net.room.map===14"),"choose Mirage Relay");
+    a.run('Net.send({t:"cfg",map:0})');
+    await until(()=>a.run("Net.room.map===0"),"restore Dust Farm");
     a.run('for (const map of [7,9,10,13]) Net.send({t:"cfg",map})');
     b.ctx.roomCode=a.run("Net.room.code");
     b.run('Net.send({t:"join",code:roomCode,pw:"test"})');

@@ -554,6 +554,102 @@ fn ice550(base:vec3f,p:vec3f,normal:vec3f,cp:vec3f,localN:vec3f,dim:vec3f,wash:v
   col=mix(col,col*1.12+vec3f(.043,.055,.076),bevel*nearK);
   return col;
 }
+// Mirage Relay. Reuse the filtered stone atlas, then fade fine ornament by pixel footprint.
+// Counter-rotating portal rings share the weather clock. No image sequences or update jobs.
+fn souk557(base:vec3f,p:vec3f,normal:vec3f,cp:vec3f,localN:vec3f,dim:vec3f,wash:vec4f,m:f32,reach:f32,footprint:f32,clock557:f32)->vec3f {
+  var col=base;
+  var uv=cp.xy;
+  var spanXY=dim.xy;
+  var world=p.xy;
+  if(abs(localN.x)>.5){uv=cp.zy;spanXY=dim.zy;world=p.zy;}
+  if(abs(localN.y)>.5){uv=cp.xz;spanXY=dim.xz;world=p.xz;}
+  var side=(vec2f(.5)-abs(uv))*spanXY;
+  var rim=min(side.x,side.y);
+  var aa=clamp(footprint*.47,.001,.14);
+  var detail=(1.-smoothstep(12.,49.,reach))*(1.-smoothstep(.021,.12,aa));
+  var ink=wash.g-.5;
+  var grain=(wash.b-.5)*detail;
+  var stone=wash.r-.755;
+  if(m<1.59){
+    var mask=floor(fract(m*25.)*40.+.5);
+    var a=(cp.xz+.5)*dim.xz;
+    var b=(.5-cp.xz)*dim.xz;
+    var edge=1.9;
+    if(fract(mask*.5)>.4){edge=min(edge,a.x);}
+    if(fract(floor(mask*.25)*.5)>.4){edge=min(edge,b.x);}
+    if(fract(floor(mask*.5)*.5)>.4){edge=min(edge,a.y);}
+    if(mask>7.5){edge=min(edge,b.y);}
+    var shadow=1.-smoothstep(.02,1.62,edge);
+    col*=1.+stone*1.54+.085*ink+.039*grain;
+    col*=vec3f(1.,1.,1.)-vec3f(.235,.227,.188)*shadow;
+    if(m>1.55){col*=vec3f(1.04,1.015,.998);}
+    return col;
+  }else if(m<1.62){
+    var line=sin((world.x+ink*.064+grain*.045)*68.);
+    if(spanXY.x>1.2&&spanXY.y>.76){
+      var seam=abs(fract(uv.x*spanXY.x*2.8+.5)-.5);
+      col*=1.-.27*(1.-smoothstep(.012,.027+aa*2.,seam))*detail;
+    }
+    col*=1.+.21*ink+.115*grain+.072*line*detail;
+  }else if(m<1.70){
+    // Eight-point stars, little turquoise tiles and an ochre border.
+    var q=abs(fract(world*1.44+.5)-.5);
+    if(m>1.66){q=abs(fract(uv*spanXY*1.05+.5)-.5);}
+    var l=max(q.x,q.y);
+    var diamond=(q.x+q.y)*.7071;
+    var star=min(l,diamond);
+    var ceramic=mix(vec3f(.09,.275,.34),vec3f(.04,.57,.57),smoothstep(.2,.405,l));
+    if(m>1.66){ceramic=mix(vec3f(.46,.08,.065),vec3f(.72,.21,.09),smoothstep(.2,.405,l));}
+    var motif=mix(ceramic,vec3f(.89,.74,.51),1.-smoothstep(.014,.022+aa,abs(star-.212)));
+    motif=mix(motif,vec3f(.936,.817,.641),smoothstep(.274,.30+aa,star));
+    motif=mix(motif,vec3f(.99,.6,.16),1.-smoothstep(.055,.077+aa,star));
+    motif*=1.-.24*smoothstep(.48-aa,.51,l);
+    motif=mix(motif,vec3f(.88,.64,.33),1.-smoothstep(.01,.025+aa,abs(side.y-.062)));
+    return mix(col,motif,detail)*(.98+.13*ink+.09*grain);
+  }else if(m<1.74){
+    var band=abs(fract((uv.x+.5)*8.)-.5);
+    col=mix(col,vec3f(.933,.78,.567),smoothstep(.205,.24+aa,band));
+    col*=.94+.08*cos(uv.x*50.265)+.12*grain;
+  }else if(m<1.78){
+    var q=abs(fract(vec2f(world.x+world.y,world.y-world.x)*4.1)-.5);
+    var fret=1.-smoothstep(.046,.074+aa*3.,min(q.x,q.y));
+    col=mix(col,vec3f(.62,.342,.17),fret*detail);
+  }else if(m<1.82){
+    var flake=smoothstep(.085,.35,ink+.45*grain-.065*p.y+.196);
+    col*=1.+.186*ink+.097*grain+flake*(stone*1.86-.061);
+    col*=.77+.23*smoothstep(.1,2.35,p.y);
+    col*=1.-.17*(1.-smoothstep(.025,.96,side.y));
+    return col;
+  }else if(m>1.85&&m<1.86){
+    col=vec3f(.32,.941,.724)*(.87+.157*grain+.33*uv.y);
+    col*=.65+.35*smoothstep(.01,.276,rim);
+  }else if(m<1.86){
+    col*=1.+.66*stone+.124*ink+.055*grain;
+  }else if(m<1.90){
+    col*=.96+.092*ink+.055*grain;
+    col+=vec3f(.134,.095,.048)*(1.-smoothstep(.012,.025+aa,rim))*detail;
+  }else if(m<1.94){
+    var p2=uv*2.;
+    var r=length(p2);
+    var t=clock557*1.85;
+    var swirl=p2/max(.01,r);
+    var a=r*9.7-t+.61*ink;
+    var b=r*6.8+t*.76+.54*grain;
+    var wave=dot(swirl,vec2f(sin(a),cos(a)));
+    var surge=dot(swirl,vec2f(sin(b),cos(b)));
+    var phase=wave*.105+surge*.043;
+    var power=smoothstep(.11,.865,r+phase);
+    col=mix(vec3f(.017,.037,.143),vec3f(.025,.48,.73),power);
+    col+=vec3f(.19,.8,1.18)*smoothstep(.62,.96,r)*(.78+.39*wave);
+    col+=vec3f(.086,.52,.81)*smoothstep(.78,.98,abs(wave+surge*.28))*smoothstep(.09,.84,r);
+    col+=vec3f(.18,.56,.77)*smoothstep(.73,1.,wave*surge+grain*.72+.21)*r;
+    return col*(1.-smoothstep(.994,1.04,r))+.055;
+  }else{
+    var ripple=sin(length(uv)*56.-clock557*3.+wash.g*1.7+grain);
+    return col*(1.+.13*ink+.095*grain+.085*ripple*detail)+vec3f(.08,.135,.148);
+  }
+  return col*(1.+.122*detail*(1.-smoothstep(.002,.027+aa,rim)));
+}
 fn stone533(c:vec3f,ink:vec4f,lc:vec3f,dim:vec3f,m:f32,dist:f32)->vec3f{
  var edges=floor((m-2.1)*1000.+.51);
  var a=(lc.xz+.5)*dim.xz;
@@ -776,6 +872,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
   let rounded=m>4.5;
   if(rounded){c=coat523(c,v.local,v.localN,m,distance(u.eyeFog.xyz,v.world));}
   let polar550=m>1.505&&m<1.99&&abs(fract(u.field.x)-.0625)<.007;
+  let bazaar557=m>1.505&&m<1.99&&abs(fract(u.field.x)-.03125)<.005;
   let stoneTop=m>2.08&&m<2.15&&n.y>.9;
   var ink=vec4f(.5);
   let dist533=distance(v.world,u.eyeFog.xyz);
@@ -783,13 +880,16 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
     if(stoneTop){
       let k=vec2f(1./5.76,1./5.16);
       ink=textureSampleGrad(inkTex,inkSampler,v.world.xz*k,dx533.xz*k,dy533.xz*k);
-    }else if(u.arena.x>.5&&m<3.5){
+    }else if((u.arena.x>.5||bazaar557)&&m<3.5){
       let axis=select(vec3f(1,0,0),vec3f(0,0,1),abs(n.x)>.56&&abs(n.y)<=.56);
       let up=select(vec3f(0,1,0),vec3f(0,0,1),abs(n.y)>.56);
       ink=textureSampleGrad(inkTex,inkSampler,vec2f(dot(axis,v.world),dot(up,v.world))*.134,
         vec2f(dot(axis,dx533),dot(up,dx533))*.134,vec2f(dot(axis,dy533),dot(up,dy533))*.134);
     }
-    if(polar550){
+    if(bazaar557){
+      c=souk557(c,v.world,n,v.local,v.localN,v.scale,ink,m,dist533,max(length(dx533),length(dy533)),u.climate.x);
+      if(m>1.90&&m<1.94){return vec4f(tone(mix(c,u.fogSpec.rgb,fogFactor(v.world))),1.);}
+    }else if(polar550){
       if(m<1.59 && n.y>.95){ink.a=textureSampleGrad(inkTex,inkSampler,v.world.xz/160.,dx533.xz/160.,dy533.xz/160.).a;}
       c=ice550(c,v.world,n,v.local,v.localN,v.scale,ink,m,dist533,max(length(dx533),length(dy533)));
     }else if(stoneTop){
@@ -811,7 +911,7 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
       c*=mix(0.78,1.0,smoothstep(0.0,0.07,min(plank,1.0-plank)));
       if (u.groundDetail.w>0.5) { c*=0.92+0.14*noise(vec3f(uv.x*0.7,uv.y*16.0,floor(uv.y*2.5+0.5)*3.1)); }
     }
-    if(!polar550){
+    if(!polar550&&!bazaar557){
     if (u.groundDetail.w>0.5 && !stoneTop && u.arena.x<.5) {
       c*=0.9+0.2*noise(v.world*0.33)+0.07*(noise(v.world*7.3)-0.5);
       if (abs(n.y)<0.5) { c*=mix(0.8,1.0,smoothstep(0.0,0.9,v.world.y)); }

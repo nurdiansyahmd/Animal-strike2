@@ -4,7 +4,7 @@ const { run } = game();
 run(
   "(" +
     function () {
-      const ids = [0, 1, 2, 3, 4, 5, 6, 8, 11, 12];
+      const ids = [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 14];
       assert.deepEqual(
         [...mapOptions554().matchAll(/value="(\d+)"/g)].map((m) => Number(m[1])),
         ids,
@@ -223,7 +223,7 @@ run(
       assert.equal(stats().heatSources, 0);
       assert.equal(stats().created, stats().free);
       console.log(
-        "5.54.10 OK · retired IDs, 10 arenas, remote/local fire, shell collision, impacts, cloud visibility, heat, blasts and pool reuse",
+        "5.54.10 OK · retired IDs, 11 arenas, remote/local fire, shell collision, impacts, cloud visibility, heat, blasts and pool reuse",
       );
     }.toString() +
     ")()",

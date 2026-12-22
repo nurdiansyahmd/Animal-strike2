@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.57 — Mirage Relay (2026-12-22)
+
+- New desert market for Bomb, Team Deathmatch and Free for All. The 31 callouts include Mid Bazaar, B Window, Hookah Stairs, A Tower and Bath Garden.
+- Two one-way gates link A Short to B Exit and B Long to A Exit. Dual lanes, alternate landing points and discontinuous network poses keep each transfer local to its entrance and exit.
+- Instanced walls and props, a shared mipmapped surface atlas, occlusion culling and reduced trim on Low. WebGL 2 and WebGPU share the same map coordinates.
+- Retain the v5.56.13 optic and sideways jump fixes. See PANDUAN-v5.57.md for installation and test details.
+
 ## v5.56.13 — Gunsmith (2026-12-22)
 
 - Select compatible attachments across 39 firearms, compare build stats, save five presets and test locked parts at a practice range.

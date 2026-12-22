@@ -194,7 +194,7 @@ const Cull539 = (() => {
       if (imported || a[i + 1] || a[i + 2] || a[i + 4] || a[i + 6] || a[i + 8] || a[i + 9]) continue;
       const cell = Math.floor(cz / CS) * W.w + Math.floor(cx / CS);
       if (
-        W.themeKey === "icerush"
+        W.themeKey === "icerush" || W.themeKey === "mirage"
           ? Math.abs(a[i + 19] - 1.8) > 0.0001 || cy - ey > -4.99 || ex < 0.99 || ez < 0.99
           : rise
           ? Math.abs(a[i + 19] - 2.2) > 0.0001 || cy - ey > -4.99 || ex < 0.99 || ez < 0.99

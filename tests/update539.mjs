@@ -63,7 +63,7 @@ run(
         assert.equal(W.shot, shot);
       }
       assert(totals[1] > 0 && totals[2] > 0 && totals[4] > 0);
-      console.log("80 views · total, culled, walls, portals, shadow culls, outside", totals);
+      console.log("88 views · total, culled, walls, portals, shadow culls, outside", totals);
       start(11);
       // Reproducible gate tests with an isolated probe beyond each actual moving door.
       for (const g of Rise524.movers.filter((o) => o.kind === "gate")) {
@@ -131,7 +131,7 @@ run(
       S.cull539 = "adaptive";
       renderScene(0.016);
       const diag = Diag5161.report();
-      assert.equal(diag.schema, "animalstrike-diagnostics-5.56.13");
+      assert.equal(diag.schema, "animalstrike-diagnostics-5.57");
       assert(diag.current.performance.culling.staticTotal > 0);
       assert(Array.isArray(diag.cullingBenchmark));
       console.log(
