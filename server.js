@@ -19,6 +19,7 @@ const http = require("http"),
   path = require("path"),
   crypto = require("crypto"),
   os = require("os");
+const Kit556=require("./src/armory556");
 const cloud = require("./cloud"); // v5.8 Cloud Save
 // Hybrid AI v1.1: optional decision service. Off unless explicitly enabled.
 const AI_ENABLED = process.env.ANIMALSTRIKE_AI === "1";
@@ -671,6 +672,7 @@ function roomInfo(r) {
         id,
         name: c.name,
         animal: c.animal,
+        guns556: c.guns556 || {},
         team: c.team,
         ready: !!c.ready, away:!!c.away, afk:!!c.afk,
       };
@@ -780,6 +782,7 @@ function leaveRoom(c) {
 function setLevel(c, profile) {
   if (!profile) return;
   c.lv = cloud.levelOf(profile.xp);
+  c.wx556=profile.wx556||{};
   if (applyAnimal(c)) {
     const r = c.room && rooms.get(c.room);
     if (r) broadcastRoom(r, {});
@@ -997,7 +1000,20 @@ function handle(c, m) {
       for (const id of r.players) clients.get(id).ws.send(out);
       return;
     }
+    case "smith556": {
+      const reply=ok=>send(c,{t:"saved556",rev:m.rev,ok});
+      if(r?.state==="playing"||r?.launching||!Number.isSafeInteger(m.rev)||!m.data||cloud.enabled&&!c.pid)return reply(false);
+      const data=Kit556.state(m.data,cloud.enabled?(c.wx556||{}):null);
+      c.guns556=data.active;
+      if(r)broadcastRoom(r,{});
+      if(!cloud.enabled)return reply(true);
+      const id=c.pid;
+      c.writing556=(c.writing556||Promise.resolve()).then(()=>cloud.saveSmith556(id,data))
+        .then(()=>reply(true)).catch(()=>reply(false));
+      return;
+    }
     case "hello":
+      if(!cloud.enabled&&!c.room&&m.guns556)c.guns556=Kit556.state({active:m.guns556}).active;
       if (!c.room && m.protocol === 518) c.v518 = true;
       if(!c.room&&c.v518)c.wire548=m.wire548===1;
       c.name = clean(m.name);
@@ -1043,7 +1059,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.54.10."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.56.13."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
@@ -1113,6 +1129,11 @@ function handle(c, m) {
         .then((a) => {
           c.pid = a.id;
           setLevel(c, a.profile);
+          const rm = c.room && rooms.get(c.room);
+          if(rm?.state!=="playing"){
+            c.guns556=Kit556.state(a.profile?.smith556,c.wx556||{}).active;
+            if(rm)broadcastRoom(rm,{});
+          }
           send(c, {
             t: "cloud",
             id: a.id,
@@ -1173,6 +1194,7 @@ function handle(c, m) {
           Object.assign(st, {
             pid: p.pid,
             cid: p.id,
+            wx556: x[8],
             res: cloud.RESULTS.includes(x[1]) ? x[1] : "loss",
             secs,
           }),
@@ -1226,6 +1248,7 @@ function handle(c, m) {
       if (st.flag) acLog(c, "suspicious BOT report: " + st.flag);
       const row = Object.assign(st, {
         pid: c.pid,
+        wx556: m.wx556,
         res: cloud.RESULTS.includes(m.res) ? m.res : "loss",
         secs,
       });
@@ -1250,11 +1273,15 @@ function handle(c, m) {
       return;
     }
     case "preset":
-      if (!cloud.enabled || !c.pid) return;
-      cloud
-        .reset(c.pid)
+      if (!cloud.enabled || !c.pid || r?.state==="playing" || r?.launching) return;
+      const resetId556=c.pid;
+      c.writing556=Promise.resolve(c.writing556)
+        .then(()=>cloud.reset(resetId556))
         .then((pr) => {
           setLevel(c, pr);
+          c.guns556={};
+          const currentRoom=c.room&&rooms.get(c.room);
+          if(currentRoom)broadcastRoom(currentRoom,{});
           send(c, { t: "cloud", profile: pr });
         })
         .catch(() => send(c, { t: "cloudErr", code: "db" }));

@@ -3,6 +3,17 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.56.13 — Gunsmith (2026-12-22)
+
+- Select compatible attachments across 39 firearms, compare build stats, save five presets and test locked parts at a practice range.
+- Apply per-weapon changes to gameplay and share validated builds in the room. Add weapon XP and per-account builds to the existing cloud profile.
+- Keep legacy Inventory modifiers available when the active build is removed. See PANDUAN-v5.56.13.md for installation and controls.
+
+## v5.55.17 — Modular weapons and optics (2026-12-22)
+
+- Add procedural weapon parts, surface shading, weapon inspection, moving actions and a supporting hand that follows attachments and reloads.
+- Add clear lenses, projected reticles, adaptive detail, variable zoom and optional scoped picture-in-picture on Three.js WebGL 2.
+
 ## v5.54.10 — Combat effects and room map selection (2026-12-21)
 
 - Combine v5.54.1–5.54.10 in one update for v5.50. Add pooled impact particles, layered muzzle flashes, smoke, fire, toxic gas, explosions, ejected shells, tapered tracers, flyby sound and local heat shimmer.

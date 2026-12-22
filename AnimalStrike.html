@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.54.10</title>
+    <title>Animal Strike · v5.56.13</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4454,6 +4454,10 @@
     <script src="./src/render/culling539.js?v=55410"></script>
     <script src="./src/maps/rise.js?v=549"></script>
     <script src="./src/maps/icerush.js?v=55410"></script>
+    <link rel="stylesheet" href="./src/studio556.css?v=55613">
+    <script src="./src/armory556.js?v=55613"></script>
+    <script src="./src/smith556.js?v=55613"></script>
+    <script src="./src/arms555.js?v=55613"></script>
     <script src="./src/render/combat554.js?v=55410"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
@@ -5206,7 +5210,7 @@ vec3 stone533(vec3 c,vec4 ink,vec3 lc,vec3 dim,float m,float dist){
 }
 // Low-frequency brush colour shared by architectural materials.
 // Keep sky, effects, and optical glass separate from colour grading.
-vec3 paint530(vec3 sourceColor,vec3 n,vec3 p,vec3 eye,float m,float edge,vec4 brush,vec4 style,float depth){
+vec3 paint530(vec3 sourceColor,vec3 n,vec3 p,vec3 eye,float m,float edge,vec4 brush,vec4 style,float depth,vec3 coord555){
  vec3 c=sourceColor;
  if(m>4.5){
    if(style.z>.5){
@@ -5216,6 +5220,37 @@ vec3 paint530(vec3 sourceColor,vec3 n,vec3 p,vec3 eye,float m,float edge,vec4 br
      c+=vec3(.106,.148,.174)*rim*rim*smoothstep(.1,.71,rim);
    }
    return c;
+ }
+ if(m>.27 && m<.37){
+   // Dielectric and metal surfaces with a GGX lobe, Schlick Fresnel and local wear.
+   vec3 view555=normalize(eye-p);
+   vec3 key555=normalize(vec3(-.34,.82,.46));
+   vec3 hv555=normalize(key555+view555);
+   float nv555=max(.01,dot(n,view555));
+   float nl555=max(.01,dot(n,key555));
+   float nh555=max(.01,dot(n,hv555));
+   float rough555=.35;
+   float metal555=.79;
+   if(m>.30){rough555=.76;metal555=.02;}
+   if(m>.32&&m<.34){rough555=.59;}
+   if(m>.34){rough555=.47;metal555=.43;}
+   vec2 uv555=vec2(coord555.z+coord555.x*.39,coord555.y+coord555.x*.55);
+   if(style.z>.5){
+     float grain555=n522(uv555*vec2(23.,145.));
+     float lines555=n522(uv555*vec2(9.,66.));
+     c*=.954+grain555*.098;
+     if(m>.32&&m<.34){c*=.72+.52*lines555;}
+     c+=vec3(.125,.119,.107)*smoothstep(.846,.97,lines555)*grain555;
+     c+=vec3(.076,.091,.107)*(1.-smoothstep(.0001,.0024,edge))*.51;
+     rough555=max(.25,rough555-.11*uClimate.z);
+   }
+   float a555=pow(rough555,4.);
+   float den555=nh555*nh555*(a555-1.)+1.;
+   float k555=(rough555+1.)*(rough555+1.)/8.;
+   float ggx555=a555/(3.14159*den555*den555);
+   vec3 f555=mix(vec3(.04),c,metal555);
+   f555+=(vec3(1.)-f555)*pow(clamp(1.-dot(view555,hv555),0.,1.),5.);
+   return c+min(vec3(.39),f555*(ggx555*nl555*.24/((nv555*(1.-k555)+k555)*(nl555*(1.-k555)+k555))));
  }
  if(m>.15 && m<.4){
    if(style.z>.5){
@@ -5464,6 +5499,44 @@ vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 ligh
   vec2 q = local522.xy*2.0;
   float rad = length(q);
   float alpha = opacity;
+  if(kind>33.5){
+    if(rad>1.){discard;}
+    // Camera-space glass. Project the bore ray into the aperture so the dot
+    // only appears where the player's actual aim passes through the lens.
+    float u555=clamp(dot(normalize(-p),vec3(0.,0.,1.)),0.,1.);
+    float fr555=.045+.92*pow(1.-u555,3.);
+    float bevel555=smoothstep(.71,1.,rad);
+    vec3 coat555=mix(vec3(.075,.59,.69),vec3(.36,.22,.72),clamp(.5+.62*q.y,0.,1.));
+    float streak555=1.-smoothstep(.006,.152,abs(q.x*.44+q.y-.61));
+    float a555=.047+.21*bevel555+fr555;
+    if(tint.g>.5){
+      a555+=.113*streak555;
+      coat555+=vec3(.32,.39,.42)*streak555;
+      if(tint.b>.5&&tint.g>1.5){
+        vec2 tex555=q*5.2;
+        if(tint.b<1.5){tex555.y+=t*.18;}
+        float b555=h522(floor(tex555));
+        float drop555=length(fract(tex555)-vec2(.21+b555*.57,.41));
+        a555+=.38*smoothstep(.69,.95,b555)*(1.-smoothstep(.045,.123,drop555))*smoothstep(.39,.8,rad);
+        if(tint.b>1.5){coat555=mix(coat555,vec3(.79,.68,.48),.32);}
+      }
+    }
+    vec2 aim555=p.xy/.043;
+    float d555=length(aim555);
+    float dot555=1.-smoothstep(.014,.032,d555);
+    vec3 led555=vec3(1.,.071,.034);
+    if(kind>34.5&&kind<35.5){
+      dot555=max(dot555,.89*(1.-smoothstep(.006,.019,abs(d555-.182))));
+    }else if(kind>35.5&&kind<36.5){
+      led555=vec3(.071,1.,.63);
+      dot555=max(dot555,(1.-smoothstep(.01,.025,abs(aim555.y+abs(aim555.x))))*(1.-smoothstep(.12,.16,d555)));
+    }else if(kind>36.5){
+      float cross555=(1.-smoothstep(.003,.009,min(abs(aim555.x),abs(aim555.y))))*smoothstep(.032,.055,d555);
+      if(cross555>.01){coat555=mix(coat555,vec3(.013,.022,.028),cross555);a555+=cross555;}
+    }
+    float power555=tint.r*(dot555+.38*(1.-smoothstep(.0,.091,d555)));
+    return vec4(mix(coat555,led555,min(1.,power555)),min(1.,a555+power555));
+  }
   if(kind>23.5){
     if(rad>1.){discard;}
     float dEye=length(eye-p);
@@ -5744,7 +5817,7 @@ void main(){
     c+=vec3(.143,.121,.093)*(1.-smoothstep(.001,.036,e));
   }
   if(stoneTop||polar550)e=1.;
-  if(!polar550)c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
+  if(!polar550)c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist,vLocal);
   c *= mix(0.7,1.0,smoothstep(0.0,0.045,e));
   float dif = max(dot(n,uLight),0.0);
   vec3 lit = c*(uLightCol*dif + mix(uGround,uAmb,n.y*0.5+0.5)) + c*uFlash;
@@ -6462,7 +6535,7 @@ void main(){
     c+=vec3(.143,.121,.093)*(1.-smoothstep(.001,.036,e));
   }
   if(stoneTop||polar550)e=1.;
-  if(!polar550)c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist);
+  if(!polar550)c=paint530(c,n,vWorld,uCam,m,e,ink,uArena,dist,vLocal);
   if(!smoothM) c *= mix(0.72,1.0,smoothstep(0.0,(m>.15&&m<.4)?.005:.045,e));
   if(uArena.x>.5 && !smoothM && abs(n.y)<.5)c*=mix(.82,1.,smoothstep(.0,.94,vWorld.y));
   float ndl = smoothM ? max((dot(n,uLight)+0.18)/1.18,0.0) : max(dot(n,uLight),0.0);
@@ -6880,6 +6953,44 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         // Preserve opaque GLB depth for the actors, using the same camera and target.
         // Hide the grid only in this colour pass; its mismatched surfaces must not
         // hide players in visually open lanes. Collision and shadow passes are unchanged.
+        // Render the same scene at higher angular resolution only inside a fully aligned scope.
+        let lens555=null;
+        function drawInset555(frame) {
+          const a=G.player,w=a&&WEAPONS[a.cur];
+          if(!frame.viewmodel||!a||!Arms555.aim(a)||a.adsK<.98||!Arms555.pip(a,w))return;
+          if(!lens555){
+            const rt=new THREE.WebGLRenderTarget(384,384,{depthBuffer:true});
+            const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+             uniforms:{pic:{value:rt.texture},aspect:{value:1},radius:{value:.14}},
+             vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+             fragmentShader:'uniform sampler2D pic;uniform float aspect,radius;void main(){vec2 q=(gl_FragCoord.xy/res555-.5)*vec2(aspect,1.)/radius;if(dot(q,q)>1.)discard;gl_FragColor=texture2D(pic,q*.5+.5);}',
+             depthTest:false,depthWrite:false
+            }));
+            quad.material.uniforms.res555={value:new THREE.Vector2()};
+            quad.material.fragmentShader="uniform vec2 res555;"+quad.material.fragmentShader;
+            quad.frustumCulled=false;
+            lens555={rt,quad,scene:new THREE.Scene(),cam:cam.clone(),matrix:new THREE.Matrix4()};
+            lens555.scene.add(quad);
+          }
+          const {rt,quad,cam:second,scene,matrix}=lens555;
+          const prev=renderer.getRenderTarget(),r=.046/(2*Math.tan(frame.viewmodel.vfov/2)*(.232-(a.kick||0)*.009));
+          second.copy(cam);second.aspect=1;
+          second.fov=360/Math.PI*Math.atan(Math.tan(G.baseVFov/2)*2*r/Arms555.zoom(a,w));
+          second.updateProjectionMatrix();second.updateMatrixWorld(true);
+          matrix.multiplyMatrices(second.projectionMatrix,second.matrixWorldInverse);
+          try{
+            for(const m of [matStatic,matDyn])m.uniforms.uVP.value.set(matrix.elements);
+            renderer.setRenderTarget(rt);renderer.clear(true,true,false);
+            renderer.render(world,second); syncedWeapons?.draw(renderer,second,false);
+            renderer.render(ghostScene,second);
+          }finally{
+            for(const m of [matStatic,matDyn])m.uniforms.uVP.value.set(VP.elements);
+            renderer.setRenderTarget(prev);
+          }
+          const u=quad.material.uniforms;
+          u.aspect.value=width/height;u.radius.value=r;u.res555.value.set(width,height);
+          renderer.render(scene,cam);
+        }
         function renderMainWorld(f) {
           if (!externalWanted || !externalModel || externalFailed) {
             renderer.render(world, cam);
@@ -7129,7 +7240,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           shapeLayers[kind]=new TLayer(512,world,1,g);
           ghostLayers[kind]=new TLayer(128,ghostScene,1,g.clone());
         }
-        const handKinds=["orb","dot","pad","snug","limb"];
+        castMeshes.cyl=shapeLayers.cyl.src;
+        const handKinds=["orb","dot","pad","snug","limb","cyl"];
         for(const kind of handKinds) layers["hand_"+kind]=new TLayer(48,vmScene,0,castMeshes[kind].clone());
         layers.viewmodel.shape=(kind,...args)=>layers["hand_"+kind].pushM(...args);
         const resetHand=layers.viewmodel.reset.bind(layers.viewmodel);
@@ -7347,7 +7459,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=55410").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=55613").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -7808,6 +7920,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               U.uSunCol.value = L.color;
               pass(matPA, PP.rt2);
             }
+            drawInset555(f);
             // ---- 4. weapon in hand ----
             if (f.viewmodel) {
               const V = matVM.uniforms;
@@ -8006,6 +8119,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         recap521: true,
         showcase521: true,
         palette530:true, lod531:true, finish532:true, vfx533:true,
+        detail555:"auto",lens555:"auto",pip555:false,wet555:true,
         fxQuality554:"high", adapt554:true, heat554:true, near554:true,
         cull539:"adaptive",
         cache541:true,greedy542:true,hud545:true,bot546:true,worker547:true,wire548:true,balance549:true,
@@ -8079,7 +8193,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.54.10"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.56.13"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -8469,7 +8583,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           w.type === "turret"
         )
           return WM0;
-        return a.eqs.w;
+        return Smith556.mods(a,w)||a.eqs.w;
       }
       function magOf(a, w) {
         return w.type === "throw" || w.type === "melee"
@@ -17008,6 +17122,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return [rand(-1, 1), rand(0.5, 0.85)];
         }
       }
+      Smith556.init();
       const isGun = (w) => !!(w && w.st);
       const holdFire = (w) =>
         !w.st ? w.type !== "semi" : w.st.mode === "auto";
@@ -18003,7 +18118,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (mode === "bolt" || mode === "pump")
           a.boltT = (S2 && S2.bolt ? S2.bolt : 60 / w.rpm) / M.rof;
         if (w.special && s.mag <= 0) a.dropSpecial = 0.25; // v2.8: empty special weapon is thrown away
-        Snd.play(w.snd, a.x, a.z, a);
+        Snd.play(typeof Arms555!=="undefined"&&Arms555.mod(a)?.muzzle==="sil"?"sil":w.snd, a.x, a.z, a);
         G.noise(a);
         emitFire(a, end, false);
         if (s.mag === 0) {
@@ -19193,7 +19308,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             9,
             0.5,
           );
-          Snd.play(w.snd, a.x, a.z, a);
+          Snd.play(typeof Arms555!=="undefined"&&Arms555.mod(a)?.muzzle==="sil"?"sil":w.snd, a.x, a.z, a);
         } else {
           const tw = rayWorld(a.x, eyeY(a), a.z, f[0], f[1], f[2], w.range);
           if (tw < w.range) {
@@ -19324,6 +19439,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           : t.yaw;
         if (attacker && attacker !== t) {
           attacker.kills++;
+          Smith556.hit(attacker,wkey);
           if (head) attacker.hs++;
           if (attacker.isPlayer) Snd.play(head ? "killHead" : "kill"); // v5.10 CS-style kill sound
         }
@@ -21947,7 +22063,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (armed) {
             mTRS(_L, 0.2, 1.3, -0.38, 0, pitch, 0, 1, 1, 1);
             mMul(_G, body, _L);
-            if (!Renderer.holdWeaponVisual?.(batch, _G, a.cur, 0))
+            if (!Arms555.draw(batch,_G,a,false)&&!Renderer.holdWeaponVisual?.(batch, _G, a.cur, 0))
               drawWeaponParts(batch, _G, a.cur, undefined, a.eq?.skin);
             if (!S.vfx533 && a.flashT > 0 && !melee) part(batch, _G, 0, 0, 0, 0, 0, 0.03, -0.95, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
           }
@@ -22076,10 +22192,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           init(b, a, 2, null);
           base = _B;
           for (const s of sides) {
-            if (s === -1 && w.lh == null) continue;
-            base=s===-1?Feel525.grip(a,w,_B):_B;
+            if (s === -1 && w.lh == null && !(Arms555.enabled(a,w)&&a.reloadT>0)) continue;
+            base=Arms555.enabled(a,w)?Arms555.hand(a,w,s):s===-1?Feel525.grip(a,w,_B):_B;
             const x = s === 1 ? 0.01 : -0.012,
-              z = s === 1 ? 0.02 : w.lh,
+              z = s === 1 ? 0.02 : w.lh||0,
               offset = s === 1 ? 0.051 : -0.098;
             box(team, offset, -0.197, z + 0.278, 0.112, 0.117, 0.207, 0.526, 0, 0, CLOTH);
             put("limb", skin, (x + offset) * 0.5, -0.116, z + 0.139, 0.086, 0.211, 0.086, 2.098, 0, 0, coat);
@@ -22095,7 +22211,18 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             box(leather, x, -0.043, z, 0.094, 0.096, 0.103, 0.14);
             tab(plate, x + 0.043 * s, -0.037, z, 0.018, 0.061, 0.083, 0.23);
             for (let j = 0; j < 4; j++) {
-              tab(plate, x, -0.008 - j * 0.022, z - 0.043, 0.089, 0.021, 0.041);
+              const pull=s===1&&j===0?.014*a.kick:0;
+              if(Arms555.enabled(a,w)){
+                // Solve a two-link finger around the handle. The trigger finger
+                // targets the moving trigger instead of wrapping around the grip.
+                const h=-.008-j*.022, targetZ=z-(s===1&&j===0?.059:.044)+pull;
+                const tipX=x-s*(j===0?.019:.028),rootX=x+s*.038;
+                const dz=targetZ-z,dx=tipX-rootX,len=Math.max(.001,Math.hypot(dx,dz));
+                const bend=Math.sqrt(Math.max(.00001,.048*.048-len*len*.25));
+                const jointX=(rootX+tipX)*.5-s*dz*bend/len,jointZ=(z+targetZ)*.5+s*dx*bend/len;
+                stroke(leather,rootX,h,z,jointX,h,jointZ,.022,"snug");
+                stroke(plate,jointX,h,jointZ,tipX,h,targetZ,.02,"snug");
+              }else tab(plate, x, -0.008 - j * 0.022, z - 0.043, 0.089, 0.021, 0.041);
               d(armor, x + 0.034 * s, -0.008 - j * 0.022, z - 0.04, 0.025, 0.017, 0.029);
             }
             o(leather, x - 0.038 * s, -0.02, z + 0.009, 0.046, 0.044, 0.084, 0.633);
@@ -22524,7 +22651,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             : a.pitch;
           mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
           mMul(_G, _B, _L);
-          if (!Renderer.holdWeaponVisual?.(b, _G, a.cur, 0))
+          if (!Arms555.draw(b,_G,a,false)&&!Renderer.holdWeaponVisual?.(b, _G, a.cur, 0))
             drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
           if (!S.vfx533 && a.flashT > 0 && !meleeLike(WEAPONS[a.cur]))
             part(
@@ -22743,7 +22870,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       function drawViewModel(b, a, dt) {
         const w = WEAPONS[a.cur];
         if (!w || a.zombie) return;
-        if (w.scope && a.scoped && a.boltT <= 0 && (a.adsK || 0) > 0.75) return;
+        if (!Arms555.sight(a,w)&&w.scope && a.scoped && a.boltT <= 0 && (a.adsK || 0) > 0.75) return;
         const vm = G.vm;
         const hs = Math.hypot(a.vx, a.vz) / 6.2;
         const ek = (r) => 1 - Math.exp(-dt * r);
@@ -22887,13 +23014,13 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const f=Feel525.weapon(a,w,dt,ak);
           x+=f.x;y+=f.y;z+=f.z;pitch+=f.pitch;yaw+=f.yaw;roll+=f.roll;
         }
-        mTRS(_B, x, y, z, yaw, pitch, roll, 1, 1, 1);
+        if(!Arms555.pose(a,w,ak,dt,x,y,z,yaw,pitch,roll))mTRS(_B, x, y, z, yaw, pitch, roll, 1, 1, 1);
         if (
           w.type !== "throw" ||
           (a.inv[a.cur] && a.inv[a.cur].mag > 0) ||
           a.throwT > 0.6
         )
-          if (!Renderer.holdWeaponVisual?.(b, _B, a.cur, ak))
+          if (!Arms555.draw(b,_B,a,true)&&!Renderer.holdWeaponVisual?.(b, _B, a.cur, ak))
             drawWeaponParts(b, _B, a.cur, undefined, a.eq && a.eq.skin);
         if (
           WEAPONS[a.cur].shoulder &&
@@ -22987,7 +23114,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
         }
         if (a.flashT > 0 && !meleeLike(w)) {
-          const mz =
+          const mz = Arms555.enabled(a,w)?-Arms555.spec(a.cur,Arms555.mod(a)||{},Arms555.quality()).muzzle:
               WEAPONS[a.cur].cls === "sniper"
                 ? -1.0
                 : WEAPONS[a.cur].shoulder
@@ -23000,7 +23127,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                       : -0.78,
             my = WEAPONS[a.cur].shoulder ? 0.09 : 0.035;
           if(S.vfx533){
-            const fade=clamp(a.flashT/.06,0,1), power=Combat554.scale(w,a.cur);
+            const fade=clamp(a.flashT/.06,0,1), power=Combat554.scale(w,a.cur)*Arms555.power(a);
             const size=.237*power*(.46+.54*fade)*(1-.54*ak);
             const col=w.laser?[.25,.88,1]:[1,.67,.16];
             part(b,_B,0,0,0,0,0,my,mz,size,size*.94,.005,col,-24-.94*fade,G.time*14);
@@ -25300,7 +25427,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         Perf517.reset();
         Diag5161.resetMatch();
         G.input.fire = G.input.press = false;
-        G.state = "play";
+        Smith556.close();G.state = "play";
         G.paused = false;
         QSel.close();
         UI.showScreen(null);
@@ -25502,6 +25629,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         if (!w || meleeLike(w)) return base;
         const k = Feel525.ads(P);
         if (k <= 0.001) return base;
+        if(Arms555.sight(P,w)){
+          if(Arms555.pip(P,w))return base;
+          return lerp(base,magV(base,Arms555.zoom(P,w)),k);
+        }
         const z = (w.st && w.st.zoom) || [1 / (w.adsZoom || 1)];
         if (w.scope) {
           if (!P.scoped || P.boltT > 0) return base;
@@ -25521,7 +25652,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           P &&
           P.alive &&
           w &&
-          w.scope &&
+          !Arms555.sight(P,w)&&w.scope &&
           P.scoped &&
           P.boltT <= 0 &&
           (P.adsK || 0) > 0.75 &&
@@ -25609,7 +25740,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           G.mouseDX += e.movementX;
           G.mouseDY += e.movementY;
           if (!P.alive) return;
-          const zoom = zoomVFov() / G.baseVFov;
+          const aimGun = WEAPONS[P.cur];
+          const zoom = aimGun && Arms555.aim(P) && Arms555.pip(P,aimGun)
+            ? magV(G.baseVFov,Arms555.zoom(P,aimGun))/G.baseVFov : zoomVFov() / G.baseVFov;
           const k =
             S.sens *
             0.0006 *
@@ -25653,7 +25786,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               if (P.reloadT <= 0 && P.switchT <= 0) {
                 P.scoped =
                   (P.scoped + 1) %
-                  ((w.st && w.st.zoom ? w.st.zoom.length : 2) + 1);
+                  (Arms555.mod(P)?.optic ? 2 : (w.st?.zoom?.length || 2) + 1);
                 Snd.play("click");
               }
             } else if (S.adsMode === "toggle") P.ads = !P.ads;
@@ -25674,6 +25807,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if (G.state !== "play" || !isLocked()) return;
             const P = G.player;
             if (!P || !P.alive) return;
+            if(Arms555.aim(P)&&Arms555.mod(P)?.optic==="variable"){
+              P.mag555=clamp((P.mag555||3)+(e.deltaY<0?1:-1),1,6);
+              UI.toast(P.mag555+"×",.55);return;
+            }
             const sl = slotsOf(P).filter((k) => hasItem(P, k));
             if (!sl.length) return;
             const i = sl.indexOf(P.cur),
@@ -26216,7 +26353,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               eyeY(a) - 0.15,
               a.z + f[2] * 0.8,
               [1, 0.75, 0.42],
-              S.vfx533 ? 3.24*Combat554.scale(WEAPONS[a.cur],a.cur)*clamp(a.flashT/.05,0,1) : 2.2,
+              S.vfx533 ? 3.24*Combat554.scale(WEAPONS[a.cur],a.cur)*Arms555.power(a)*clamp(a.flashT/.05,0,1) : 2.2,
               6,
               30,
             );
@@ -26758,7 +26895,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             )
               continue;
             const m = muzzlePos(a);
-            const power=Combat554.scale(WEAPONS[a.cur],a.cur),radius=.74*power;
+            const power=Combat554.scale(WEAPONS[a.cur],a.cur)*Arms555.power(a),radius=.74*power;
             sprite(24,...m,radius,radius,alloy533,Math.min(.98,a.flashT*21),cam[3],cam[4],a.flashT*28+t*9);
             star(
               m[0],
@@ -27596,6 +27733,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       })();
 
       function renderScene(dt) {
+        if(G.state==="menu" && Smith556.active())return;
         const build549=performance.now();
         G.frameDt = dt;
         const vp = Renderer.resize(
@@ -28486,7 +28624,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 : ""),
           );
           const scoped =
-            P.alive &&
+            !Arms555.sight(P,w)&&P.alive &&
             w.scope &&
             P.scoped &&
             P.boltT <= 0 &&
@@ -28506,7 +28644,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           this.feed = this.feed.filter((f) => f.t > 0);
           const adsGun =
-            P.alive &&
+            !Arms555.sight(P,w)&&P.alive &&
             P.ads &&
             !meleeLike(w) &&
             !w.scope &&
@@ -28515,7 +28653,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             (P.adsK || 0) > 0.6;
           $("adsdot").style.display = adsGun ? "block" : "none";
           $("adsx").style.display =
-            P.alive &&
+            !Arms555.sight(P,w)&&P.alive &&
             w.scope &&
             P.scoped &&
             P.boltT <= 0 &&
@@ -28736,7 +28874,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           xc.height = W2;
         }
         xctx.clearRect(0, 0, W2, W2);
-        if (!P) return;
+        if (!P||Arms555.aim(P)) return;
         let extra = 0;
         if (S.chDynamic && !meleeLike(WEAPONS[P.cur])) {
           const px = window.innerHeight / 2 / Math.tan(G.vfov / 2);
@@ -29735,7 +29873,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const w = WEAPONS[k];
           if (!w) return "";
           const P =
-            G.player && !G.player.zombie ? G.player : { eqs: eqResolve(EQ) };
+            G.state==="play" && G.player && !G.player.zombie ? G.player : { eqs: eqResolve(EQ), isPlayer:true };
+          const cfg556 = Smith556.config(P,w);
           const M = wmod(P, w);
           const fmt = (base, mul, dec, unit, inv) => {
             const v = base * mul;
@@ -29744,12 +29883,15 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             const better = inv ? mul < 1 : mul > 1;
             return `<span class="${better ? "up" : "dn"}">${t}</span>`;
           };
-          const modsOn = WMOD_SLOTS.map((m) => WMODS[m][EQ[m]]).filter(
+          const modsOn = cfg556 ? Kit556.keys.flatMap(s=>{
+            const opt=Kit556.slots[s].find(o=>o[0]===cfg556[s]);
+            return opt?[{name:opt[1],icon:"•"}]:[];
+          }) : WMOD_SLOTS.map((m) => WMODS[m][EQ[m]]).filter(
             (m) => m && m.icon !== "➖",
           );
           const foot =
             `<div class="sep"></div><div class="lo">${SLOT_CATS.map((c, i) => `<div><span>${i + 1} · ${CAT_NAME[c]}</span><b>${WEAPONS[LOADOUT[c]].name}</b></div>`).join("")}</div>` +
-            `<div class="sep"></div><div>🔧 <b>Weapon mods:</b> ${modsOn.length ? modsOn.map((m) => m.icon + " " + m.name).join(" · ") : "none"}<br><span style="opacity:.6">Change mods in 🎒 Inventory. Green = better, red = worse.</span></div>`;
+            `<div class="sep"></div><div>🔧 <b>Weapon mods:</b> ${modsOn.length ? modsOn.map((m) => m.icon + " " + m.name).join(" · ") : "none"}<br><span style="opacity:.6">${cfg556?"Change this build in Gunsmith.":"Change mods in 🎒 Inventory."} Green = better, red = worse.</span></div>`;
           const tbl = (rows) =>
             `<table>${rows
               .filter(Boolean)
@@ -29920,14 +30062,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ["Recovery speed", S2.recoilRecover + "/s"],
             ]) +
             grp("Handling", [
-              ["Equip time", sec(S2.equip)],
+              ["Equip time", sec(S2.equip*M.equip)],
               [
                 "Move speed",
                 fmt(S2.moveMul * 100, M.speed, 0, "%") +
                   (S2.csSpeed ? ` (${S2.csSpeed} u/s)` : ""),
               ],
-              ["ADS time", sec(S2.adsTime)],
-              ["ADS zoom", S2.zoom.map((z) => z + "×").join(" / ")],
+              ["ADS time", sec(S2.adsTime*M.ads)],
+              ["ADS zoom", cfg556?.optic ? cfg556.optic==="variable" ? "1–6×" : Kit556.slots.optic.find(o=>o[0]===cfg556.optic)[4]+"×" : S2.zoom.map((z) => z + "×").join(" / ")],
               ["Run-to-fire", S2.runToFire ? sec(S2.runToFire) : "—"],
             ]) +
             grp("Projectile", [
@@ -30470,6 +30612,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 ["adaptive","Adaptive"],["full","Full"],["basic","Frustum only"],["off","Off · v5.33"]
               ]],
               ["finish532","Character & weapon finish","check"],
+              ["detail555","Weapon model","select",[["auto","Adaptive modular"],["high","High detail"],["low","Low detail"],["original","Original GLB where available"]]],
+              ["lens555","Optic glass","select",[["auto","Adaptive"],["high","High"],["low","Low"]]],
+              ["pip555","Picture-in-picture · WebGL 2 High","check"],
+              ["wet555","Weather on optic glass","check"],
               ["vfx533","Combat effects","check"],
               ["fxQuality554","Combat VFX quality","select",[
                 ["low","Low"],["medium","Medium"],["high","High"],["ultra","Ultra"]
@@ -31842,7 +31988,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         },
         send(o) {
           if (OnlineUI.local && OnlineUI.localMsg(o)) return; // BOT room: handled locally
-          if (o.t==="hello") {o.protocol=518;o.wire548=1;}
+          if (o.t==="hello") {o.protocol=518;o.wire548=1;o.guns556=Smith556.hello();}
           if (o.t==="state" || o.t==="relay" || o.t==="result") o.epoch=this.room?.epoch;
           if (this.ws && this.ws.readyState === 1 && !Link518.retry)
             Perf549.send(this.ws,o);
@@ -31867,6 +32013,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
 
         /* ---------- server messages ---------- */
         onMsg(m) {
+          if(m.t==="saved556")return Smith556.ack(m);
           if (Link518.control(m)) return;
           if (m.t === "cloud" || m.t === "cloudErr") return Cloud.onMsg(m); // v5.8
           switch (m.t) {
@@ -32659,7 +32806,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 a.swingDone = true;
                 Snd.play("swing", a.x, a.z);
               } else {
-                Snd.play(w.snd, a.x, a.z, a);
+                Snd.play(typeof Arms555!=="undefined"&&Arms555.mod(a)?.muzzle==="sil"?"sil":w.snd, a.x, a.z, a);
                 if (e) {
                   if(Rise524.active())Rise524.remoteShot(a,w,e);
                   const mz = muzzlePos(a);
@@ -32907,7 +33054,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           Perf517.reset();
           Diag5161.resetMatch();
           G.input.fire = G.input.press = false;
-          G.state = "play";
+          Smith556.close();G.state = "play";
           G.paused = false;
           UI.showScreen(null);
           lockPointer();
@@ -33216,7 +33363,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 a.swingAlt = !!ev[6];
                 Snd.play(wk === "claw" ? "growl" : "swing", a.x, a.z);
               } else {
-                Snd.play(w.snd, a.x, a.z, a);
+                Snd.play(typeof Arms555!=="undefined"&&Arms555.mod(a)?.muzzle==="sil"?"sil":w.snd, a.x, a.z, a);
                 if (ev[3] !== null && ev[3] !== undefined) {
                   const m = muzzlePos(a);
                   tracer(
@@ -33288,6 +33435,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               if (!v) break;
               if(ev.length>6 && v.spawnSeq!==ev[6])break;
               KA.cur = ev[5] >= 0 ? A(ev[5]) || null : null;
+              if(k!==v)Smith556.hit(k,ev[3]);
               UI.killfeed(k, v, ev[3], !!ev[4]);
               KA.cur = null;
               if (k === P && v !== P) {
@@ -37400,7 +37548,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 if (P.reloadT <= 0 && P.switchT <= 0) {
                   P.scoped =
                     (P.scoped + 1) %
-                    ((w.st && w.st.zoom ? w.st.zoom.length : 2) + 1);
+                    (Arms555.mod(P)?.optic ? 2 : (w.st?.zoom?.length || 2) + 1);
                   Snd.play("click");
                 }
               } else P.ads = !P.ads;
@@ -40121,6 +40269,14 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.56.13",title:"Gunsmith · loadouts and range",date:"2026-12-22",items:[
+          "Open Gunsmith in the lobby. Fit 39 weapons, inspect assemblies, save five presets and try locked parts on the range.",
+          "Weapon XP is credited at match end. Equipped builds replace the old weapon mod multipliers for that gun."
+        ]},
+        {v:"5.55.17",title:"Weapon and optic overhaul",date:"2026-12-22",items:[
+          "Modular bodies, moving actions, reloads, glass sights, local weather, adjustable lens quality and magnification.",
+          "Press I to inspect. Use the mouse wheel while aiming through a variable optic."
+        ]},
         {v:"5.54.10",title:"Combat VFX · 5.54.1–10",date:"2026-12-21",items:[
           "New muzzle plumes, tumbling casings, segmented tracers, surface impacts, smoke, explosions, fire and toxic gas.",
           "Choose a combat quality limit in Graphics & FPS. Local heat shimmer requires post-processing and High or Ultra effects.",
@@ -41343,6 +41499,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           // matches shorter than 30 s (instant quit / empty room) give stats but no XP
           const x =
             secs >= 30 ? this.calcXP(P, res, secs) : { total: 0, parts: [] };
+          Smith556.award(P,x.total);
           d.xp += x.total;
           d.matches++;
           d[res === "win" ? "wins" : res === "draw" ? "draws" : "losses"]++;
@@ -41512,6 +41669,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.d = this.blank();
           this.last = null;
           this.save();
+          Smith556.reset();
           if (Cloud.on) Net.send({ t: "preset" }); // v5.8: reset the cloud profile too
           Locker.validate(); // v5.7: re-lock cosmetics
           this.open();
@@ -42053,6 +42211,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.setSession(null);
           this.setMode(null);
           this.expMsg = null;
+          Smith556.local();
           Cloud.forget(); // this browser no longer has access to the account's player
           Profile.d = Profile.blank();
           Profile.last = null;
@@ -42255,6 +42414,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           this.state = "on";
           if (m.profile) {
             this.srvXp = Math.max(0, +m.profile.xp || 0); // v5.9.3
+            Smith556.cloud(m);
             Profile.fromCloud(m.profile);
           }
           if (
@@ -42299,6 +42459,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   a.hs || 0,
                   Math.round(a.dmgDone || 0),
                   a.mvps || 0,
+                  a.wx556||{},
                 ];
               });
             Net.send({
@@ -42310,7 +42471,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return;
           }
           const o = {
-            t: "offres",
+            t: "offres",wx556:P.wx556||{},
             mode: G.mode,
             map: MAPS[G.mapIdx] ? MAPS[G.mapIdx].name : "",
             res,
@@ -42560,6 +42721,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
       const TAC = {
         list: [],
         of(a) {
+          const cfg=a&&!a.zombie&&Arms555.mod(a);
+          if(cfg)return cfg.laser?"laser":cfg.light?"flashlight":"none";
           return (a && !a.zombie && a.eq && a.eq.tactical) || "none";
         },
         visible(a) {
@@ -42601,7 +42764,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ex = a.x,
               ey = eyeY(a),
               ez = a.z,
-              R = t === "laser" ? 120 : 26;
+              R = t === "laser" ? 120 : Arms555.mod(a)?.light==="tac"?34:26;
             let hit = rayWorld(ex, ey, ez, d[0], d[1], d[2], R);
             const n = [RH.nx, RH.ny, RH.nz];
             let onActor = false;
@@ -42618,7 +42781,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                 onActor = true;
               }
             }
-            this.list.push({
+            const beam={
               a,
               t,
               d,
@@ -42630,7 +42793,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               n,
               end: hit < R - 0.01,
               onActor,
-            });
+            };
+            this.list.push(beam);
+            if(t==="laser"&&Arms555.mod(a)?.light&&hit<(Arms555.mod(a).light==="tac"?34:26))
+              this.list.push({...beam,t:"flashlight"});
           }
         },
         // v5.3: beam origin follows the weapon model — centred under the sight when aiming down sights
@@ -42676,7 +42842,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   w,
                   w,
                   len,
-                  [1, 0.16, 0.12],
+                  Arms555.mod(L.a)?.laser==="green"?[.04,1,.34]:[1, 0.16, 0.12],
                   7 + 0.4 * (own ? 0.38 : 0.55),
                   Math.atan2(-dx, -dz),
                   Math.asin(clamp(dy / len, -1, 1)),
@@ -42691,7 +42857,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   ds,
                   ds,
                   ds,
-                  [1, 0.25, 0.2],
+                  Arms555.mod(L.a)?.laser==="green"?[.08,1,.34]:[1, 0.25, 0.2],
                   7 + 0.4 * 0.85,
                   G.time * 4,
                 );
@@ -42815,6 +42981,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const _dvm = drawViewModel;
         drawViewModel = function (b, a, dt) {
           _dvm(b, a, dt);
+          if(Arms555.mod(a))return;
           const t = TAC.of(a),
             w = WEAPONS[a.cur];
           if (t === "none" || !w || !isGun(w) || w.shoulder || w.mounted)
@@ -44275,6 +44442,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         } catch (e) {}
         Menu.build();
         OnlineUI.build();
+        Smith556.buttons();
         TC.init(); // v3.9 mobile / touch
         TC.initEditor(); // v4.0 layout editor
         TC.applyLayout(S.touchLayout);
@@ -44302,7 +44470,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.54.10</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.56.13</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -44353,7 +44521,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.54.10-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.56.13-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -44412,7 +44580,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.54.10]', type, e);
+            console.warn('[AnimalStrike v5.56.13]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -44468,7 +44636,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.54.10', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.56.13', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

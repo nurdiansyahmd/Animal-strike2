@@ -243,6 +243,44 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
   var q = local522.xy*2.0;
   var rad = length(q);
   var alpha = opacity;
+  if(kind>33.5){
+    if(rad>1.){discard;}
+    // Camera-space glass. Project the bore ray into the aperture so the dot
+    // only appears where the player's actual aim passes through the lens.
+    var u555=clamp(dot(normalize(-p),vec3f(0.,0.,1.)),0.,1.);
+    var fr555=.045+.92*pow(1.-u555,3.);
+    var bevel555=smoothstep(.71,1.,rad);
+    var coat555=mix(vec3f(.075,.59,.69),vec3f(.36,.22,.72),clamp(.5+.62*q.y,0.,1.));
+    var streak555=1.-smoothstep(.006,.152,abs(q.x*.44+q.y-.61));
+    var a555=.047+.21*bevel555+fr555;
+    if(tint.g>.5){
+      a555+=.113*streak555;
+      coat555+=vec3f(.32,.39,.42)*streak555;
+      if(tint.b>.5&&tint.g>1.5){
+        var tex555=q*5.2;
+        if(tint.b<1.5){tex555.y+=t*.18;}
+        var b555=h522(floor(tex555));
+        var drop555=length(fract(tex555)-vec2f(.21+b555*.57,.41));
+        a555+=.38*smoothstep(.69,.95,b555)*(1.-smoothstep(.045,.123,drop555))*smoothstep(.39,.8,rad);
+        if(tint.b>1.5){coat555=mix(coat555,vec3f(.79,.68,.48),.32);}
+      }
+    }
+    var aim555=p.xy/.043;
+    var d555=length(aim555);
+    var dot555=1.-smoothstep(.014,.032,d555);
+    var led555=vec3f(1.,.071,.034);
+    if(kind>34.5&&kind<35.5){
+      dot555=max(dot555,.89*(1.-smoothstep(.006,.019,abs(d555-.182))));
+    }else if(kind>35.5&&kind<36.5){
+      led555=vec3f(.071,1.,.63);
+      dot555=max(dot555,(1.-smoothstep(.01,.025,abs(aim555.y+abs(aim555.x))))*(1.-smoothstep(.12,.16,d555)));
+    }else if(kind>36.5){
+      var cross555=(1.-smoothstep(.003,.009,min(abs(aim555.x),abs(aim555.y))))*smoothstep(.032,.055,d555);
+      if(cross555>.01){coat555=mix(coat555,vec3f(.013,.022,.028),cross555);a555+=cross555;}
+    }
+    var power555=tint.r*(dot555+.38*(1.-smoothstep(.0,.091,d555)));
+    return vec4f(mix(coat555,led555,min(1.,power555)),min(1.,a555+power555));
+  }
   if(kind>23.5){
     if(rad>1.){discard;}
     var dEye=length(eye-p);
@@ -534,7 +572,7 @@ fn stone533(c:vec3f,ink:vec4f,lc:vec3f,dim:vec3f,m:f32,dist:f32)->vec3f{
 }
 // Low-frequency brush colour shared by architectural materials.
 // Keep sky, effects, and optical glass separate from colour grading.
-fn paint530(sourceColor:vec3f,n:vec3f,p:vec3f,eye:vec3f,m:f32,edge:f32,brush:vec4f,style:vec4f,depth:f32)->vec3f{
+fn paint530(sourceColor:vec3f,n:vec3f,p:vec3f,eye:vec3f,m:f32,edge:f32,brush:vec4f,style:vec4f,depth:f32,coord555:vec3f)->vec3f{
  var c=sourceColor;
  if(m>4.5){
    if(style.z>.5){
@@ -544,6 +582,37 @@ fn paint530(sourceColor:vec3f,n:vec3f,p:vec3f,eye:vec3f,m:f32,edge:f32,brush:vec
      c+=vec3f(.106,.148,.174)*rim*rim*smoothstep(.1,.71,rim);
    }
    return c;
+ }
+ if(m>.27 && m<.37){
+   // Dielectric and metal surfaces with a GGX lobe, Schlick Fresnel and local wear.
+   var view555=normalize(eye-p);
+   var key555=normalize(vec3f(-.34,.82,.46));
+   var hv555=normalize(key555+view555);
+   var nv555=max(.01,dot(n,view555));
+   var nl555=max(.01,dot(n,key555));
+   var nh555=max(.01,dot(n,hv555));
+   var rough555=.35;
+   var metal555=.79;
+   if(m>.30){rough555=.76;metal555=.02;}
+   if(m>.32&&m<.34){rough555=.59;}
+   if(m>.34){rough555=.47;metal555=.43;}
+   var uv555=vec2f(coord555.z+coord555.x*.39,coord555.y+coord555.x*.55);
+   if(style.z>.5){
+     var grain555=n522(uv555*vec2f(23.,145.));
+     var lines555=n522(uv555*vec2f(9.,66.));
+     c*=.954+grain555*.098;
+     if(m>.32&&m<.34){c*=.72+.52*lines555;}
+     c+=vec3f(.125,.119,.107)*smoothstep(.846,.97,lines555)*grain555;
+     c+=vec3f(.076,.091,.107)*(1.-smoothstep(.0001,.0024,edge))*.51;
+     rough555=max(.25,rough555-.11*u.climate.z);
+   }
+   var a555=pow(rough555,4.);
+   var den555=nh555*nh555*(a555-1.)+1.;
+   var k555=(rough555+1.)*(rough555+1.)/8.;
+   var ggx555=a555/(3.14159*den555*den555);
+   var f555=mix(vec3f(.04),c,metal555);
+   f555+=(vec3f(1.)-f555)*pow(clamp(1.-dot(view555,hv555),0.,1.),5.);
+   return c+min(vec3f(.39),f555*(ggx555*nl555*.24/((nv555*(1.-k555)+k555)*(nl555*(1.-k555)+k555))));
  }
  if(m>.15 && m<.4){
    if(style.z>.5){
@@ -754,9 +823,9 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
     }
     if(!stoneTop){c*=mix(0.72,1.0,smoothstep(0.,select(.045,.005,m>.15&&m<.4),edgeDist));}
     if(u.arena.x>.5 && abs(n.y)<.5){c*=mix(.82,1.,smoothstep(.0,.94,v.world.y));}
-    c=paint530(c,n,v.world,u.eyeFog.xyz,m,edgeDist,ink,u.arena,dist533);
+    c=paint530(c,n,v.world,u.eyeFog.xyz,m,edgeDist,ink,u.arena,dist533,v.local);
     }
-  }else{c=paint530(c,n,v.world,u.eyeFog.xyz,m,1.,ink,u.arena,dist533);}
+  }else{c=paint530(c,n,v.world,u.eyeFog.xyz,m,1.,ink,u.arena,dist533,v.local);}
   var result=shade(c,n,v.world,rounded);
   if(m>5.22 && m<5.5){
     let halfVector=normalize(u.sunBrightness.xyz+normalize(u.eyeFog.xyz-v.world));

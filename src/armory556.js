@@ -1,0 +1,164 @@
+// Shared by the server, the game and the range. Never accept client-provided multipliers.
+const Kit556 = (() => {
+  const groups = {
+    ar: "ak17 m4a1 m4a1s scarh famas galil sg553 aug",
+    smg: "mp5 p90 mac10 mp9 mp7 ump45 bizon",
+    mg: "pkm mg42 m249 negev",
+    sniper: "ssg08 svd awm scar20 g3sg1",
+    shotgun: "autoshotgun dbarrel shotgun sawedoff mag7",
+    pistol: "usp fiveseven glock18 dualberettas tec9 deagle r8 p2000 p250 cz75",
+  };
+  const types = Object.fromEntries(
+    Object.entries(groups).flatMap(([c, ids]) => ids.split(" ").map((k) => [k, c])),
+  );
+  const guns = Object.keys(types);
+  const slots = {
+    optic: [
+      ["dot", "Red dot", 1, { ads: 1.02 }, 1],
+      ["reflex", "Reflex", 2, { ads: 0.98 }, 1],
+      ["holo", "Holographic", 4, { ads: 1.04 }, 1],
+      ["acog", "Prism 4×", 7, { ads: 1.12, speed: 0.98 }, 4],
+      ["scope", "Precision 8×", 10, { ads: 1.18, speed: 0.95 }, 8],
+      ["variable", "Variable 1–6×", 12, { ads: 1.15, speed: 0.97 }, 6],
+    ],
+    muzzle: [
+      ["brake", "Compensator", 1, { recoil: 0.88, ads: 1.05 }],
+      ["flash", "Flash hider", 3, { recoil: 0.96, equip: 1.03 }],
+      ["sil", "Suppressor", 6, { range: 0.92, ads: 1.07, acc: 0.96 }],
+    ],
+    barrel: [
+      ["short", "Short barrel", 1, { range: 0.85, speed: 1.04, ads: 0.92, acc: 1.08 }],
+      ["long", "Extended", 3, { range: 1.15, speed: 0.96, acc: 0.94, ads: 1.06 }],
+    ],
+    under: [
+      ["vertical", "Vertical grip", 1, { recoil: 0.89, ads: 1.06 }],
+      ["angle", "Angled grip", 3, { ads: 0.93, recoil: 1.04 }],
+      ["tac", "Tactical grip", 8, { hip: 0.83, speed: 0.97 }],
+    ],
+    mag: [
+      ["fast", "Fast magazine", 1, { reload: 0.82, mag: 0.91 }],
+      ["ext", "Extended", 5, { mag: 1.3, reload: 1.15, speed: 0.96 }],
+    ],
+    stock: [
+      ["light", "Lightweight", 1, { speed: 1.035, recoil: 1.11 }],
+      ["tac", "Tactical", 4, { acc: 0.955, equip: 1.1 }],
+      ["heavy", "Heavy", 8, { recoil: 0.84, speed: 0.95, ads: 1.08 }],
+    ],
+    grip: [
+      ["rubber", "Rubberized", 1, { recoil: 0.94, equip: 1.05 }],
+      ["stip", "Stippled", 3, { ads: 0.94, hip: 1.05 }],
+      ["grain", "Granulated", 6, { acc: 0.945, speed: 0.97 }],
+    ],
+    laser: [
+      ["red", "Red laser", 1, { hip: 0.86 }],
+      ["green", "Green laser", 5, { hip: 0.82, ads: 1.03 }],
+    ],
+    light: [
+      ["lamp", "Standard light", 1, { equip: 1.03 }],
+      ["tac", "Tactical light", 4, { equip: 1.05, speed: 0.99 }],
+    ],
+    cosmetic: [
+      ["tag", "Dog tag", 1],
+      ["sticker", "Strike decal", 3],
+      ["counter", "Kill counter", 9],
+      ["polar", "Polar skin", 15],
+      ["gold", "Mastery gold", 30],
+    ],
+  };
+  const keys = Object.keys(slots),
+    level = (x) => Math.min(30, 1 + Math.floor(Math.max(0, +x || 0) / 100));
+  function allowed(k, s, v) {
+    const c = types[k];
+    if (!guns.includes(k)) return false;
+    if (s === "optic")
+      return c === "sniper"
+        ? ["scope", "variable", "acog"].includes(v)
+        : v === "scope"
+          ? false
+          : v === "acog" || v === "variable"
+            ? ["ar", "mg"].includes(c)
+            : k !== "dualberettas";
+    if (s === "under" || s === "stock") return c !== "pistol" && !["p90", "famas", "aug", "sawedoff"].includes(k);
+    if (s === "mag") return !["r8", "dbarrel", "sawedoff", "shotgun", "autoshotgun", "mag7"].includes(k);
+    if (s === "muzzle") return !(["usp", "mp5", "m4a1s"].includes(k) || (c === "shotgun" && v === "sil"));
+    if (s === "barrel") return k !== "r8" && k !== "dbarrel";
+    return keys.includes(s);
+  }
+  function clean(k, raw, lv = 30) {
+    let out = {};
+    for (const slot of keys) {
+      const opt = slots[slot].find((o) => o[0] === raw?.[slot]);
+      if (opt && opt[2] <= lv && allowed(k, slot, opt[0])) out[slot] = opt[0];
+    }
+    return out;
+  }
+  function state(raw, xp = null) {
+    const active = {},
+      presets = [];
+    const cfg = (k, x) => clean(k, x, xp ? level(xp[k]) : 30);
+    for (const k of guns)
+      if (raw?.active?.[k] && typeof raw.active[k] === "object") active[k] = cfg(k, raw.active[k]);
+    for (let i = 0; i < 5; i++) {
+      const p = raw?.presets?.[i],
+        k = p?.gun;
+      presets.push(
+        guns.includes(k)
+          ? {
+              gun: k,
+              name: String(p.name || "Kit " + (i + 1))
+                .replace(/[<>&"'\x00-\x1f]/g, "")
+                .slice(0, 24),
+              mods: cfg(k, p.mods),
+            }
+          : null,
+      );
+    }
+    const carried = {};
+    for (const s of ["primary", "secondary"]) {
+      let k = raw?.carried?.[s];
+      if (guns.includes(k) && (types[k] === "pistol") === (s === "secondary")) carried[s] = k;
+    }
+    return { active, presets, carried };
+  }
+  const stock = {
+    acc: 1,
+    ads: 1,
+    recoil: 1,
+    range: 1,
+    mag: 1,
+    reload: 1,
+    speed: 1,
+    hip: 1,
+    equip: 1,
+    pen: 0,
+    bipod: 0,
+    dmg: 1,
+    rof: 1,
+  };
+  function stats(cfg) {
+    const m = { ...stock };
+    for (const slot of keys) {
+      const o = slots[slot].find((o) => o[0] === cfg?.[slot]);
+      if (!o) continue;
+      for (const [name, v] of Object.entries(o[3] || {})) m[name] *= v;
+    }
+    m.recoil = Math.max(0.69, m.recoil);
+    m.speed = Math.min(1.06, m.speed);
+    return m;
+  }
+  // Credit at most the verified match XP, limited by total kills in the submitted match.
+  function reward(old, counts, kills, budget) {
+    const out = {};
+    let rest = Math.min(256, Math.max(0, kills | 0));
+    const unit = Math.min(25, Math.floor(Math.max(0, budget | 0) / Math.max(1, rest)));
+    for (const k of guns) {
+      const base = Math.min(2900, Math.max(0, old?.[k] | 0)),
+        inc = Math.min(rest, Math.max(0, counts?.[k] | 0));
+      rest -= inc;
+      if (base || inc) out[k] = Math.min(2900, base + inc * unit);
+    }
+    return out;
+  }
+  return { types, guns, keys, slots, allowed, level, clean, state, stats, reward };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = Kit556;

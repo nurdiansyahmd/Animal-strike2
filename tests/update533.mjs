@@ -100,6 +100,7 @@ run(
       assert(Arena533.report().reducedShadows);
       const state = () => [r.hp, r.x, r.y, r.z, r.cur, r.inv.ak17.mag, r.spawnSeq, r.reloadT];
       const before = state();
+      S.detail555 = "original"; // Verify the legacy procedural finish independently.
       set("finish532", false);
       renderScene(0.016);
       const base = layers.viewmodel.n;
@@ -144,7 +145,7 @@ run(
       assert.equal(Env522.report().accents533, 2);
       for (let i = 0; i < 10; i++) renderScene(0.09);
       assert.equal(Env522.report().accents533, 0);
-      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.54.10");
+      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.56.13");
       console.log(
         "5.33 OK · 9 mip levels, 10 map profiles, LOD, equipment, smoke, combat accents, clone & bomb skills",
       );

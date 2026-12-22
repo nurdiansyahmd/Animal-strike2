@@ -1,0 +1,663 @@
+#forge556 {
+  --mint: #73f4ce;
+  --border: #293844;
+  --muted: #98adbd;
+  --panel: #101922;
+  color-scheme: dark;
+  color: #edf5fc;
+  background: #0b121a;
+  font:
+    14px/1.28 "Segoe UI",
+    Arial,
+    sans-serif;
+  text-align: left;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  user-select: none;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+#forge556[open] {
+  display: grid;
+  grid-template-rows: 70px minmax(0, 1fr) 76px;
+}
+#forge556::backdrop {
+  background: #090f16;
+}
+#forge556 * {
+  box-sizing: border-box;
+}
+#forge556 button,
+#forge556 select,
+#forge556 input {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #e7eff8;
+  box-shadow: none;
+  text-shadow: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #17242f;
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  padding: 0 13px;
+  transition: background 0.14s;
+}
+#forge556 input {
+  cursor: text;
+  width: 145px;
+}
+#forge556 button:hover:not(:disabled) {
+  background: #263e4c;
+  color: white;
+  transform: none;
+  border-color: #486876;
+}
+#forge556 :is(button, input, select):focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+#forge556 button[aria-pressed="true"] {
+  background: #153532;
+  color: var(--mint);
+  border-color: #409c87;
+}
+#forge556 button:disabled {
+  opacity: 0.43;
+  cursor: default;
+}
+#forge556 svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+#forge556 header,
+#forge556 footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 22px;
+  background: #0e161f;
+}
+#forge556 header {
+  border-bottom: 1px solid var(--border);
+}
+#forge556 footer {
+  border-top: 1px solid var(--border);
+}
+#forge556 .f-mark {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1.05;
+  margin-right: auto;
+  letter-spacing: -0.6px;
+}
+#forge556 .f-mark svg {
+  width: 36px;
+  height: 34px;
+  fill: var(--mint);
+  stroke: none;
+}
+#forge556 small,
+#forge556 .f-label,
+#forge556 label {
+  font:
+    700 10px/1.35 "Segoe UI",
+    Arial,
+    sans-serif;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--muted);
+  display: block;
+}
+#forge556 .f-mark small {
+  font-size: 9px;
+  color: var(--mint);
+  margin-bottom: 4px;
+  letter-spacing: 2.3px;
+}
+#forge556 .f-sync {
+  color: #b5c4ce;
+  font-size: 12px;
+  margin-right: 12px;
+}
+#forge556 .f-sync:before {
+  content: "";
+  display: inline-block;
+  background: var(--mint);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 0 7px 2px 0;
+}
+#forge556 [data-do="range"] {
+  color: var(--mint);
+}
+#forge556 .f-work {
+  display: grid;
+  grid-template-columns: clamp(190px, 17vw, 300px) minmax(0, 1fr) clamp(270px, 22vw, 360px);
+  min-height: 0;
+}
+#forge556 aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 14px 14px;
+  border-right: 1px solid var(--border);
+  min-height: 0;
+  overflow: auto;
+  background: var(--panel);
+}
+#forge556 aside.f-rail {
+  border: 0;
+  border-left: 1px solid var(--border);
+}
+#forge556 .f-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin: 0 3px;
+}
+#forge556 .f-label span {
+  color: var(--mint);
+  letter-spacing: 0.5px;
+}
+#forge556 select {
+  width: 100%;
+  display: block;
+  margin: 9px 0 6px;
+  font-size: 16px;
+}
+#forge556 select option,
+#forge556 select optgroup {
+  color: #e7eff8;
+  background: #17242f;
+}
+#forge556 .f-slots,
+#forge556 .f-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #364b58 transparent;
+  flex: 1;
+  min-height: 130px;
+}
+#forge556 :is(.f-slots, .f-choices) button {
+  width: 100%;
+  justify-content: flex-start;
+  flex: auto;
+  max-height: 61px;
+  min-height: 44px;
+  height: auto;
+  text-align: left;
+  padding: 5px 10px;
+}
+#forge556 .f-slots button:not([aria-pressed="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+#forge556 .f-slots button:hover:not([aria-pressed="true"]) {
+  background: #192933;
+}
+#forge556 .f-slots button svg {
+  width: 24px;
+  height: 24px;
+  color: #8ea7b9;
+}
+#forge556 .f-slots button[aria-pressed="true"] svg {
+  color: inherit;
+}
+#forge556 .f-slots i {
+  margin-left: auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+#forge556 button small {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #adc0cd;
+  margin-top: 3px;
+}
+#forge556 .f-choices button > span {
+  flex: 1;
+}
+#forge556 .f-choices b {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #e6bd80;
+}
+#forge556 .f-choices b svg {
+  width: 12px;
+}
+#forge556 .f-stats {
+  border-top: 1px solid var(--border);
+  padding: 13px 2px 0;
+}
+#forge556 .f-stats .f-label {
+  margin: 0 0 10px;
+}
+#forge556 .f-stats > div:not(.f-label) {
+  display: grid;
+  grid-template-columns: 1fr 48px 64px;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.8;
+  color: #b9cbd7;
+  font-variant-numeric: tabular-nums;
+}
+#forge556 .f-stats b,
+#forge556 .f-stats em {
+  text-align: right;
+  font-style: normal;
+  color: #f3f7f9;
+}
+#forge556 .f-stats em.up {
+  color: var(--mint);
+}
+#forge556 .f-stats em.down {
+  color: #ffa28b;
+}
+#forge556 .f-actions {
+  display: flex;
+  gap: 8px;
+}
+#forge556 [data-do="equip"] {
+  flex: 1;
+  background: var(--mint);
+  color: #092820;
+  font-weight: 750;
+  border-color: transparent;
+}
+#forge556 [data-do="equip"]:hover:not(:disabled) {
+  background: #a2ffe3;
+  color: #092820;
+}
+#forge556 .f-presets {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+#forge556 .f-presets button {
+  flex: 1;
+  justify-content: flex-start;
+  height: 44px;
+  padding: 0 10px;
+}
+#forge556 .f-presets b {
+  color: var(--mint);
+  font: 11px monospace;
+}
+#forge556 .f-presets span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#forge556 .f-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 48%, #466476 0%, #263e50 40%, #13202c 73%, #0b141d 100%);
+}
+#forge556 .f-stage:before,
+#forge556 .f-stage:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+#forge556 .f-stage:before {
+  background-image:
+    linear-gradient(#a7f1ff0a 1px, transparent 1px), linear-gradient(90deg, #a7f1ff0a 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(153deg, #000, transparent 49%, #000);
+}
+#forge556 .f-stage:after {
+  background: radial-gradient(ellipse 43% 4% at 50% 76%, #09121cab, transparent);
+}
+#forge556 canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  background: transparent;
+}
+#forge556 canvas:active {
+  cursor: grabbing;
+}
+#forge556 .f-info {
+  position: absolute;
+  top: clamp(18px, 3vw, 48px);
+  left: clamp(18px, 3vw, 48px);
+  pointer-events: none;
+}
+#forge556 .f-info strong {
+  display: block;
+  font-size: clamp(31px, 3.55vw, 66px);
+  letter-spacing: -1.5px;
+  line-height: 1.15;
+  font-weight: 800;
+  margin: 4px 0 11px;
+}
+#forge556 .f-info div {
+  font-size: 11px;
+  color: #bfceda;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#forge556 .f-info b {
+  color: var(--mint);
+}
+#forge556 progress {
+  width: 100px;
+  accent-color: var(--mint);
+  height: 5px;
+  border: 0;
+}
+#forge556 progress::-webkit-progress-bar {
+  background: #496070;
+}
+#forge556 progress::-webkit-progress-value {
+  background: var(--mint);
+}
+#forge556 .f-tools,
+#forge556 .f-legend,
+#forge556 .f-toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 26px;
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+#forge556 .f-tools button {
+  padding: 0 11px;
+  background-color: #101e29c9;
+  border-color: #425966;
+}
+#forge556 .f-tools button[aria-pressed="true"] {
+  border-color: var(--mint);
+}
+#forge556 .f-legend {
+  bottom: 78px;
+  color: #b9cbd7;
+  font-size: 12px;
+  pointer-events: none;
+}
+#forge556 .f-toast {
+  top: 14px;
+  bottom: auto;
+  padding: 10px 14px;
+  border: 1px solid #508b81;
+  background: #0d2426ef;
+  color: #a2ffe3;
+  border-radius: 5px;
+  max-width: 96%;
+  white-space: normal;
+  pointer-events: none;
+}
+#forge556 .f-toast:empty,
+#forge556 .f-targets {
+  display: none;
+}
+#forge556.practice[open] {
+  grid-template-rows: 70px minmax(0, 1fr);
+}
+#forge556.practice :is(aside, footer, .f-legend, .f-tools, .f-info) {
+  display: none;
+}
+#forge556.practice .f-work {
+  grid-template-columns: 100%;
+}
+#forge556.practice canvas {
+  cursor: none;
+}
+#forge556.practice .f-targets {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#forge556 .f-score,
+#forge556 .f-targets div {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0b1926db;
+  border: 1px solid #566f7d;
+  padding: 9px 18px;
+  border-radius: 6px;
+  white-space: pre;
+  font-weight: 600;
+}
+#forge556 .f-targets div {
+  top: auto;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+}
+#forge556 .f-targets i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 5px;
+  background: #ff453e;
+  border-radius: 100%;
+  box-shadow: 0 0 0 1px #280d12;
+}
+#forge556 .f-targets i.hit {
+  outline: 2px solid var(--mint);
+  outline-offset: 7px;
+}
+@media (max-height: 770px) {
+  #forge556[open] {
+    grid-template-rows: 56px minmax(0, 1fr) 60px;
+  }
+  #forge556 aside {
+    padding: 11px 10px;
+    gap: 8px;
+  }
+  #forge556 .f-stats > div:not(.f-label) {
+    line-height: 1.55;
+  }
+  #forge556 .f-slots button {
+    min-height: 39px;
+    padding: 2px 8px;
+  }
+  #forge556 button small {
+    margin-top: 1px;
+  }
+  #forge556 .f-info {
+    top: 17px;
+    left: 20px;
+  }
+  #forge556 .f-tools {
+    bottom: 15px;
+  }
+  #forge556 .f-legend {
+    bottom: 64px;
+  }
+}
+@media (max-width: 980px) {
+  #forge556 header,
+  #forge556 footer {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  #forge556 footer small {
+    display: none;
+  }
+  #forge556 input {
+    width: 115px;
+  }
+  #forge556 .f-tools button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 785px) {
+  #forge556[open] {
+    grid-template-rows: 56px minmax(0, 1fr) 94px;
+  }
+  #forge556 .f-work {
+    grid-template-columns: 39% 61%;
+    grid-template-rows: minmax(190px, 42%) 58%;
+    overflow: auto;
+  }
+  #forge556.practice .f-work {
+    grid-template-rows: 100%;
+  }
+  #forge556 .f-stage {
+    grid-row: 1;
+    grid-column: 1/-1;
+  }
+  #forge556 .f-info strong {
+    font-size: 21px;
+    margin: 0;
+  }
+  #forge556 .f-info {
+    top: 9px;
+    left: 12px;
+  }
+  #forge556 .f-legend,
+  #forge556 .f-info small,
+  #forge556 .f-sync,
+  #forge556 .f-slots button svg {
+    display: none;
+  }
+  #forge556 .f-tools {
+    bottom: 6px;
+  }
+  #forge556 .f-tools button {
+    height: 29px;
+  }
+  #forge556 footer {
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: center;
+  }
+  #forge556 .f-presets {
+    flex: 1 0 100%;
+  }
+  #forge556 .f-presets button {
+    height: 32px;
+    gap: 4px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  #forge556 .f-mark svg {
+    display: none;
+  }
+  #forge556 .f-choices {
+    min-height: 160px;
+  }
+  #forge556 .f-rail .f-label:first-child {
+    position: sticky;
+    top: 0;
+    background: #101922;
+  }
+  #forge556 .f-actions {
+    position: sticky;
+    bottom: 0;
+    background: #101922;
+  }
+}
+.pb-nav:has(.smith556) {
+  overflow-x: auto;
+  justify-content: safe flex-end;
+  scrollbar-width: thin;
+}
+.pb-nav button.smith556 {
+  color: #79ffdc;
+}
+#forge556 .f-info:after {
+  content: attr(data-live);
+  display: block;
+  color: var(--mint);
+  margin-top: 9px;
+  font-size: 11px;
+  letter-spacing: 1.6px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+#forge556 .f-targets small {
+  position: absolute;
+  left: 50%;
+  bottom: 89px;
+  transform: translateX(-50%);
+  color: #cfdee7;
+  text-align: center;
+  white-space: nowrap;
+  letter-spacing: 1px;
+}
+#forge556 .f-targets i[data-kind="holo"]:after {
+  position: absolute;
+  content: "";
+  inset: -11px;
+  border: 2px solid #ff564f;
+  border-radius: 100%;
+}
+#forge556 .f-targets i[data-kind="reflex"] {
+  background: #54ffbc;
+  box-shadow: none;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-radius: 1px;
+}
+#forge556
+  .f-targets
+  i:is([data-kind="scope"], [data-kind="variable"], [data-kind="acog"], [data-kind="factory"]):after {
+  position: absolute;
+  content: "";
+  inset: -5.6vh;
+  background:
+    linear-gradient(#161f26, #161f26) center/1px 100% no-repeat,
+    linear-gradient(#161f26, #161f26) center/100% 1px no-repeat;
+  mask-image: radial-gradient(circle, transparent 4px, #000 5px);
+}

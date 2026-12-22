@@ -59,6 +59,7 @@ run(
       G.freeze = false;
       G.alpha = 1;
       const a = G.player;
+      S.detail555 = "original"; // Isolate character geometry from the independent weapon LOD.
       Object.assign(a, {
         x: 10,
         y: 0,

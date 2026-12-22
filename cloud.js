@@ -15,6 +15,7 @@
      time that account is used.
    ===================================================================== */
 'use strict';
+const Kit556=require('./src/armory556');
 const crypto = require('crypto');
 
 let Pool = null;
@@ -59,6 +60,8 @@ function migrate() {
     migrated = pool.query(
       `ALTER TABLE players ADD COLUMN IF NOT EXISTS auth_uid UUID;
        ALTER TABLE players ADD COLUMN IF NOT EXISTS email TEXT;
+       ALTER TABLE players ADD COLUMN IF NOT EXISTS smith556 JSONB;
+       ALTER TABLE players ADD COLUMN IF NOT EXISTS wx556 JSONB;
        CREATE UNIQUE INDEX IF NOT EXISTS players_auth_uid_idx ON players (auth_uid);
        ALTER TABLE players ADD COLUMN IF NOT EXISTS flags INT NOT NULL DEFAULT 0;
        ALTER TABLE matches ADD COLUMN IF NOT EXISTS humans INT;
@@ -227,7 +230,12 @@ async function authAccount(m, name) {
 }
 
 // same shape as the client's Profile.d
+async function saveSmith556(id,data){
+  await migrate();
+  await pool.query('UPDATE players SET smith556=$2::jsonb WHERE id=$1',[id,JSON.stringify(data)]);
+}
 async function profile(id) {
+  await migrate();
   const [p, modes, recent] = await Promise.all([
     pool.query('SELECT * FROM players WHERE id = $1', [id]),
     pool.query(
@@ -240,6 +248,7 @@ async function profile(id) {
   const r = p.rows[0];
   if (!r) return null;
   const out = {
+    smith556: r.smith556 || null, wx556: r.wx556 || {},
     v: 1, xp: r.xp, matches: r.matches, wins: r.wins, losses: r.losses, draws: r.draws, kills: r.kills, deaths: r.deaths,
     assists: r.assists, hs: r.hs, dmg: +r.dmg, mvps: r.mvps, time: r.play_secs, best: r.best, modes: {}, recent: [],
   };
@@ -257,7 +266,7 @@ async function setName(id, name) {
 async function reset(id) {
   await tx(async c => {
     await c.query('DELETE FROM match_players WHERE player_id = $1', [id]);
-    await c.query(`UPDATE players SET xp=0, matches=0, wins=0, losses=0, draws=0, kills=0, deaths=0, assists=0, hs=0, dmg=0, mvps=0, play_secs=0, best=0 WHERE id = $1`, [id]);
+    await c.query(`UPDATE players SET xp=0, smith556=NULL, wx556=NULL, matches=0, wins=0, losses=0, draws=0, kills=0, deaths=0, assists=0, hs=0, dmg=0, mvps=0, play_secs=0, best=0 WHERE id = $1`, [id]);
   });
   return profile(id);
 }
@@ -295,6 +304,11 @@ async function saveMatch(info, rows) {
            dmg = dmg + $10, mvps = mvps + $11, play_secs = play_secs + $12, best = GREATEST(best, $6), last_seen = now()
          WHERE id = $1`,
         [r.pid, xp, +(r.res === 'win'), +(r.res === 'loss'), +(r.res === 'draw'), r.k, r.d, r.a, r.hs, r.dmg, r.mvp, Math.round(r.secs)]);
+      if (xp>0 && r.wx556 && r.k>0) {
+        const prev=await c.query('SELECT wx556 FROM players WHERE id=$1 FOR UPDATE',[r.pid]);
+        const next=Kit556.reward(prev.rows[0]?.wx556,r.wx556,r.k,xp);
+        await c.query('UPDATE players SET wx556=$2::jsonb WHERE id=$1',[r.pid,JSON.stringify(next)]);
+      }
       gained.set(r.pid, xp);
     }
     return gained;
@@ -528,7 +542,7 @@ if (enabled) {
 }
 if (enabled) migrate().catch(() => {});
 if (enabled) wMigrate().catch(() => {});
-module.exports = { listWeapons, saveWeapon, weaponHistory, restoreWeapon, deleteWeapon, adminFromJwt, cleanWeapon,
+module.exports = { saveSmith556, listWeapons, saveWeapon, weaponHistory, restoreWeapon, deleteWeapon, adminFromJwt, cleanWeapon,
   levelOf, skinOk, accOk, animalOk, cleanEqCode, SKIN_KEYS, ACC_KEYS,
   enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int,
   aiSave, aiFlush, aiStats, aiExport };

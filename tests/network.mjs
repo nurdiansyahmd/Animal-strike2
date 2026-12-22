@@ -147,6 +147,11 @@ async function checkSockets() {
     b.ctx.roomCode=a.run("Net.room.code");
     b.run('Net.send({t:"join",code:roomCode,pw:"test"})');
     await until(()=>players(a)===2 && players(b)===2,"two clients");
+    a.run('Net.send({t:"smith556",rev:1,data:{active:{ak17:{optic:"dot",muzzle:"brake",dmg:9000}}}})');
+    await until(()=>b.run('Net.room.players.some(p=>p.guns556?.ak17?.optic==="dot")'),"Gunsmith broadcast");
+    assert(b.run('Net.room.players.every(p=>!p.guns556?.ak17?.dmg)'));
+    a.run('Net.send({t:"smith556",rev:2,data:{active:{}}})');
+    await until(()=>b.run('Net.room.players.every(p=>!p.guns556?.ak17)'),"clear Gunsmith");
     a.run('OnlineUI.setAnimal("crocodile")');
     await until(()=>b.run('Net.room.players.some(p=>p.animal==="crocodile")'),"crocodile in lobby");
     assert.equal(b.run("Net.room.pw"),undefined);
