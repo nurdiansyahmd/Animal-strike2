@@ -16,31 +16,74 @@ run(`
     W.hm[tile]=height;
     Object.assign(hero,{x:13,y:0,z:16.45,px:13,py:0,pz:16.45,team:"CT",
       vx:0,vy:0,vz:0,crouch:false,yaw:0,alive:true,walk:false,remote:false,
-      isPlayer:true,onGround:true,propLock:false,vaultReady:0,motion519:null,deadT:0});
+      isPlayer:true,onGround:true,propLock:false,pitch:0,eyeH:EYE,jumped:false,motion519:null,deadT:0});
     Motion519.cancel(hero);
     G.keys={KeyW:true}; G.jumpPress=G.time;
   }
   const plan=()=>Motion519.plan(hero,0,-1);
-  setup();const v=plan();
-  assert(v && v.end===0 && v.span>2.8);
-  let high=0;
-  for(let j=0;j<70;j++) {
-    simStep();
-    high=Math.max(high,hero.y);
-    if(hero.z<16.36 && hero.z>13.64)assert(hero.y>1.19);
-    if(!hero.vault519)break;
-    assert(hero.vaultPose>0);
+  // The player jumps normally onto the near part of the top. The old
+  // controller would rotate the search ray with the view and cross the box.
+  function land(height,hold=60) {
+    const startYaw=hero.yaw, startPitch=hero.pitch;
+    let apex=hero.y,firstVelocity=0;
+    for(let j=0;j<65;j++) {
+      if(j===hold)G.keys={};
+      const before=hero.y;
+      simStep();
+      if(!j)firstVelocity=hero.vy;
+      assert(!hero.vault519 && !hero.vaultPose);
+      assert.equal(hero.yaw,startYaw);
+      assert.equal(hero.pitch,startPitch);
+      assert(Math.abs(hero.y-before)<.16,"no vertical warp");
+      assert(Math.abs(hero.eyeH-EYE)<.001,"no climb camera dip");
+      apex=Math.max(apex,hero.y);
+      if(hero.onGround)break;
+    }
+    assert(firstVelocity>0 && hero.onGround && !hero.ledge519);
+    assert(Math.abs(hero.y-height)<.01,"expected "+height+", got "+hero.y);
+    return apex;
   }
-  assert(high>1.2 && hero.onGround && hero.z<13.64);
-  assert.equal(hero.vaultPose,0);
+  setup();const v=plan();
+  assert(v && Math.abs(v.top-1.2)<.001 && v.tz>14 && v.tz<16);
+  assert(land(1.2)>1.2);
+  assert(hero.z<16 && hero.z>14);
   assert(hero.motion519.power>0);
-  assert.equal(hero.y,0);
-  setup();W.hm[cellIdx(6,6)]=1.2;
-  assert(Math.abs(plan().end-1.2)<.01);
-  for(let i=0;i<60;i++){simStep();if(!hero.vault519)break;}
-  assert(Math.abs(hero.y-1.2)<.01 && hero.onGround);
-  setup(0);simStep();assert(hero.vy>0 && !hero.vault519);
-  setup(2.4);assert.equal(plan(),null);
+  setup();W.hm[cellIdx(6,6)]=1.2;land(1.2);
+  assert(hero.z<16 && hero.z>14);
+  for(const height of [.75,.9,1.2,1.25,1.3,1.32]){
+    for(const gap of [.36,.45,.8,1]){
+      for(const [yaw,keys] of [
+        [0,{KeyA:true}], [Math.PI,{KeyD:true}], [Math.PI*.5,{KeyW:true}],
+        [Math.PI*1.5,{KeyS:true}], [Math.PI*.25,{KeyW:true,KeyA:true}]
+      ]) {
+        for(const hold of [1,11,60]){
+          setup(height);G.keys=keys;
+          Object.assign(hero,{x:14+gap,px:14+gap,z:15,pz:15,yaw,pyaw:yaw});
+          land(height,hold);
+          assert(hero.x>=12 && hero.x<14.27 && Math.abs(hero.z-15)<.01);
+        }
+      }
+    }
+  }
+  setup();G.keys={KeyD:true};
+  Object.assign(hero,{x:11.55,px:11.55,z:15,pz:15,pitch:-.4});
+  land(1.2);
+  assert(hero.x>12 && hero.x<14);
+  setup();G.keys={KeyW:true,KeyA:true};
+  Object.assign(hero,{x:14.36,px:14.36,z:16.36,pz:16.36});
+  land(1.2);
+  assert(hero.x<14 && hero.z<16);
+  setup();G.keys={};assert.equal(Motion519.plan(hero,0,0),null);
+  land(0);assert.equal(hero.z,16.45);
+  setup();G.keys={};
+  for(let i=0;i<4;i++)simStep();
+  G.keys={KeyW:true};for(let i=0;i<55&&!hero.onGround;i++)simStep();
+  assert(hero.onGround&&Math.abs(hero.y-1.2)<.01,"direction shortly after Space");
+  setup();simStep();assert(hero.ledge519);G.keys={KeyS:true};
+  for(let i=0;i<55&&!hero.onGround;i++)simStep();
+  assert(!hero.ledge519&&hero.onGround&&Math.abs(hero.y)<.001&&hero.z>16.45,"can steer away");
+  setup(0);simStep();assert(hero.vy>0 && !hero.ledge519);
+  setup(2.4);assert.equal(plan(),null);land(0);assert(hero.z>=16.35);
   setup(.5);W.step[tile]=1;assert.equal(plan(),null);
   setup();W.lo2[tile]=2.3;W.hi2[tile]=3.1;assert.equal(plan(),null);
   setup();W.rails[tile]=[[12,14,15,16,1.22,2.5]];assert.equal(plan(),null);
@@ -49,10 +92,10 @@ run(`
   setup();G.mode="ghost";hero.team="T";assert.equal(plan(),null);
   setup();G.mode="prophunt";assert.equal(plan(),null);
   setup();hero.crouch=true;assert.equal(plan(),null);
-  setup();S.vault519=false;simStep();assert(hero.vy>0 && !hero.vault519);S.vault519=true;
-  setup();simStep();assert(hero.vault519);G.freeze=true;simStep();assert(!hero.vault519);
-  setup();simStep();assert(hero.vault519);spawnActor(hero,13,18,0);assert(!hero.vault519 && !hero.vaultPose);
-  console.log("Vault, climb, jump, clearances, occupied path, mode restrictions, cancellation and reset OK");
+  setup();S.vault519=false;simStep();assert(hero.vy>0 && !hero.ledge519);S.vault519=true;
+  setup();simStep();assert(hero.ledge519);G.freeze=true;simStep();assert(!hero.ledge519);
+  setup();simStep();assert(hero.ledge519);spawnActor(hero,13,18,0);assert(!hero.ledge519 && !hero.vaultPose);
+  console.log("Directional jumps, 360 landing cases, diagonal, no auto-vault, clearances, occupancy, steering and reset OK");
 
   setup(0); G.jumpPress=-9;
   let max=actorSpeed(hero),ranges=[];

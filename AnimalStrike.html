@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.56.13 · Optic Fix</title>
+    <title>Animal Strike · v5.56.13 · Jump Fix</title>
     <style>
       * {
         box-sizing: border-box;
@@ -17417,7 +17417,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         a.pz = z;
         a.peh = EYE;
         Motion519.cancel(a);
-        a.vaultReady=0;
         a.motion519=null;
         a.spawnSeq = (a.spawnSeq | 0) + 1;
         a.book521=null;
@@ -20103,7 +20102,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
       }
 
-      // v5.19. Only the input ramp and traversal update gameplay coordinates.
+      // The movement controller adjusts velocity. Regular physics resolves the jump.
       // Gait, joint targets and the local falling rig are presentation data.
       const Motion519 = (() => {
         const styles = {
@@ -20157,109 +20156,92 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
           return true;
         }
-        function route(v,t,out) {
-          const up=ease(saturate(t/.32)), down=ease(saturate((t-.71)/.29));
-          const u=saturate((t-.30)/.44);
-          // Start rising before crossing the leading face. Lower the feet after
-          // the trailing edge. A broad obstacle ends on top instead.
-          const k=.23*ease(saturate(t/.38))+.54*u+.23*ease(saturate((t-.64)/.36));
-          const d=v.pre*ease(saturate(t/.30))+
-            (v.span-v.pre-v.post)*ease(u)+v.post*ease(saturate((t-.74)/.26));
-          return point(out,v.x+v.dx*d,v.y+(v.peak-v.y)*up-(v.peak-v.end)*down +
-            .038*Math.sin(Math.PI*k),v.z+v.dz*d);
+        // A short movement assist for a real jump. Use the world-space input
+        // from WASD or the stick. The camera can point anywhere.
+        function eligible(a) {
+          return S.vault519 && a.isPlayer && !a.remote && !a.proxy && !a.crouch &&
+            !a.zombie && !a.localMount && !a.mountId && !a.netMount && !a.propLock &&
+            !a.clone && a.alive && !G.freeze && !G.roundOver && !(a.planting>0 || a.defusing>0) &&
+            G.mode!=="prophunt" && !(G.mode==="ghost" && a.team==="T");
         }
-        function plan(a,wx,wz) {
-          if(!S.vault519 || !a.isPlayer || a.remote || a.proxy || !a.onGround || a.crouch ||
-            a.zombie || a.localMount || a.mountId || a.netMount || a.propLock || a.clone ||
-            !a.alive || G.freeze || G.roundOver || a.planting>0 || a.defusing>0 ||
-            G.mode==="prophunt" || (G.mode==="ghost" && a.team==="T") ||
-            G.time<(a.vaultReady||0)) return null;
-          const dx=-Math.sin(a.yaw),dz=-Math.cos(a.yaw);
-          if (dx*wx+dz*wz<.78) return null;
-          let near=0, top=0;
-          for(let d=.32;d<=1.01;d+=.045) {
-            const x=a.x+dx*d,z=a.z+dz*d,cx=cellOf(x),cz=cellOf(z);
+        function plan(a, wx, wz, takeoffY) {
+          if(!eligible(a) || (!a.onGround && takeoffY===undefined)) return null;
+          const len=Math.hypot(wx,wz);
+          if(!(len>.15)) return null;
+          const dx=wx/len, dz=wz/len, base=takeoffY??a.y;
+          for(let d=.321;d<=1.01;d+=.04) {
+            const x=a.x+dx*d, z=a.z+dz*d, cx=cellOf(x), cz=cellOf(z);
             if(!inB(cx,cz)) return null;
             const i=cellIdx(cx,cz);
             if(Math.abs(x-(cx+.5)*CS)>W.hex[i] || Math.abs(z-(cz+.5)*CS)>W.hez[i]) continue;
-            const h=W.hm[i];
-            if(h<=a.y+.05) continue;
-            if(W.step[i] || W.lo[i]>a.y+.04 || h-a.y<=STEP_UP || h-a.y>1.32 || h>(W.terrain550?11:ROOF_LIM)) return null;
-            near=d;top=h;break;
-          }
-          if(!near) return null;
-          // Require a width sufficient for both feet, avoiding diagonal corner snaps.
-          const level=(d,h,w=.24)=>{
-            for(const side of [-w,0,w]) {
-              const x=a.x+dx*d+dz*side,z=a.z+dz*d-dx*side;
-              if(!inB(cellOf(x),cellOf(z)) || Math.abs(floor(x,z,h+.05)-h)>.04) return false;
+            const top=W.hm[i], rise=top-base;
+            if(rise<=.05) continue;
+            if(W.step[i] || W.lo[i]>base+.04 || rise<=STEP_UP || rise>1.3201 ||
+               top>(W.terrain550?11:ROOF_LIM)) return null;
+            // Aim for the near part of the top. Never choose a point beyond a
+            // crate. Reject corner-only contacts, overhead obstructions and players.
+            const tx=x+dx*.32, tz=z+dz*.32;
+            for(const side of [-.18,0,.18]){
+              const lx=tx+dz*side, lz=tz-dx*side;
+              if(Math.abs(floor(lx,lz,top+.05)-top)>.04) return null;
             }
-            return true;
-          };
-          if(!level(near+.14,top)) return null;
-          let far=near;
-          while(far<2.74 && level(far,top,.08)) far+=.045;
-          const pre=Math.max(0,near-RADIUS-.07);
-          function candidate(span,end,post) {
-            if(!level(span,end) || !level(span-.16,end) || !level(span+.16,end)) return null;
-            const v={x:a.x,y:a.y,z:a.z,dx,dz,span,end,peak:top+.10,pre,post,
-              duration:Math.max(.48,.29+span*.18),elapsed:0,tmp:{}};
-            const n=Math.max(36,Math.ceil(span/.035));
-            for(let i=0;i<=n;i++) {
-              const p=route(v,i/n,v.tmp);
-              if(!clear(a,p.x,p.y,p.z)) return null;
-            }
-            const test={x:v.tmp.x,y:end+.02,z:v.tmp.z,vy:0,team:a.team};
-            if(Math.abs(groundAt(test)-end)>.055) return null;
-            return v;
+            if(!clear(a,a.x,top+.02,a.z) || !clear(a,tx,top+.02,tz)) return null;
+            const test={x:tx,y:top+.02,z:tz,vy:0,team:a.team};
+            if(Math.abs(groundAt(test)-top)>.055) return null;
+            return {dx,dz,tx,tz,top,i};
           }
-          if (far<2.73 && far-near<=2.08) {
-            const span=far+.57;
-            const end=floor(a.x+span*dx,a.z+span*dz,top+.04);
-            if (Math.abs(end-a.y)<.30) {
-              const traverse=candidate(span,end,.12);
-              if (traverse) return traverse;
-            }
-          }
-          if(far-near>=.92) return candidate(near+.54,top,.14);
           return null;
         }
         function cancel(a) {
-          if (!a) return;
-          a.vault519=null; a.vaultPose=0;
+          if(!a) return;
+          a.ledge519=null;
+          // Preserve the existing snapshot slot for clients using the old protocol.
+          a.vaultPose=0;
         }
-        function travel(a,dt,wx,wz,frozen) {
-          if(!a.vault519 && a.wantJump && !frozen && a.onGround && a.isPlayer) {
-            a.vault519=plan(a,wx,wz);
-            if(a.vault519) {
-              G.jumpPress=-9;
-              a.wantJump=false;
-              a.jumped=true;
-              a.vaultReady=G.time+a.vault519.duration+.22;
-            }
+        function begin(a,wx,wz) {
+          cancel(a);
+          if(!a.onGround || !eligible(a)) return;
+          // Let a strafe pressed just after Space use the same jump.
+          const p=plan(a,wx,wz);
+          if(!p && Math.hypot(wx,wz)>.15) return;
+          a.ledge519={base:a.y,started:G.time,target:p};
+          if(p) {
+            // Match the fixed-step ballistic apex to the lip if gear limits
+            // the normal jump. No extra jump or vertical snap in the air.
+            const minVy=Math.sqrt(2*GRAV*(p.top-a.y+.012))+.5*GRAV*STEP;
+            a.vy=Math.max(a.vy,minVy);
           }
-          const v=a.vault519;
-          if(!v) return false;
-          const t=Math.min(1,(v.elapsed+dt)/v.duration);
-          const q=route(v,t,v.tmp);
-          if(frozen || G.roundOver || !a.alive || a.localMount ||
-              Math.hypot(q.x-a.x,q.y-a.y,q.z-a.z)>.48 || !clear(a,q.x,q.y,q.z)) {
-            cancel(a); a.vx=a.vy=a.vz=0; a.wantJump=false;
-            return false;
+        }
+        function assist(a,wx,wz,speed,frozen) {
+          const jump=a.ledge519;
+          if(!jump) return;
+          if(frozen || !eligible(a) || a.onGround || a.vy<=0 || G.time-jump.started>.6) return cancel(a);
+          const input=Math.hypot(wx,wz);
+          if(!jump.target){
+            if(G.time-jump.started>.15) return cancel(a);
+            if(input<=.15) return;
+            jump.target=plan(a,wx,wz,jump.base);
+            if(!jump.target) return cancel(a);
           }
-          v.elapsed+=dt;
-          a.vx=(q.x-a.x)/dt; a.vz=(q.z-a.z)/dt; a.vy=(q.y-a.y)/dt;
-          a.x=q.x; a.y=q.y; a.z=q.z;
-          a.vaultPose=Math.max(1,Math.round(100*t));
-          a.onGround=false;
-          a.eyeH=lerp(a.eyeH,EYE-.11*Math.sin(t*Math.PI),1-Math.exp(-dt*18));
-          if(t>=1) {
-            a.y=v.end; a.vy=0; a.onGround=true; a.jumped=false;
-            a.groundT=a.landT=G.time; G.jumpPress=-9;
-            G.landDip=.075;
-            cancel(a);
+          const p=jump.target;
+          if((input>.15 && wx*p.dx+wz*p.dz<.5*input) ||
+             Math.abs(W.hm[p.i]-p.top)>.04) return cancel(a);
+          if(a.y+.05<p.top) return;
+          // A collision with the vertical face zeroes the inward velocity.
+          // Restore it once, only after the feet clear the face. Gravity,
+          // steering, hit checks and landing all stay on the normal code path.
+          cancel(a);
+          const dist=(p.tx-a.x)*p.dx+(p.tz-a.z)*p.dz;
+          if(dist<=0 || dist>1.4 || !clear(a,p.tx,p.top+.02,p.tz)) return;
+          const v=a.vy-.5*GRAV*STEP;
+          const time=(v+Math.sqrt(Math.max(0,v*v+2*GRAV*(a.y-p.top))))/GRAV;
+          const along=a.vx*p.dx+a.vz*p.dz, side=a.vx*p.dz-a.vz*p.dx;
+          const limit=Math.sqrt(Math.max(0,speed*speed-side*side));
+          const add=Math.min(limit,dist/Math.max(STEP,time))-along;
+          if(add>0){
+            a.vx+=p.dx*add;
+            a.vz+=p.dz*add;
           }
-          return true;
         }
         // Short-lived Verlet rig. The spine, shoulders and pelvis form a braced
         // frame. Each forearm and shin hangs from two independent constraints.
@@ -20417,12 +20399,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const run=m.run, idle=1-run;
           const step=Math.sin(phase)*run, rise=Math.sin(phase)**2*run;
           const land=m.power*Math.sin(Math.PI*m.landing/.245);
-          const vault=Math.sin((a.vaultPose||0)*Math.PI/100);
           const lower=Math.max(0,-Math.min(m.feet[0].lift,m.feet[1].lift));
-          const dip=.127*land+.085*vault+.21*lower;
+          const dip=.127*land+.21*lower;
           const y=.012*breath*idle+style[1]*rise-dip;
           const sway=style[4]*(step+.23*idle*Math.sin(clock*.5));
-          const pitch=-.071*m.forward-.17*vault-.073*land;
+          const pitch=-.071*m.forward-.073*land;
           const roll=-.093*m.side+.009*m.turn*run+sway;
           // Lean about the pelvis. Start from the game's crouch and reaction transform.
           mTRS(local,0,0,0,0,pitch,roll,1,1,1);
@@ -20454,7 +20435,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           local[13]=1.54-local[5]*1.54;
           local[14]=push-local[6]*1.54;
           mMul(m.head,out,local);
-          m.stride=phase; m.vault=vault; m.impact=land;
+          m.stride=phase; m.impact=land;
           return m;
         }
         const hip={},ankle={},knee={},matrix=new Float32Array(16);
@@ -20496,7 +20477,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               const phase=m.stride+i*Math.PI,run=m.run;
               const active=Math.max(0,-Math.sin(phase));
               const stride=Math.cos(phase)*run*.255*bs;
-              const tuck=(.138+.092*side)*m.air+.106*m.vault;
+              const tuck=(.138+.092*side)*m.air;
               transform(hip,_B,offset/bs,chick ? .72:.76,0);
               const swing=.175*active*run;
               const z=tuck*.64-.035;
@@ -20517,21 +20498,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             solid(b,q,a.yaw,(chick ? .18:.205)*bs,height,.255*bs,shoe,rounded,angle);
           }
         }
-        // The free arm reaches over the lip, then draws back during the landing.
-        function brace(b,a,m,skin,hoof,rounded) {
-          const t=(a.vaultPose||0)*.01;
-          if(!m || m.rag || t<=0 || t>=1) return false;
-          const blend=ease(saturate(t/.18))*ease(saturate((1-t)/.25));
-          const press=ease(saturate((t-.12)/.34));
-          const reach=.52-.34*press, drop=.13+.37*press;
-          transform(hip,_B,-.34,1.36,0);
-          transform(knee,_B,-.34-.09*blend,1.31-blend*(.05+.12*press),-.235+.20*press*blend);
-          transform(ankle,_B,-.34,1.26-(drop-.10)*blend,-.49+(.49-reach)*blend);
-          segment(b,hip,knee,.131,.135,skin,rounded);
-          segment(b,knee,ankle,.12,.121,skin,rounded);
-          solid(b,ankle,a.yaw,.144,.095,.154,hoof,rounded);
-          return true;
-        }
         function arms(b,a,m,skin,hoof,rounded=false) {
           const s=a.boss?1.8:1,n=m.rag.nodes;
           for(const j of [6,12]) {
@@ -20540,7 +20506,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             solid(b,n[j+2],a.yaw,.143*s,.114*s,.146*s,hoof,rounded);
           }
         }
-        return {styles,tick,ramp,plan,travel,cancel,prepare,legs,arms,brace,solve,floor};
+        return {styles,tick,ramp,plan,begin,assist,cancel,prepare,legs,arms,solve,floor};
       })();
       // End of the v5.19 motion controller.
 
@@ -20697,7 +20663,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           wx /= wl;
           wz /= wl;
         }
-        if (Motion519.travel(a,dt,wx,wz,frozen)) return;
         const sp = actorSpeed(a);
         const acc = a.eqs && !a.zombie ? a.eqs.s.accel : 1;
         // v5.1/5.2 CrossFire-style slippery movement — only ghosts in Ghost Mode
@@ -20796,6 +20761,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           (G.time - (a.groundT ?? -9) < 0.1 && a.vy <= 0 && !a.jumped);
         if (canJump && a.wantJump && !frozen) {
           a.vy = JUMP_V * (a.eqs && !a.zombie ? a.eqs.s.jump : 1);
+          if (a.isPlayer) Motion519.begin(a, wx, wz);
           if (slick) {
             if (G.time - (a.landT ?? -9) < GH_SLICK.window) {
               // perfect hop chain: a small speed gain (cap applies)
@@ -20822,6 +20788,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           a.jumped = true;
           if (a.isPlayer) G.jumpPress = -9;
         }
+        if (a.ledge519) Motion519.assist(a, wx, wz, sp, frozen);
         a.vy -= GRAV * dt;
         const n = Math.max(1, Math.ceil((Math.hypot(a.vx, a.vz) * dt) / 0.25));
         for (let i = 0; i < n; i++) {
@@ -20912,10 +20879,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const A = G.actors;
         for (let i = 0; i < A.length; i++) {
           const a = A[i];
-          if (!a.alive || a.remote || a.vault519) continue;
+          if (!a.alive || a.remote) continue;
           for (let j = i + 1; j < A.length; j++) {
             const b = A[j];
-            if (!b.alive || b.remote || b.vault519) continue;
+            if (!b.alive || b.remote) continue;
             const dx = b.x - a.x,
               dz = b.z - a.z,
               d2 = dx * dx + dz * dz;
@@ -22005,7 +21972,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           const sin = Math.sin(pitch),
             cos = Math.cos(pitch);
           for (const s of sides) {
-            if (s === -1 && pose && Motion519.brace(batch, a, pose, skin, hoof, true)) continue;
             base = body;
             const grip = armed && (s === 1 || w.lh != null);
             const gz = grip ? (s === 1 ? 0.02 : w.lh) : 0;
@@ -22605,7 +22571,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             : 1.35 + a.pitch * 0.8;
         if (pose?.rag) Motion519.arms(b,a,pose,skin,hoof,false);
         else for (const s of [-1, 1]) {
-          if (s===-1 && Motion519.brace(b,a,pose,skin,hoof,false)) continue;
           const pitchA = a.alive
             ? s === 1 || !meleeLike(WEAPONS[a.cur]) || a.zombie
               ? ap
@@ -30527,7 +30492,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               ["animate519", "Character motion", "check"],
               ["footIK519", "Foot IK on steps", "check"],
               ["ragdoll519", "Ragdoll falls", "check"],
-              ["vault519", "Vault low obstacles", "check"],
+              ["vault519", "Jump assist on low cover", "check"],
               ["recap521", "Death recap", "check"],
               ["showcase521", "MVP showcase", "check"],
               ["hitSound", "Hit & kill sounds", "check"],
@@ -30888,7 +30853,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   h += '<div class="render-switch"><div id="render521" role="status"></div><button id="applyRenderer521" type="button">Apply renderer</button></div>';
               }
               if (sec === "Game feel")
-                h += '<div style="font-size:12px;line-height:1.55;color:#afc4db;padding:8px 0">Move forward and press Jump at a low obstacle to vault. Open ground keeps the normal jump. Foot IK follows steps when Character motion is on. Ghost hops and Prop Hunt keep their original movement.</div>';
+                h += '<div style="font-size:12px;line-height:1.55;color:#afc4db;padding:8px 0">Move toward low cover and jump in any direction. Keep aiming freely. Release movement to stay on the box. Foot IK follows steps when Character motion is on. Ghost hops and Prop Hunt keep their original movement.</div>';
               if (sec === "Graphics & FPS") {
                 h += '<div class="render-switch"><div id="result539" role="status" style="white-space:pre-line">Compare Off and Adaptive at the same spawn. FPS cap stays active.</div><button type="button" id="bench539">Compare culling</button></div>';
                 h += '<div class="render-switch"><div id="benchResult522" role="status" style="white-space:pre-line">Compare frame times in this menu scene. Your FPS cap stays active.</div><button type="button" id="bench522">Compare WebGL 2 / WebGPU</button></div>';
@@ -33289,7 +33254,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               Motion519.cancel(a);
               Feel525.reset(a);
               a.adjust528=null;
-              a.vaultReady=0;
               a.lastAttacker=null;
               a.spawnSeq = seq;
               a.x = e[1];
@@ -40272,6 +40236,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
          ===================================================================== */
       const CHANGELOG = [
         {v:"5.56.13",title:"Gunsmith · loadouts and range",date:"2026-12-22",items:[
+          "Jump Fix · Jump onto low cover sideways or backwards without turning your camera. Normal jump motion replaces the automatic climb.",
           "Optic Fix · Smaller sights and scope mounts, a dedicated pistol fit and picture-in-picture matched to the lens.",
           "Open Gunsmith in the lobby. Fit 39 weapons, inspect assemblies, save five presets and try locked parts on the range.",
           "Weapon XP is credited at match end. Equipped builds replace the old weapon mod multipliers for that gun."
@@ -40888,7 +40853,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             <tr><td><kbd>LMB</kbd></td><td>Fire</td></tr>
             <tr><td><kbd>RMB</kbd></td><td>Aim down sights / scope · grenade trajectory</td></tr>
             <tr><td><kbd>Space</kbd></td><td>Jump</td></tr>
-            <tr><td><kbd>W</kbd> + <kbd>Space</kbd></td><td>Vault low cover when the path is clear. On touch, push forward and tap Jump.</td></tr>
+            <tr><td><kbd>WASD</kbd> + <kbd>Space</kbd></td><td>Jump onto low cover in any direction. On touch, move the stick toward the box and tap Jump. Release to stay on top.</td></tr>
             <tr><td><kbd>C</kbd> / <kbd>Ctrl</kbd></td><td>Crouch</td></tr>
             <tr><td><kbd>Shift</kbd></td><td>Walk (silent)</td></tr>
             <tr><td><kbd>R</kbd></td><td>Reload</td></tr>
