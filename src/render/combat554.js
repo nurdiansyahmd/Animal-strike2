@@ -628,6 +628,7 @@ const Combat554 = (() => {
     }
   }
   function draw(b, p) {
+    VFX559.combat(p,p.t/p.life);
     const u = p.t / p.life,
       fade = 1 - u,
       s = p.size,
@@ -806,6 +807,11 @@ const Combat554 = (() => {
   }
   return {
     range,
+    heat,
+    clearPath(view,x,y,z){
+      const dx=x-view[0],dy=y-view[1],dz=z-view[2],d=Math.hypot(dx,dy,dz);
+      return d<.12||cast(view[0],view[1],view[2],dx/d,dy/d,dz/d,d)>=d-.09;
+    },
     visibleCloud,
     floorAt,
     shot,

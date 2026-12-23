@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.59 — Advanced VFX (2026-12-23)
+
+- Anchor cyan mist, branching cracks and sparks to the planted Spike. Match pulses to the fuse and fade or discharge energy when the round ends.
+- Add weapon vapor, metal impact sparks, hot blast plumes and expanding ground rings. Reuse the existing particle pool and adapt instance density to distance and frame time.
+- On Three.js WebGL 2, isolate the Spike's emissive surfaces for bloom. Add optional HDR and depth-softened smoke at High or Ultra with post-processing. WebGPU and Classic WebGL 2 use procedural glow.
+- Add the Advanced VFX controls under Graphics & FPS and record the effective quality, effect counts, HDR and softened particles in F8 diagnostics.
+
 ## v5.58 — Bomb Mission Spike (2026-12-23)
 
 - Added the animated Spike to Bomb Mission. The carried model, placement, active loop, dropped and defused poses use the same asset.

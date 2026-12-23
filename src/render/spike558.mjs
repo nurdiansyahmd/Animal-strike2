@@ -82,6 +82,7 @@ export async function loadSpike() {
   const data = new Float32Array(vertices * 12),
     ids = new Uint32Array(indices);
   const transforms = new Float32Array(256 * 16);
+  const fluxIndices = [];
   let first = 0,
     k = 0;
   for (let part = 0; part < parts.length; part++) {
@@ -109,7 +110,10 @@ export async function loadSpike() {
       data[j + 10] = c.b;
       data[j + 11] = part * 4 + type;
     }
-    for (const i of g.index.array) ids[k++] = first + i;
+    for (const i of g.index.array) {
+      ids[k++] = first + i;
+      if (type === 2) fluxIndices.push(first + i);
+    }
     first += p.count;
     // Only the hierarchy and animation bindings are needed after packing.
     o.geometry = null;
@@ -145,6 +149,44 @@ export async function loadSpike() {
   const scene = new T.Scene();
   scene.add(mesh);
   const classic = new WeakMap();
+  // Share animation buffers. The half-resolution selective bloom pass only
+  // submits luminous faces. Opaque geometry already populated the depth buffer.
+  const luminous = new T.BufferGeometry();
+  for (const key of Object.keys(geom.attributes)) luminous.setAttribute(key, geom.attributes[key]);
+  luminous.setIndex(new T.BufferAttribute(new Uint32Array(fluxIndices), 1));
+  const bloomScene = new T.Scene();
+  const glow = {
+    vp: uniforms.vp,
+    joints: uniforms.joints,
+    flux: { value: 0 },
+    reference: { value: null },
+    hasDepth: { value: false },
+  };
+  const source = new T.Mesh(
+    luminous,
+    new T.RawShaderMaterial({
+      glslVersion: T.GLSL3,
+      vertexShader: vs,
+      side: T.DoubleSide,
+      uniforms: glow,
+      fragmentShader: `
+precision highp float;
+uniform float flux;
+uniform highp sampler2D reference;
+uniform bool hasDepth;
+flat in vec4 surface;
+out vec4 color;
+void main(){
+  if(hasDepth){
+    ivec2 p=min(ivec2(gl_FragCoord.xy*2.),textureSize(reference,0)-1);
+    if(gl_FragCoord.z>texelFetch(reference,p,0).x+.00018)discard;
+  }
+  color=vec4(surface.rgb*flux,1.);
+}`,
+    }),
+  );
+  source.frustumCulled = false;
+  bloomScene.add(source);
   let previous;
   return {
     data,
@@ -168,13 +210,19 @@ export async function loadSpike() {
       for (let i = 0; i < parts.length; i++) transforms.set(parts[i].matrixWorld.elements, i * 16);
       joints.needsUpdate = true;
     },
+    bloom(renderer, cam, f, depth) {
+      glow.hasDepth.value = !!depth;
+      glow.reference.value = depth;
+      glow.flux.value = 0.45 * f.energy559;
+      renderer.render(bloomScene, cam);
+    },
     draw(renderer, cam, VP, f) {
       uniforms.vp.value.copy(VP);
       uniforms.eye.value.copy(cam.position);
       uniforms.sun.value.fromArray(f.light.dir);
       uniforms.haze.value.fromArray(f.fog.color);
       uniforms.fogD.value = f.fog.density;
-      uniforms.power.value = 0.55 + 0.45 * Math.sin(f.climate[0] * 5);
+      uniforms.power.value = 0.55 + 0.45 * Math.sin(f.climate[0] * 5) + (f.energy559 || 0);
       renderer.render(scene, cam);
     },
     drawClassic(gl, VP, f) {
@@ -254,7 +302,7 @@ function initClassic(gl, data, ids, image) {
     gl.uniform3fv(u.haze, f.fog.color);
     gl.uniform3f(u.eye, f.camera.x, f.camera.y, f.camera.z);
     gl.uniform1f(u.fogD, f.fog.density);
-    gl.uniform1f(u.power, 0.55 + 0.45 * Math.sin(f.climate[0] * 5));
+    gl.uniform1f(u.power, 0.55 + 0.45 * Math.sin(f.climate[0] * 5) + (f.energy559 || 0));
     gl.drawElements(gl.TRIANGLES, ids.length, gl.UNSIGNED_INT, 0);
   };
 }

@@ -174,6 +174,66 @@ fn sky522(color522: vec3f,ray: vec3f,sun: vec3f,warm: vec3f,horizon: vec3f) -> v
   lit*=1.0-0.48*u.climate.w;
   return mix(result522,lit,cover*smoothstep(0.005,0.14,ray.y));
 }
+// 40 halo, 41 vapour, 42 fissures, 43 pressure wave, 44 embers,
+// 45 shadow, 46 neutral smoke, 47 light mist. Coordinates are in [-1,1].
+fn pigment559(q:vec2f,p:vec3f,kind:f32,rgb:vec3f,t:f32)->vec4f{
+  var r=length(q);
+  if(r>=1.){discard;}
+  var alpha=1.;
+  var c=rgb;
+  if(kind<40.5){
+    var glow=exp(-5.3*r*r);
+    alpha=glow*(1.-smoothstep(.62,1.,r));
+    c+=vec3f(.24,.21,.15)*glow*glow;
+  }else if(kind>46.5){
+    var v=q*1.87+p.xz+vec2f(.08*t,-.95*t);
+    var d=n522(v)+.37*n522(v*2.41);
+    alpha=(1.-smoothstep(.19,1.,r))*smoothstep(.16,.91,d);
+    c*=.94-.19*q.y;
+  }else if(kind<41.5 || kind>45.5){
+    // Warp two octaves in different directions, then advect the fine veil.
+    var h=.5+.5*q.y;
+    var v=q*vec2f(1.62,1.31)+vec2f(.09*t,-.78*t)+p.xz*2.37;
+    var s=n522(v+vec2f(.12*t,.26*t))-.5;
+    var b=n522(v*1.47+vec2f(2.1+s,.2*t))-.5;
+    var w=v+vec2f(s-b*.76,b+s*.83)*1.29;
+    var large=fb522(w*1.87);
+    var fine=n522(w*6.92+vec2f(-.13*t,-.65*t));
+    var field=.84*large+.16*fine+.29*b;
+    var edge=1.-smoothstep(.14,1.,r);
+    alpha=edge*smoothstep(.16,.69,field)*(.73+.26*large);
+    if(kind<41.5){
+      var light=clamp(1.16-h*1.11+s*.29,0.,1.);
+      c=mix(vec3f(.16,.27,.345),rgb,light)+vec3f(.12,.31,.29)*large;
+      alpha*=.91+.36*light;
+    }else{
+      c=rgb*(.7+.61*large)+vec3f(.14,.15,.18)*h;
+    }
+  }else if(kind<42.5){
+    // Split a rough angular distance field into tapered forks at the feet.
+    var grain=q*4.5+p.xz*1.47;
+    var wobble=.22*(n522(grain)-.5)+.064*(n522(grain*3.71)-.5);
+    var a=atan2(q.y,q.x)+wobble/max(r,.21);
+    var seam=abs(sin(3.*a+.73))*r*.34;
+    var fork=abs(sin(5.*a+3.4*r))*r*.2+.009+.049*abs(r-.46);
+    var d=min(seam,fork);
+    var taper=1.-smoothstep(.19,.96,r);
+    var line=1.-smoothstep(.003,.014+.009*taper,d);
+    var aura=exp(-32.*d);
+    var pulse=.83+.17*sin(r*15.-t*5.);
+    c=mix(vec3f(.015,.075,.119),rgb,aura)+vec3f(.39,.45,.49)*line*pulse;
+    alpha=taper*clamp(.91*line+.78*exp(-17.*d)+.39*exp(-6.*r*r),0.,1.);
+  }else if(kind<43.5){
+    var d=abs(r-.84+.013*sin(11.*q.x+7.*q.y+4.*t));
+    alpha=.77*exp(-67.*d)+.22*exp(-12.*d);
+  }else if(kind<44.5){
+    alpha=exp(-6.*r*r)+.24*exp(-29.*abs(q.x))*(1.-r);
+  }else{
+    alpha=1.-smoothstep(.22,.96,r);
+  }
+  if(alpha<.005){discard;}
+  return vec4f(c,alpha);
+}
 fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f,light: vec3f,sun: vec3f,ambient: vec3f,mist: f32,bright: f32) -> vec4f {
   var kind = floor(-tint.w+0.001);
   var opacity = clamp(fract(-tint.w)*1.05,0.0,1.0);
@@ -249,6 +309,10 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
   var q = local522.xy*2.0;
   var rad = length(q);
   var alpha = opacity;
+  if(kind>39.5){
+    let particle=pigment559(q,p,kind,rgb,t);
+    return vec4f(particle.rgb*bright,particle.a*alpha*(1.-mist)*smoothstep(.04,.24,length(eye-p)));
+  }
   if(kind>33.5){
     if(rad>1.){discard;}
     // Camera-space glass. Project the bore ray into the aperture so the dot
@@ -973,7 +1037,7 @@ struct SpikeOut {
   let shine=pow(max(0.,dot(N,normalize(V+sun))),32.);
   let rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
   let lit=c*(.58+.19*N.y+.52*max(0.,dot(N,sun)))+vec3f(.25*shine+.083*rim);
-  let power=.55+.45*sin(u.climate.x*5.);
+  let power=.55+.45*sin(u.climate.x*5.)+u.options.z;
   let result=mix(lit,c*(1.14+.23*power)+vec3f(.13,.19,.2)*rim,glow);
   return vec4f(mix(result,u.fogSpec.rgb,fogFactor(v.world)),1.);
 }
