@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=5571";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=558";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -51,6 +51,9 @@ async function pipelines(device, format, samples) {
   const main = layout(uniform, { texture: { sampleType: "depth" } }, { sampler: { type: "comparison" } }, {texture:{}},{sampler:{}});
   const map = layout({ texture: {} }, { sampler: {} });
   const lens = layout(uniform, { texture: {} }, { sampler: {} });
+  const joints=layout({buffer:{type:"uniform"},visibility:GPUShaderStage.VERTEX});
+  const spikeFormat={arrayStride:48,attributes:[...vertexData.attributes,
+    {shaderLocation:2,offset:24,format:"float32x2"},{shaderLocation:3,offset:32,format:"float32x4"}]};
   const stack = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const view = stack(main),
     weapon = stack(main, map);
@@ -95,11 +98,12 @@ async function pipelines(device, format, samples) {
     mask: create("Ghost depth", view, "mainVS", "mainFS", geometry, { mask: true }),
     glass: create("Glass and ghosts", view, "mainVS", "mainFS", geometry, { alpha: true }),
     shadow: create("Sun", stack(depth), "shadowVS", "shadowFS", geometry, { shadow: true }),
+    spike: create("Spike",stack(main,map,joints),"spikeVS","spikeFS",[spikeFormat],{twoSided:true}),
     glb: create("Weapon", weapon, "weaponVS", "weaponFS", model, { twoSided: true }),
     window: create("Weapon glass", weapon, "weaponVS", "weaponFS", model, { twoSided: true, alpha: true }),
     post: create("Color and lens", stack(lens), "quad", "grade", [], { postFX: true }),
   };
-  const p = { depth, main, map, lens };
+  const p = { depth, main, map, lens, joints };
   p.breeze = await device.createComputePipelineAsync({layout:"auto", label:"Weather drift",
     compute:{module:await compile("Breeze",breezeShader),entryPoint:"breeze"}});
 
@@ -444,6 +448,22 @@ function build(device, context, canvas, format, samples, p, src) {
       put(pass, batch.geometry, batch.geometry.count, 0, batch.layer.n);
     }
   }
+  let spikeResource;
+  function drawSpike(pass, model) {
+    if(!model)return;
+    if(!spikeResource){
+      const pose=buf(model.transforms.byteLength,GPUBufferUsage.UNIFORM,"Spike transforms");
+      spikeResource={pose,geo:mesh(model.data,model.ids),bind:group(p.joints,resource(pose)),
+        atlas:imageGroup({image:model.image,flipY:false})};
+    }
+    const item=spikeResource;
+    queue.writeBuffer(item.pose,0,model.transforms);
+    pass.setPipeline(p.spike);
+    pass.setBindGroup(1,item.atlas);
+    pass.setBindGroup(2,item.bind);
+    put(pass,item.geo,item.geo.count);
+    objects++;
+  }
   function drawWeapons(pass, pov) {
     const lists = weaponSets[+pov];
     for (const key of ["solid", "glass"]) {
@@ -561,6 +581,7 @@ function build(device, context, canvas, format, samples, p, src) {
     calls++;
     triangles++;
     draw(pass, world, p.solid);
+    drawSpike(pass, f.spike);
     drawWeapons(pass, false);
     draw(pass, spirit, p.mask);
     draw(pass, spirit, p.glass);

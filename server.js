@@ -183,7 +183,8 @@ const GZIP = new Set([
 ]);
 // Share a single gzip job across simultaneous page loads. Only immutable public code
 // goes in this cache. New ETags invalidate it. Model files still stream directly.
-const hotCode = new Set([HTML, ...["vendor/three.core.js", "vendor/three.module.js",
+const spikeAsset = path.join(ROOT,"Assets","models","objectives","Spike_Plant.glb");
+const hotCode = new Set([HTML,spikeAsset, ...["vendor/three.core.js", "vendor/three.module.js",
   "vendor/feedworks/GLTFLoader.js", "src/render/combat554.js", "src/render/culling539.js", "src/maps/icerush.js", "src/maps/mirage.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
 const zipped = new Map();
 function codeGzip(file, etag) {
@@ -228,12 +229,12 @@ function sendFile(req, res, file, cache) {
       return res.end();
     }
     const gz =
-      GZIP.has(ext) &&
+      (GZIP.has(ext) || file===spikeAsset) &&
       st.size > 1024 &&
       /\bgzip\b/.test(req.headers["accept-encoding"] || "");
     if (gz) head["Content-Encoding"] = "gzip";
     else head["Content-Length"] = st.size;
-    if (gz && hotCode.has(file) && st.size <= 3 * 1024 * 1024) {
+    if (gz && hotCode.has(file) && st.size <= (file===spikeAsset?12:3) * 1024 * 1024) {
       codeGzip(file, etag).then(bytes => {
         if (res.destroyed) return;
         head["Content-Length"] = bytes.length;
@@ -1060,7 +1061,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.57.1."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.58."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });

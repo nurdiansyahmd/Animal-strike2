@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.57.1 · Mirage Relay</title>
+    <title>Animal Strike · v5.58 · Spike</title>
     <style>
       * {
         box-sizing: border-box;
@@ -6190,6 +6190,7 @@ void main(){
             layers.static.draw();
             layers.dynamic.upload(true);
             layers.dynamic.draw();
+            if(f.spike)try{f.spike.drawClassic(gl,VP,f);}catch(e){Spike558.fail(e);}
             const ghL = layers.ghost;
             if (ghL.n) {
               // v5.0: depth pre-pass, then blend only the nearest surface → clean see-through silhouette
@@ -7576,7 +7577,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=5571").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=558").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -7973,6 +7974,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               renderer.clear(true, true, false);
             }
             renderMainWorld(f);
+            if(f.spike)try{f.spike.draw(renderer,cam,VP,f);}catch(e){Spike558.fail(e);}
             syncedWeapons?.draw(renderer, cam, false);
             if (ghostN || layers.env.n) renderer.render(ghostScene, cam); // v5.0 see-through ghosts
             // ---- 3b. bloom (emissive only) ----
@@ -8310,7 +8312,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.57.1"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.58"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -22160,11 +22162,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (dead || preview) return;
           const a = actor;
           base = body;
-          if (a.carrying) {
-            box([0.89, 0.12, 0.056], 0, 1.155, 0.297, 0.302, 0.312, 0.13);
-            tab(ink, 0, 1.158, 0.366, 0.212, 0.105, 0.02);
-            tab(flash, 0, 1.161, 0.38, 0.152, 0.05, 0.008, 0, 0, 0, 1.25);
-          }
           base = identity;
           if (a.clone)
             box(
@@ -22898,22 +22895,6 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         }
         if (a.prot > 0 && a.alive)
           b.box(a.x, a.y + 1.0, a.z, 0.9, 2.1, 0.9, [0.4, 0.8, 1], 1.25); // 1.25 = glow without bloom
-        if (a.carrying && a.alive)
-          part(
-            b,
-            _B,
-            0,
-            0,
-            0,
-            0,
-            0,
-            1.15,
-            0.27,
-            0.3,
-            0.32,
-            0.14,
-            [0.9, 0.2, 0.1],
-          );
         if (a.alive && a.clone) {
           b.box(
             a.x,
@@ -24733,6 +24714,258 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         return letter ? c === letter : c === "A" || c === "B";
       }
 
+      // Bomb Mission · only the host changes possession. Clip playback is local,
+      // derived from the replicated planting progress or the remaining fuse.
+      const Spike558 = (() => {
+        let model,
+          loading,
+          failed = false,
+          frame = null;
+        const seconds = 3.2;
+        function prime() {
+          if (G.mode !== "bomb" || model || loading || typeof document.createElementNS !== "function") return;
+          failed = false;
+          loading = import("./src/render/spike558.mjs?v=558")
+            .then((m) => m.loadSpike())
+            .then((m) => {
+              model = m;
+            })
+            .catch((e) => {
+              failed = true;
+              console.warn("[Spike] Using compact model", e);
+            })
+            .finally(() => {
+              loading = null;
+            });
+        }
+        function choose() {
+          const team = G.actors.filter((a) => a.alive && !a.clone && a.team === "T");
+          const humans = team.filter((a) => a.isPlayer || a.remote);
+          return humans.length ? pick(humans) : team.length ? pick(team) : null;
+        }
+        // Keep the footprint on the present floor and trace toward the target.
+        // A wall, a ledge or the edge of a site shortens the reach.
+        function spot(a, plant) {
+          const yaw = a.yaw || 0,
+            dx = -Math.sin(yaw),
+            dz = -Math.cos(yaw);
+          const y = groundAt(a),
+            range = plant ? 0.91 : 1.52;
+          const max = rayWorld(a.x, y + 0.29, a.z, dx, 0, dz, range + 0.31) - 0.31;
+          const site = W.ch[cellIdx(cellOf(a.x), cellOf(a.z))];
+          for (let d = Math.min(max, range); d > 0.1; d -= 0.14) {
+            const x = a.x + d * dx,
+              z = a.z + d * dz;
+            const cx = cellOf(x),
+              cz = cellOf(z);
+            if (!inB(cx, cz)) continue;
+            const i = cellIdx(cx, cz);
+            if (plant && W.ch[i] !== site) continue;
+            if (!W.walk[i] || (Rise524.active() && !Rise524.safeCell(x, z))) continue;
+            const h = groundAt({ x, z, y, vy: 0 });
+            if (Math.abs(y - h) > 0.07 || h < 0) continue;
+            return { x, y: h, z, yaw };
+          }
+          return { x: a.x, y, z: a.z, yaw };
+        }
+        function relinquish(a, manual = false) {
+          const B = G.bomb;
+          if (G.mode !== "bomb" || Net.client || !B || B.state !== "carried" || !a?.carrying) return false;
+          if (
+            manual &&
+            (G.state !== "play" || G.roundOver || !a.alive || a.team !== "T" || a.clone || B.carrier !== a)
+          )
+            return false;
+          const p = manual ? spot(a, false) : { x: a.x, y: groundAt(a), z: a.z, yaw: a.yaw || 0 };
+          a.planting = 0;
+          a.carrying = false;
+          Object.assign(B, p, {
+            carrier: null,
+            state: "dropped",
+            blocked: manual ? a.id : null,
+            rev: (B.rev || 0) + 1,
+          });
+          if (Rise524.active() && (!Rise524.safeCell(B.x, B.z) || B.y < 0)) Rise524.rescue(B, a);
+          if (B.y < 0 && W.spawnT.length) {
+            const [x, z] = W.spawnT[0];
+            B.x = x;
+            B.z = z;
+            B.y = W.terrain550?.at(x, z) || 0;
+          }
+          if (manual) notify(a, "Spike dropped · walk over it to recover");
+          for (const bot of G.actors)
+            if (bot.ai) {
+              bot.ai.path = null;
+              bot.ai.goal = null;
+            }
+          return true;
+        }
+        function key() {
+          const a = G.player,
+            B = G.bomb;
+          if (
+            G.mode !== "bomb" ||
+            G.state !== "play" ||
+            G.paused ||
+            G.roundOver ||
+            WTab.open ||
+            QSel.open ||
+            !a?.alive ||
+            !a.carrying ||
+            a.team !== "T" ||
+            B?.state !== "carried"
+          )
+            return;
+          if (Net.client) Net.relay("host", { k: "drop558", rn: G.roundNum, sq: a.spawnSeq, rev: B.rev || 0 });
+          else relinquish(a, true);
+        }
+        function remote(a, d) {
+          if (d.rn === G.roundNum && d.sq === a.spawnSeq && d.rev === (G.bomb?.rev || 0)) relinquish(a, true);
+        }
+        function pickup(B) {
+          if (B.state !== "dropped") return;
+          let best = null,
+            distance = Infinity;
+          for (const a of G.actors) {
+            if (!a.alive || a.team !== "T" || a.clone) continue;
+            const dx = B.x - a.x,
+              dz = B.z - a.z,
+              d = Math.hypot(dx, dz);
+            // The dropper must leave the pickup radius once. Teammates can
+            // take possession immediately, even if the drop was against a wall.
+            if (a.id === B.blocked && !a.ai) {
+              if (d > 1.16) B.blocked = null;
+              continue;
+            }
+            if (d >= 1.1 || Math.abs(a.y - B.y) > 1.42) continue;
+            if (d > 0.01 && rayWorld(a.x, Math.max(a.y, B.y) + 0.38, a.z, dx / d, 0, dz / d, d) < d - 0.01) continue;
+            const score = d + (a.ai ? 2 : 0);
+            if (score < distance) {
+              distance = score;
+              best = a;
+            }
+          }
+          if (!best) return;
+          B.state = "carried";
+          B.carrier = best;
+          B.blocked = null;
+          B.rev = (B.rev || 0) + 1;
+          best.carrying = true;
+          best.planting = 0;
+          if (best.ai) {
+            best.ai.goal = null;
+            best.ai.path = null;
+            best.ai.job520 = null;
+          }
+          notify(best, "Spike recovered · G to drop");
+        }
+        // Also used during loading and as the distance LOD. Geometry fits
+        // the source model's 0.85 m height and collapses when deactivated.
+        function compact(b, x, y, z, s, yaw, open) {
+          const dark = [0.135, 0.155, 0.18],
+            gold = [0.61, 0.425, 0.22],
+            cyan = [0.13, 0.93, 1];
+          const box = (u, v, w, sx, sy, sz, c, m = 0, angle = 0) =>
+            b.box(x + u * s, y + v * s, z + w * s, sx * s, sy * s, sz * s, c, m, yaw + angle);
+          for (const v of [0.1, 0.69]) {
+            box(0, v, 0, 0.48, 0.126, 0.48, dark);
+            box(0, v + 0.05, 0, 0.49, 0.026, 0.49, gold);
+          }
+          box(0, 0.8, 0, 0.25, 0.061, 0.07, dark);
+          if (open < 0.65) box(0, 0.39, 0, 0.37, 0.51, 0.37, dark);
+          else box(0, 0.39 + 0.028 * Math.sin(4 * G.time), 0, 0.156, 0.28, 0.156, cyan, 4, G.time);
+          for (let i = 0; i < 4; i++) {
+            const a = yaw + Math.PI * (0.25 + i * 0.5),
+              u = Math.sin(a),
+              w = Math.cos(a);
+            box(0.28 * u, 0.39, 0.28 * w, 0.07, 0.56, 0.07, dark);
+            box(0.297 * u, 0.405, 0.297 * w, 0.082, 0.05, 0.082, open > 0 ? cyan : gold, open > 0 ? 4 : 0);
+            const r = 0.27 + open * 0.14;
+            box(r * u, 0.057, r * w, 0.105, 0.114, 0.105, gold);
+          }
+        }
+        function draw(b, cam) {
+          const B = G.bomb;
+          if (G.mode !== "bomb" || !B || B.state === "none" || B.state === "exploded") return;
+          let { x, y, z } = B,
+            yaw = B.yaw || 0,
+            scale = 1,
+            clip = "Plant",
+            phase = 0;
+          const a = B.carrier;
+          if (B.state === "carried") {
+            if (!a?.alive) return;
+            const local = a === G.player || a === G.spectating;
+            yaw = a.yaw || 0;
+            if (a.planting > 0) {
+              const target = spot(a, true);
+              x = target.x;
+              y = target.y;
+              z = target.z;
+              const t = clamp(a.planting / seconds, 0, 1);
+              // The last 2.4 s play the 2.4 s Plant clip at authored speed.
+              phase = clamp((a.planting - 0.8) / 2.4, 0, 1);
+              if (local) {
+                const d = 0.73,
+                  angle = cam[4] - 0.26;
+                const q = clamp((t - 0.64) / 0.36, 0, 1),
+                  f = q * q * (3 - 2 * q);
+                scale = lerp(0.49, 1, f);
+                x = lerp(cam[0] - d * Math.sin(cam[3]) * Math.cos(angle), x, f);
+                z = lerp(cam[2] - d * Math.cos(cam[3]) * Math.cos(angle), z, f);
+                y = lerp(cam[1] + d * Math.sin(angle) - 0.24, y, f);
+              } else y += 0.78 * Math.max(0, 1 - a.planting / 0.8);
+            } else {
+              if (local) return;
+              x = a.x + 0.385 * Math.sin(yaw);
+              z = a.z + 0.385 * Math.cos(yaw);
+              y = a.y + (a.crouch ? 0.59 : 0.91);
+              scale = 0.56;
+            }
+          } else if (B.state === "planted") {
+            clip = "Active";
+            phase = (Math.max(0, 40 - B.timer) % 3.2) / 3.2;
+          } else y -= 0.072;
+          const dist = Math.hypot(x - cam[0], y + 0.42 * scale - cam[1], z - cam[2]);
+          if (!View527.visible(x, y + 0.42 * scale, z, 0.72 * scale)) return;
+          const limit = S.detail522 === "low" ? 10 : S.detail522 === "high" ? 28 : 19;
+          if (model && !failed && dist < limit * scale) {
+            try {
+              model.pose(clip, phase, x, y, z, yaw, scale);
+              frame = model;
+              return;
+            } catch (e) {
+              fail(e);
+            }
+          }
+          compact(b, x, y + (phase === 0 ? 0.072 * scale : 0), z, scale, yaw, clip === "Active" ? 1 : phase);
+        }
+        function fail(e) {
+          failed = true;
+          frame = null;
+          console.warn("[Spike] Compact model enabled", e);
+        }
+        return {
+          prime,
+          choose,
+          spot,
+          relinquish,
+          key,
+          remote,
+          pickup,
+          draw,
+          fail,
+          reset() {
+            frame = null;
+          },
+          get frame() {
+            return frame;
+          },
+          get ready() {
+            return !!model && !failed;
+          },
+        };
+      })();
       /* ---------------- Modes ---------------- */
       function showRoundWin(team, reason) {
         const P = G.player;
@@ -24927,8 +25160,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               "ROUND " + G.roundNum + " / " + (G.bombRounds || 7),
               P.team === "T"
                 ? P.carrying
-                  ? "You carry the BOMB — plant it at site A or B (hold E)"
-                  : "Escort the bomb to a site"
+                  ? "You carry the SPIKE · hold E at A/B to plant · G to drop"
+                  : "Escort the Spike carrier to A or B"
                 : "Defend sites A & B — defuse the bomb (hold E)",
               3.5,
             ];
@@ -24971,13 +25204,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               a.planting = 0;
               a.defusing = 0;
             }
-            const Ts = G.actors.filter((a) => a.team === "T"),
-              hum = Ts.filter((a) => a.isPlayer || a.remote);
-            const carrier = hum.length
-              ? pick(hum)
-              : Ts.length
-                ? pick(Ts)
-                : null;
+            const carrier = Spike558.choose();
+            G.bomb.rev=0;
+            G.bomb.blocked=null;
             if (carrier) {
               carrier.carrying = true;
               G.bomb.carrier = carrier;
@@ -25037,7 +25266,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             for (const h of G.actors) {
               if (!h.alive || !(h.isPlayer || h.remote)) continue;
               const e = h.isPlayer ? !!G.keys.KeyE : !!h.useKey;
-              if (e && h.carrying && inSite(h) && h.onGround) h.planting += dt;
+              if (!G.freeze && e && B.state==="carried" && B.carrier===h && h.carrying && inSite(h) && h.onGround) h.planting += dt;
               else h.planting = 0;
               if (
                 e &&
@@ -25062,17 +25291,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                   return this.roundWin("CT", a.name + " defused the bomb");
                 }
               }
-              if (
-                B.state === "dropped" &&
-                a.team === "T" &&
-                Math.hypot(a.x - B.x, a.z - B.z) < 1.1
-              ) {
-                B.state = "carried";
-                B.carrier = a;
-                a.carrying = true;
-                notify(a, "You picked up the BOMB");
-              }
             }
+            Spike558.pickup(B);
             if (B.state === "planted") this.bombTick(dt);
             const aliveT = G.actors.filter(
                 (a) => a.alive && !a.clone && a.team === "T",
@@ -25092,9 +25312,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             a.planting = 0;
             a.carrying = false;
             B.state = "planted";
-            B.x = a.x;
-            B.z = a.z;
-            B.y = a.y;
+            Object.assign(B,Spike558.spot(a,true));
             B.timer = 40;
             B.carrier = null;
             B.site = W.ch[cellIdx(cellOf(a.x), cellOf(a.z))];
@@ -25128,17 +25346,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             }
           },
           onKill(v) {
-            if (v.carrying) {
-              v.carrying = false;
-              const B = G.bomb;
-              B.state = "dropped";
-              B.x = v.x;
-              B.z = v.z;
-              B.y = groundAt(v);
-              if(Rise524.active()&&(!Rise524.safeCell(v.x,v.z)||B.y<0))Rise524.rescue(B,v);
-              B.carrier = null;
-              notify(v, "You dropped the BOMB");
-            }
+            if(v.carrying && Spike558.relinquish(v))notify(v,"You dropped the Spike");
             if (v.isPlayer) G.specIdx = 0;
           },
           sitePoint(b, letter) {
@@ -25508,6 +25716,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           }
         }
         if (Net.online) Net.events = [];
+        Spike558.prime();
         Mode.init();
         Bot520.assign();
         ShotTiming.reset();
@@ -25931,6 +26140,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             (e.ctrlKey && e.code !== "ControlLeft")
           )
             e.preventDefault();
+          if(G.mode==="bomb" && e.code==="KeyG" && !e.ctrlKey && !e.metaKey && !e.altKey){
+            if(!e.repeat)Spike558.key();
+            e.preventDefault();
+            return;
+          }
           // v3.2 Counter Type: number keys type a code; loadout / quick select are locked
           if (G.mode === "type") {
             if ((e.code === "KeyB" || e.code === "KeyT") && !e.repeat) {
@@ -27864,6 +28078,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const VD = VIEW_D[S.viewDist] || VIEW_D.far;
         // ---- build this frame's scene (renderer-agnostic) ----
         const b = Renderer.layers.dynamic;
+        Spike558.reset();
         Renderer.beginWeaponVisuals?.();
         Env522.prepare(cam,asp);
         b.reset();
@@ -27901,7 +28116,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           drawWorldDynamic(b, dt, cam);
         }
         Env522.draw(b,cam,dt);
-        const vmOn = G.state === "play" && G.player && G.player.alive;
+        const vmOn = G.state === "play" && G.player && G.player.alive &&
+          !(G.mode==="bomb"&&G.player.carrying&&G.player.planting>0);
         if (vmOn) {
           const vb = Renderer.layers.viewmodel;
           vb.reset();
@@ -27911,6 +28127,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         const sd = th.sunDir,
           sl = Math.hypot(...sd);
         const frame549={
+          spike:Spike558.frame,
           clear: th.sky,
           climate:Env522.climate, field:Env522.field, arena:Arena533.flags,
           camera: {
@@ -28034,28 +28251,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             b.box(it.x, bottom+0.02, it.z, 1.1, 0.02, 1.1, [1, 0.9, 0.4], 1);
           }
         }
-        if (
-          G.mode === "bomb" &&
-          G.bomb &&
-          (G.bomb.state === "planted" ||
-            G.bomb.state === "dropped" ||
-            G.bomb.state === "defused")
-        ) {
-          const B = G.bomb;
-          b.box(B.x, B.y + 0.07, B.z, 0.38, 0.14, 0.26, [0.15, 0.15, 0.12], 0);
-          b.box(B.x, B.y + 0.15, B.z, 0.18, 0.03, 0.12, [0.1, 0.4, 0.1], 0);
-          const on = B.state === "planted" && B.beepT > (B.timer / 40) * 0.5;
-          b.box(
-            B.x + 0.12,
-            B.y + 0.16,
-            B.z,
-            0.05,
-            0.05,
-            0.05,
-            on ? [1, 0.1, 0.1] : [0.3, 0.05, 0.05],
-            on ? 4 : 0,
-          );
-        }
+        if(G.mode==="bomb")Spike558.draw(b,cam);
         for (const r of FX.rockets) {
           const yaw = Math.atan2(-r.d[0], -r.d[2]),
             pitch = Math.asin(clamp(r.d[1], -1, 1));
@@ -28611,8 +28807,10 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
               on +
               `ROUND ${G.roundNum} / ${G.bombRounds || 7} · first to ${G.winTo} · alive T ${aT} vs ${aC} CT` +
               (P.carrying
-                ? ' · <b style="color:#ff7a45">YOU HAVE THE BOMB</b>'
-                : "");
+                ? ' · <b style="color:#65efff">SPIKE · G DROP</b>'
+                : P.team==="T" && B.state==="carried" && B.carrier
+                  ? ' · SPIKE · '+esc(B.carrier.name)
+                  : B.state==="dropped" && P.team==="T" ? ' · SPIKE DROPPED' : "");
           } else if (G.mode === "prophunt" && G.ph) {
             [top, info] = PH.hud(P, on); // v4.1
           } else if (G.mode === "ghost") {
@@ -28642,8 +28840,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             ptxt = "";
           if (G.mode === "bomb" && P.alive) {
             if (P.carrying && inSite(P))
-              hint = "Hold <b>E</b> to plant the bomb";
-            else if (P.carrying) hint = "Go to bomb site <b>A</b> or <b>B</b>";
+              hint = "Hold <b>E</b> to plant Spike · <b>G</b> to drop";
+            else if (P.carrying) hint = "Go to site <b>A</b> or <b>B</b> · <b>G</b> to drop Spike";
+            else if(P.team==="T"&&G.bomb.state==="dropped")
+              hint=G.bomb.blocked===P.id&&Math.hypot(P.x-G.bomb.x,P.z-G.bomb.z)<=1.16?
+                "Step away, then walk back to recover the Spike":"Walk over the Spike to pick it up";
             if (P.team === "CT" && G.bomb.state === "planted")
               hint =
                 Math.hypot(P.x - G.bomb.x, P.z - G.bomb.z) < 1.6
@@ -32608,16 +32809,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         humanToBot(a) {
           if (!this.botsOn()) {
             // no-bots room: the leaver's animal is removed instead of becoming a bot
-            if (a.carrying && G.bomb) {
-              const B = G.bomb;
-              a.carrying = false;
-              B.state = "dropped";
-              B.x = a.x;
-              B.z = a.z;
-              B.y = groundAt(a);
-              if(Rise524.active()&&(!Rise524.safeCell(a.x,a.z)||B.y<0))Rise524.rescue(B,a);
-              B.carrier = null;
-            }
+            if(a.carrying)Spike558.relinquish(a);
             G.actors = G.actors.filter((x) => x !== a);
             return;
           }
@@ -32742,6 +32934,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
                     r2(B.z),
                     r2(B.timer),
                     B.site || "",
+                    r3(B.yaw), B.blocked ?? null, B.rev || 0,
                   ]
                 : null,
           };
@@ -32824,6 +33017,9 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             if (dep) dep.ammo = Math.max(0, dep.ammo - 1);
           }
           switch (d.k) {
+            case "drop558":
+              Spike558.remote(a,d);
+              break;
             case "zd":
               ZD.hostAction(a, d);
               break;
@@ -33105,6 +33301,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             return;
           }
           G.mapIdx = d.map;
+          Spike558.prime();
           loadMap(d.map);
           particlePool.reset();
           tracerPool.reset();
@@ -33281,6 +33478,8 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
             B.z = m.b[3];
             B.timer = m.b[4];
             B.site = m.b[5];
+            B.yaw=m.b[6]||0;B.blocked=m.b[7]??null;B.rev=m.b[8]||0;
+            B.carrier=B.state==="carried"?G.actors.find(a=>a.alive&&a.carrying&&!a.clone&&a.team==="T")||null:null;
           }
           if (typeof s.it === "string")
             for (let i = 0; i < W.items.length && i < s.it.length; i++)
@@ -40370,6 +40569,11 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.58",title:"Bomb Mission · Spike",date:"2026-12-23",items:[
+          "Plant and Active animations, a visible backpack, and a compact model for distant players.",
+          "Each round picks a random human attacker or a bot when needed. Press G to drop the Spike. Walk over it as an attacker to recover it.",
+          "Hold E for 3.2 s to plant. Defenders have 40 s to defuse by holding E for 5 s."
+        ]},
         {v:"5.57.1",title:"Mirage Relay · Sandstone and fountains",date:"2026-12-22",items:[
           "Smoother sandstone walls without the exposed brick pattern or diagonal paint streaks.",
           "Larger fountains in Mid Bazaar, B Fountain and Bath Garden. Animated water jets, splashes and ripples scale with distance and quality."
@@ -41039,7 +41243,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           ic: "💣",
           t: "Mode: Bomb Mission",
           h: `<p>Round-based, no respawn during a round.</p>
-            <ul><li><b>Terrorists (T):</b> carry the bomb to site <b>A</b> or <b>B</b> and hold <kbd>E</kbd> to plant it (3.2 s).</li>
+            <ul><li><b>Terrorists (T):</b> a random attacker carries the Spike each round. Press <kbd>G</kbd> to drop it. Walk over it to pick it up. Take it to site <b>A</b> or <b>B</b> and hold <kbd>E</kbd> to plant it (3.2 s).</li>
             <li><b>Counter-Terrorists (CT):</b> defend the sites, or hold <kbd>E</kbd> on a planted bomb to defuse (5 s).</li>
             <li>The bomb explodes 40 s after planting.</li>
             <li>A round is also won by eliminating the whole enemy team; CT wins if time runs out before a plant.</li>
@@ -44583,7 +44787,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.id = 'as-dev516';
         panel.setAttribute('aria-label', 'Animal Strike developer diagnostics');
         panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483000;max-height:calc(100vh - 24px);overflow:auto;width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;background:rgba(8,16,28,.92);color:#d9f4ff;border:1px solid #4b9bb4;border-radius:10px;padding:12px;font:12px/1.55 Consolas,monospace;box-shadow:0 8px 32px #0008;pointer-events:auto;user-select:text;display:none;';
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.57.1</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#8ce7ff">ANIMAL STRIKE · v5.58</strong><button id="as-dev-close" type="button" style="background:#294559;color:white;border:1px solid #5b879a;border-radius:5px;padding:2px 8px;cursor:pointer">X</button></div><pre id="as-dev-stats" style="white-space:pre-wrap;margin:10px 0;font:inherit"></pre><div style="display:flex;gap:6px;flex-wrap:wrap"><button id="as-dev-copy" type="button">Copy report</button><button id="as-dev-save" type="button">Save JSON</button><button id="as-dev-perf" type="button">Toggle legacy perf</button></div><div id="as-dev-msg" style="color:#a9d2df;margin-top:6px">F8: show/hide · Shift+F8: Save JSON</div>';
         document.body.appendChild(panel);
         for (const b of panel.querySelectorAll('button')) b.style.cssText += ';background:#23475d;color:#fff;border:1px solid #568ca5;border-radius:5px;padding:5px 7px;cursor:pointer';
         const statsEl = panel.querySelector('#as-dev-stats');
@@ -44634,7 +44838,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.57.1-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.58-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -44693,7 +44897,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.57.1]', type, e);
+            console.warn('[AnimalStrike v5.58]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -44749,7 +44953,7 @@ void main(){ vec3 c = texture(tSrc, vUv).rgb; float l = dot(c, vec3(0.299, 0.587
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.57.1', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.58', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

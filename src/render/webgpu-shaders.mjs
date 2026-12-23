@@ -949,6 +949,34 @@ fn coat523(c:vec3f,p:vec3f,face:vec3f,m:f32,dist:f32)->vec3f{
   }
   return vec4f(result,1.0);
 }
+// The Spike uses one rigid transform per mesh and a single indexed draw.
+@group(2) @binding(0) var<uniform> spikePose: array<mat4x4f,256>;
+struct SpikeOut {
+  @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f,
+  @location(2) @interpolate(flat) color: vec4f, @location(3) uv: vec2f
+}
+@vertex fn spikeVS(@location(0) point:vec3f,@location(1) normal:vec3f,
+                   @location(2) uv:vec2f,@location(3) paint:vec4f) -> SpikeOut {
+  let matrix=spikePose[u32(paint.w)/4u];
+  let pos=matrix*vec4f(point,1.);
+  let a=matrix[0].xyz;let b=matrix[1].xyz;let c=matrix[2].xyz;
+  let n=mat3x3f(a,b,c)*(normal/max(vec3f(1e-12),vec3f(dot(a,a),dot(b,b),dot(c,c))));
+  return SpikeOut(clipZ(u.vp*pos),pos.xyz,n,vec4f(paint.rgb,f32(u32(paint.w)%4u)),uv);
+}
+@fragment fn spikeFS(v:SpikeOut)->@location(0) vec4f {
+  let atlas=textureSample(albedo,texSampler,v.uv).rgb;
+  let c=select(v.color.rgb,atlas,v.color.w<.5);
+  let N=normalize(v.normal);
+  let V=normalize(u.eyeFog.xyz-v.world);
+  let sun=u.sunBrightness.xyz;
+  let glow=select(smoothstep(.14,.52,min(c.b,c.g)-c.r),1.,v.color.w>1.5);
+  let shine=pow(max(0.,dot(N,normalize(V+sun))),32.);
+  let rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
+  let lit=c*(.58+.19*N.y+.52*max(0.,dot(N,sun)))+vec3f(.25*shine+.083*rim);
+  let power=.55+.45*sin(u.climate.x*5.);
+  let result=mix(lit,c*(1.14+.23*power)+vec3f(.13,.19,.2)*rim,glow);
+  return vec4f(mix(result,u.fogSpec.rgb,fogFactor(v.world)),1.);
+}
 struct WeaponOut {
   @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f,
   @location(2) color: vec4f, @location(3) uv: vec2f

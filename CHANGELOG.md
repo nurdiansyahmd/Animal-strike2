@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.58 — Bomb Mission Spike (2026-12-23)
+
+- Added the animated Spike to Bomb Mission. The carried model, placement, active loop, dropped and defused poses use the same asset.
+- Pick one living human attacker each round, with a bot fallback. Press G to drop, walk over it as an attacker to recover and hold E to plant.
+- The host validates remote drops, sends ownership and location updates and rejects duplicate or expired requests.
+- Load the asset on demand. Use a single indexed draw nearby and a compact model at distance, with the existing WebGL 2 and WebGPU renderers.
+
 ## v5.57.1 — Mirage Relay sandstone and fountains (2026-12-22)
 
 - Replaced tiled masonry marks and diagonal streaks on plaster with low-contrast sandstone in all three renderers. WebGPU uses back faces for the solid wall shadow pass.

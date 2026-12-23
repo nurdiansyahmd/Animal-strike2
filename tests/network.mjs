@@ -311,6 +311,20 @@ async function checkSockets() {
       await until(()=>peer.run("Link518.deltas>0"),"stream "+mode);
       if(mode==="bomb"){
         assert(host.run("Rise524.active()"));
+        host.run(`{
+          const a=G.actors.find(a=>a.remote), b=G.bomb;
+          for(const h of G.actors)h.carrying=false;
+          a.team='T'; a.carrying=true; b.carrier=a;
+          Net.sendSnap();
+        }`);
+        await until(()=>peer.run("G.player?.carrying && G.bomb?.carrier===G.player && G.player.team==='T'"),"Spike ownership");
+        peer.run("Spike558.key()");
+        await until(()=>host.run("G.bomb.state==='dropped'"),"client drop received by host");
+        host.run("Net.sendSnap()");
+        await until(()=>peer.run("G.bomb.state==='dropped' && !G.player.carrying && !G.bomb.carrier"),"drop replicated");
+        for(const k of ["x","y","z","yaw","rev"])
+          assert(Math.abs(host.run("G.bomb."+k)-peer.run("G.bomb."+k))<.011,k);
+        console.log("Spike ownership, remote drop and replicated location OK");
         host.run("G.freeze=false;Rise524.hit(Rise524.movers[2].cells[0],1);Net.sendSnap()");
         await until(()=>peer.run("Rise524.active() && Rise524.movers[2].hp===0"),"Rise breakable on joining player");
       }

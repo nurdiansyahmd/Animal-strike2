@@ -1,12 +1,12 @@
 {
   "name": "animal-strike",
-  "version": "5.57.1",
+  "version": "5.58.0",
   "private": true,
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "clean:maps": "node scripts/clean-maps554.cjs",
-    "test": "node test_ai.mjs && node tests/performance.mjs && node tests/gameplay.mjs && node tests/network.mjs && node tests/motion.mjs && node tests/bots.mjs && node tests/highlights.mjs && node tests/environment.mjs && node tests/characters.mjs && node tests/rise.mjs && node tests/update529.mjs && node tests/update533.mjs && node tests/update539.mjs && node tests/update549.mjs && node tests/icerush.mjs && node tests/combat554.mjs && node tests/smith556.mjs && node tests/cloud556.mjs && node tests/mirage.mjs"
+    "test": "node test_ai.mjs && node tests/performance.mjs && node tests/gameplay.mjs && node tests/network.mjs && node tests/motion.mjs && node tests/bots.mjs && node tests/highlights.mjs && node tests/environment.mjs && node tests/characters.mjs && node tests/rise.mjs && node tests/update529.mjs && node tests/update533.mjs && node tests/update539.mjs && node tests/update549.mjs && node tests/icerush.mjs && node tests/combat554.mjs && node tests/smith556.mjs && node tests/cloud556.mjs && node tests/mirage.mjs && node tests/spike558.mjs"
   },
   "engines": {
     "node": ">=18"

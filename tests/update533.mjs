@@ -145,7 +145,7 @@ run(
       assert.equal(Env522.report().accents533, 2);
       for (let i = 0; i < 10; i++) renderScene(0.09);
       assert.equal(Env522.report().accents533, 0);
-      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.57.1");
+      assert.equal(Diag5161.report().schema, "animalstrike-diagnostics-5.58");
       console.log(
         "5.33 OK · 9 mip levels, 11 map profiles, LOD, equipment, smoke, combat accents, clone & bomb skills",
       );
