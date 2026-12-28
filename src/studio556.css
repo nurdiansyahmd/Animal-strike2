@@ -712,3 +712,44 @@
 #forge556 .f-targets i[data-kind="flip"]:before {
   content:""; position:absolute; inset:-8px; border:2px solid #ff4a36; border-radius:50%;
 }
+
+/* Match-independent skin previews */
+#forge556 .f-showcase {
+  position:absolute; top:clamp(18px,3vw,48px); right:clamp(16px,2.3vw,38px);
+  display:grid;justify-items:end;gap:9px; --glow:var(--mint);
+}
+#forge556 .f-showcase div {display:flex;align-items:center;gap:6px}
+#forge556 .f-showcase button {font-size:12px;padding:0 11px;height:32px;border-color:#486172;background:#0c1c28cf}
+#forge556 .f-showcase button:hover,#forge556 .f-showcase button[aria-pressed=true]{border-color:var(--glow);color:var(--glow)}
+#forge556 .f-showcase .f-gem {flex-direction:column;align-items:end;gap:5px}
+#forge556 .f-gem span {font-size:13px;font-weight:750;letter-spacing:1.4px;text-transform:uppercase;color:var(--glow)}
+#forge556 .f-gem button {font-variant-numeric:tabular-nums;letter-spacing:.5px;color:var(--glow);height:28px}
+#forge556 .f-showcase[hidden],#forge556 .f-showcase .f-gem[hidden],#forge556.practice .f-showcase {display:none}
+#forge556 .gem575 {
+  display:grid;place-items:center;width:34px;height:34px;margin:3px 10px 3px 5px;flex:none;
+  background:radial-gradient(closest-side,#051321 55%,transparent 60%),
+  repeating-conic-gradient(var(--glow) 0deg 3deg,transparent 4deg 30deg);
+  border:1px solid #93b0c16b;border-radius:50%;
+}
+#forge556 .gem575::before{
+  content:"";width:14px;height:14px;transform:rotate(45deg);box-shadow:0 0 10px var(--glow);
+  background:conic-gradient(white,var(--glow) 25%,#194050 25%,var(--glow) 50%,#50818b 50%,white 75%,var(--glow) 75%);
+}
+@media(max-width:1020px),(max-height:650px){
+  #forge556 .f-showcase {top:10px;right:10px;gap:4px}
+  #forge556 .f-showcase button,#forge556 .f-gem button {height:25px;font-size:11px;padding:0 6px}
+  #forge556 .f-gem span{font-size:10px;letter-spacing:1px}
+  #forge556 .gem575 {display:none}
+}
+@media(max-width:785px){
+  #forge556 .f-info div,#forge556 .f-info:after,#forge556 .f-gem span {display:none}
+  #forge556 .f-showcase {display:flex;flex-wrap:wrap;justify-content:end;max-width:68%}
+}
+@media(max-width:785px){
+  #forge556 .f-rail {padding:9px 8px;gap:7px}
+  #forge556 .f-rail .f-choices {min-height:126px}
+  #forge556 .f-rail .f-stats {min-height:76px;overflow:auto;padding:7px 1px 0;scrollbar-width:thin}
+  #forge556 .f-rail .f-stats > div:not(.f-label) {line-height:1.6;font-size:11px;grid-template-columns:1fr 34px 51px}
+  #forge556 .f-rail .f-actions {flex-shrink:0;gap:5px}
+  #forge556 .f-rail .f-actions button {font-size:11px;padding:0 6px}
+}

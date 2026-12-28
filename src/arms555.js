@@ -627,7 +627,7 @@ const Arms555 = (() => {
     const t = G.time - a.inspect555;
     if (
       t < 0 ||
-      t > 2.15 ||
+      t > (a.cur===mk ? 3.25 : 2.15) ||
       a.inspectKey !== a.cur ||
       a.reloadT ||
       a.ads ||
@@ -639,6 +639,7 @@ const Arms555 = (() => {
       a.inspect555 = null;
       return 0;
     }
+    if(a.cur===mk) return K.ease(0,.52,t)*(1-K.ease(2.63,3.25,t));
     return Math.sin((t * Math.PI) / 2.15) ** 2;
   }
   function sight(a, w) {
@@ -692,12 +693,26 @@ const Arms555 = (() => {
     const model = modelOf(a);
     const i = inspecting(a),
       breathe = S.wSway === false ? 0 : Math.sin(G.time * 2.32) * 0.0023;
+    if(a.cur===mk){
+      const age=G.time-(a.inspect555??G.time);
+      const side=1-2*K.ease(1.28,2.05,age);
+      const focus=K.ease(.46,.96,age)*(1-K.ease(1.12,1.7,age));
+      const rest=Weapon575.inertia(a,dt);
+      // Orbit around the receiver. Keep the optic on the aim ray during ADS.
+      x+=i*(-.161+.137*side)+rest.x*(1-ak);
+      y+=i*(.169+.055*focus)+rest.y*(1-ak)+breathe*(1-ak);
+      z-=i*(.274+.052*(1-side*side))-.011*breathe*ak;
+      yaw+=i*1.22*side+rest.yaw;
+      pitch+=i*(.17-.24*focus)+rest.pitch;
+      roll+=i*(.41*side+.31*focus)+rest.roll;
+    }else{
     x -= i * 0.159;
     y += i * 0.164 + breathe * (1 - ak);
     z -= i * 0.253;
     yaw += i * (0.99 + 0.3 * Math.sin(G.time * 3));
     roll += i * 0.36;
     pitch += i * 0.12;
+    }
     if (a.cur === mk) {
       // Keep the stock clear of the camera in hip fire and show the action on reload.
       const pull = a.reloadT ? Math.sin(Math.PI * clamp(a.reloadT / (a.reloadDur || 1), 0, 1)) : 0;
@@ -740,26 +755,14 @@ const Arms555 = (() => {
     const bolt = Math.sin(Math.PI * clamp((a.boltT || 0) / (w.st.bolt || 60 / w.rpm), 0, 1));
     const locked = a.inv?.[a.cur]?.mag === 0 && (!t || t < 0.78);
     const dry = peer ? !!(a.phase565 & 128) : a.inv?.[a.cur]?.mag === 0;
-    // Match the phase of the embedded reload tracks even at non-default reload speeds.
-    const sec = t * (dry ? 2.4 : 2.04),
-      grab = dry ? 0.32 : 0.26,
-      outAt = dry ? 0.97 : 0.84,
-      seat = dry ? 1.34 : 1.15,
-      end = dry ? 1.79 : 1.65;
-    const slide565 =
-      sec <= grab
-        ? 0
-        : sec < outAt
-          ? (sec - grab) / (outAt - grab)
-          : sec < seat
-            ? 1 - (0.15 * (sec - outAt)) / (seat - outAt)
-            : 0.85 * clamp((end - sec) / (end - seat), 0, 1);
+    const motion=a.cur===mk ? K.motion(t,dry,mod(a)?.mag,a.kick) : null;
     return {
+      motion,
       progress: t,
       empty: dry,
       fire: a.kick || 0,
-      take: a.cur === mk ? slide565 : take,
-      charge: a.cur === mk ? (dry ? charge : 0) : charge,
+      take: motion?.take ?? take,
+      charge: motion?.pull ?? charge,
       action: Math.max(charge, bolt, a.kick || 0),
       slide: Math.max(charge, a.kick || 0, locked ? 1 : 0),
     };
@@ -788,6 +791,7 @@ const Arms555 = (() => {
       const f = age < 0 ? 1 : Math.min(age / .16, 1);
       anim.fold = (1-target) + (target*2-1) * f*f*(3-2*f);
     }
+    if(k===mk) Weapon575.bind(a,c,anim,pov);
     anim.aperture = (a.adsK || 0) * (1 - (anim.fold || 0));
     const glb =
       k === mk &&
@@ -806,8 +810,12 @@ const Arms555 = (() => {
           if (joint === "flip") x += .067 * anim.fold;
           if (hand) x -= 0.33;
           if (joint === "slide") z += 0.047 * anim.slide;
-          if (joint === "bolt" || joint === "pump") z += 0.075 * anim.action;
-          if (joint === "mag") {
+          if (joint === "bolt" || joint === "pump") z += anim.motion?.bolt ?? 0.075 * anim.action;
+          if(joint==="mag"&&anim.detached)continue;
+          if (joint === "mag" && anim.motion) {
+            const m=anim.motion;
+            x+=m.x;y+=m.y;z+=m.z;r+=m.roll;p+=m.tilt;
+          } else if (joint === "mag") {
             y -= anim.take * 0.232;
             x -= anim.take * 0.046;
             r += anim.take * 0.22;
@@ -817,7 +825,8 @@ const Arms555 = (() => {
             p += 0.34 * Math.sin(t * 6);
             z += 0.011 * Math.sin(t * 6);
           }
-          if (sk && mat !== "lit" && (mat === "paint" || mat === "wood")) col = skinCol(skin, col, j);
+          if(anim.skin && (mat==="paint"||mat==="wood"||mat==="metal")) col=anim.skin.shell;
+          else if (sk && mat !== "lit" && (mat === "paint" || mat === "wood")) col = skinCol(skin, col, j);
           if (
             mat === "lit" &&
             ((a.tacOff &&
@@ -836,6 +845,13 @@ const Arms555 = (() => {
           j++;
         }
       }
+    if(!glb && anim.skin){
+      for(const side of [-1,1]){
+        mTRS(local,.034*side,.012,-.111,0,.785,0,.005,.038,.038);
+        mMul(out,base,local);
+        b.pushM(out,...anim.skin.light,4);
+      }
+    }
     if (pov && model.optic) {
       const open = model.optic === "flip" && a.flip565 === 1;
       const [x, y, z] = open && model.front ? model.front : model.sockets.optic;
@@ -881,16 +897,36 @@ const Arms555 = (() => {
     const motion = cycle(a, w),
       t = motion.take,
       u = motion.charge;
+    if(motion.motion){
+      const m=motion.motion, g=cfg.under, drum=cfg.mag==="drum";
+      const cx=g==="beam"?-.030:-.012, cy=g==="vertical"?-.102:g==="angle"?-.077:g==="beam"?-.051:-.044;
+      const cz=g==="angle"?-.38:g==="beam"?-.314:g==="vertical"?-.365:-.36;
+      const anchor=(v,b,c)=>lerp(lerp(v,b,m.contact),c,m.pull);
+      const gx=anchor(cx,m.x-.02+(drum?-.021:0),.048),
+        gy=anchor(cy,m.y-(drum?.123:.108),.036),
+        gz=anchor(cz,m.z-.177,-.247+m.bolt);
+      const bend=anchor(g==="angle"?.37:g==="vertical"?-.18:.03,m.tilt,.35);
+      // Solve the transform about the palm, not the weapon origin.
+      mTRS(local,gx,gy,gz,anchor(g==="beam"?.15:0,.19,-.61),bend,anchor(g==="vertical"?-.24:0,m.roll,-1.03),1,1,1);
+      for(let j=0;j<3;j++)local[12+j]+=.012*local[j]+.043*local[4+j]-(w.lh||0)*local[8+j];
+      mMul(out,_B,local);
+      if(a.inspect555!=null){
+        // Release the foregrip while the receiver rolls across to the other side.
+        const age=G.time-a.inspect555;
+        const off=K.ease(1.34,1.77,age)*(1-K.ease(2.82,3.24,age));
+        out[12]-=.43*off;out[13]-=.52*off;
+      }
+      return out;
+    }
     const grip = cfg.under && cfg.under !== "beam";
     const target = grip ? model.sockets.under[2] : w.lh || -0.02;
     const mag = model.sockets.mag;
-    const contact =
-      a.cur === mk && a.reloadT ? Math.min(1, motion.progress * 8, (1 - motion.progress) * 5) : Math.sqrt(t);
+    const contact = Math.sqrt(t);
     const z = lerp(lerp(target, mag[2], contact), model.pistol ? 0.02 : -0.024, u);
     mTRS(
       local,
       -0.031 * t + (model.pistol ? -0.04 : 0),
-      (a.cur === mk ? -0.232 * t - 0.057 * contact : -0.175 * t) +
+      -0.175 * t +
         0.059 * u -
         (grip ? (cfg.under === "angle" ? 0.025 : 0.048) * (1 - contact) : 0),
       z - (w.lh || 0) + (model.pump ? 0.074 * motion.action : 0),

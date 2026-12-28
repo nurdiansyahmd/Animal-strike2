@@ -85,7 +85,15 @@ const Kit556 = (() => {
   }
   slots.under.push(["beam", "Tac-Laser Module", 1, { hip: 0.84, equip: 1.03 }]);
   slots.mag.push(["drum", "50-Round Drum", 1, { mag: 50 / 30, reload: 1.27, speed: 0.92, ads: 1.09 }]);
+  // Finishes are just approved IDs in the existing cosmetic slot. No stat modifiers.
+  const skins = {
+    core: {name:"Ancient Core", tint:0x27ede3, edge:0xd99f55, light:[.18,1,.93], shell:[.067,.095,.135]},
+    ember:{name:"Ember Core", tint:0xff612c, edge:0xffb46a, light:[1,.32,.067], shell:[.14,.075,.085]},
+    astral:{name:"Astral Core", tint:0xb188ff, edge:0xb8d5ff, light:[.68,.43,1], shell:[.097,.08,.18]}
+  };
+  for (const [id,v] of Object.entries(skins)) slots.cosmetic.push([id,v.name,1]);
   const platform = {
+    cosmetic:Object.fromEntries(Object.entries(skins).map(([id,v])=>[id,v.name])),
     optic: { dot: "V-100 Micro Red Dot", holo: "Apex Holo Sight", prism: "Vanguard Prism 3.5×", flip: "Hybrid Flip 1× / 4×", longscope: "High-Power 6–10×" },
     muzzle: { sil: "Hex Suppressor", brake: "Heavy Compensator", flash: "Energy Flash Hider" },
     under: { angle: "Angled Foregrip", vertical: "Vertical Stubby Grip", beam: "Tac-Laser Module" },
@@ -110,6 +118,7 @@ const Kit556 = (() => {
     const c = types[k];
     if (!guns.includes(k)) return false;
     if (k === "ak17mk2") return options(k, s).some((row) => row[0] === v);
+    if (Object.hasOwn(skins,v)) return false;
     if (["prism", "flip", "longscope", "drum", "beam"].includes(v)) return false;
     if (s === "optic")
       return c === "sniper"
@@ -201,6 +210,29 @@ const Kit556 = (() => {
     }
     return out;
   }
-  return { power, scrollPower, types, guns, keys, slots, options, allowed, level, clean, state, stats, reward };
+  const ease = (a,b,t) => {
+    const x=Math.min(1,Math.max(0,(t-a)/(b-a)));
+    return x*x*(3-2*x);
+  };
+  // Normalized reload time, shared by the preview, first person and compressed peer poses.
+  function motion(t, dry, mag, kick=0) {
+    const heavy=mag==="drum", fast=mag==="fast", long=mag==="ext";
+    const leave=fast?.105:.14, out=heavy?.44:fast?.33:.39;
+    const seat=(dry?.728:.785)+(heavy?.025:fast?-.05:0);
+    const contact=ease(0,leave,t)*(1-ease(seat,seat+.14,t));
+    const take=ease(leave,out,t)*(1-ease(out+.065,seat,t));
+    const swap=ease(out-.06,out+.085,t);
+    const pull=dry?ease(seat-.01,.855,t)*(1-ease(.9,.997,t)):0;
+    const slide=dry?ease(.827,.89,t)*(1-ease(.89,.943,t)):0;
+    const snap=ease(seat-.044,seat,t)*(1-ease(seat,seat+.05,t));
+    const fire=t?0:ease(0,.86,kick);
+    return {contact,take,pull,snap,swap,release:leave+(out-leave)*.57,
+      x:-(.024+.056*swap+(heavy?.022:0))*take,
+      y:-(heavy?.285:long?.314:fast?.244:.268)*take+.002*snap,
+      z:take*(.019-.062*swap), roll:-take*(heavy?.12:.21),
+      tilt:take*(fast?.11:.24)*(1-1.65*swap),
+      bolt:.065*slide+.052*fire,trigger:.008*fire};
+  }
+  return { skins, motion, ease, power, scrollPower, types, guns, keys, slots, options, allowed, level, clean, state, stats, reward };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Kit556;

@@ -79,7 +79,7 @@ for (const s of K.keys) {
   assert.equal(options.length, s === "optic" ? 5 : 3);
   builds = builds.flatMap((b) => [b, ...options.map(([id]) => ({ ...b, [s]: id }))]);
 }
-assert.equal(builds.length, 1536);
+assert.equal(builds.length, 6144);
 const peak = { H: 0, L: 0 };
 for (const cfg of builds) {
   assert.deepEqual(K.clean(k, cfg, 1), cfg);
@@ -176,6 +176,6 @@ run(
     ")()",
 );
 console.log(
-  "AK17 GLB · 1536 builds, both LODs, presets, carry, reloads, laser, inspect, switch and ADS OK",
+  "AK17 GLB · 6144 builds, both LODs, presets, carry, reloads, laser, inspect, switch and ADS OK",
   peak,
 );

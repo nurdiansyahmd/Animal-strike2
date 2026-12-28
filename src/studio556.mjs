@@ -1,7 +1,7 @@
 import * as T from "../vendor/three.module.js";
 
-import { loadAK, assemble, animate, pupil, fold, displayLens } from "./render/ak565.mjs?v=5651";
-import { makeEnvScene } from "../weapon-sync.mjs?v=5651";
+import { loadAK, assemble, animate, pupil, fold, displayLens } from "./render/ak565.mjs?v=575";
+import { makeEnvScene } from "../weapon-sync.mjs?v=575";
 const labels = {
   optic: "Optic",
   muzzle: "Muzzle",
@@ -118,6 +118,8 @@ export function create(api) {
       "info",
       '<small></small><strong></strong><div><b></b><progress max="100"></progress><span></span></div>',
     ) +
+    group("showcase",'<div class="f-gem"><span></span>'+button("charge","Charge 0 / 3","Cycle elimination charge level")+'</div><div>'+
+      button("spin","Inspect")+button("demo","Reload")+'</div>') +
     group("legend", "Drag to rotate &nbsp; / &nbsp; Scroll to zoom") +
     group(
       "tools",
@@ -252,6 +254,7 @@ export function create(api) {
     f("toast").textContent = t;
     timer = setTimeout(() => (f("toast").textContent = ""), 2400);
   }
+  let charge=0,spinAt=0,demoAt=0,paintTimer=0,lastRound=-10000;
   let asset,
     loading = false,
     joints,
@@ -281,7 +284,7 @@ export function create(api) {
     if (def.forge && !asset) loadModel();
     if (def.forge && asset) {
       def = def.forge;
-      joints = assemble(asset, body, mods, 2, true);
+      joints = assemble(asset, body, mods, 2, true, false, K.skins[mods.cosmetic]);
       if (!env) {
         const pm = new T.PMREMGenerator(renderer),
           room = makeEnvScene(T);
@@ -331,6 +334,7 @@ export function create(api) {
   }
   function choose(k, c = api.data.active[k] || {}) {
     enter = null;
+    charge=spinAt=demoAt=0;
     gun = k;
     mods = K.clean(k, c);
     q("select").value = k;
@@ -355,7 +359,8 @@ export function create(api) {
     d.dataset.forge = gun === "ak17mk2" ? "ak17" : "standard";
     q('[data-do="legacy"]').textContent = gun === "ak17mk2" ? "Factory reset" : "Legacy";
     q('[data-do="legacy"]').title =
-      gun === "ak17mk2" ? "Clear all five slots in preview" : "Restore original mod system for this weapon";
+      gun === "ak17mk2" ? "Clear all six slots in preview" : "Restore original mod system for this weapon";
+    showControls();
     f("stage").dataset.model = joints ? "GLB" : "";
     q(".f-info strong").textContent = w().name;
     q(".f-info b").textContent = "LV " + lv;
@@ -369,7 +374,7 @@ export function create(api) {
           "slot-" + s,
           icon(s) +
             "<span>" +
-            labels[s] +
+            (s==="cosmetic"&&gun==="ak17mk2"?"Skin":labels[s]) +
             "<small>" +
             (opt(s, mods[s])?.[1] ||
               (s === "optic" && def.optic === "factory" ? "Factory scope" : s === "optic" && gun === "ak17mk2" ? "Iron Sights" : "Standard")) +
@@ -379,7 +384,7 @@ export function create(api) {
       )
       .join("");
     q('[data-do="slot-' + slot + '"]').setAttribute("aria-pressed", "true");
-    q(".f-rail .f-label").textContent = labels[slot] + " options";
+    q(".f-rail .f-label").textContent = slot==="cosmetic"&&gun==="ak17mk2"?"Reactive skins":labels[slot] + " options";
     const ready = api.data.active[gun];
     f("info").dataset.live = ready && K.keys.every((s) => ready[s] === mods[s]) ? "Equipped" : "";
     f("stage").dataset.range = range ? "on" : "off";
@@ -387,7 +392,9 @@ export function create(api) {
       .map((o, index) => {
         const cell = slot === "optic" ? [17,0,1,2,15,16][index]
           : ["optic","muzzle","under","mag","stock"].indexOf(slot)*3 + index-1;
-        const tile = gun === "ak17mk2" && (index || slot === "optic")
+        const finish=K.skins[o[0]];
+        const tile = finish ? '<i aria-hidden="true" class="gem575" style="--glow:#'+finish.tint.toString(16).padStart(6,"0")+'"></i>'
+          : gun === "ak17mk2" && (index || slot === "optic")
           ? '<i class="forgeTile" aria-hidden="true" style="background-position:' +
             (cell%3)*50 + '% ' + Math.floor(cell/3)*20 + '%"></i>' : "";
         let id = o[0],
@@ -403,7 +410,7 @@ export function create(api) {
           "<span>" +
           o[1] +
           "<small>" +
-          (id ? effectText(o) : "Factory configuration") +
+          (finish ? "Reactive  ·  3 charge levels" : id ? effectText(o) : "Factory configuration") +
           "</small></span>" +
           (blocked ? "<b>" + icon("lock") + " Lv " + o[2] + "</b>" : sel ? icon("check") : "") +
           "</button>"
@@ -516,6 +523,7 @@ export function create(api) {
   }
   function mode(on, scope = false) {
     message("");
+    spinAt=demoAt=0;
     range = on;
     ads = scope;
     drag = null;
@@ -544,6 +552,7 @@ export function create(api) {
       return;
     }
     const st = w().st;
+    lastRound=now;
     ammo--;
     shots++;
     nextShot = now + 60000 / Math.max(1, st.rpm);
@@ -580,6 +589,18 @@ export function create(api) {
     if (d.open && !frame) frame = requestAnimationFrame(render);
   }
   let last = 0;
+  function showControls(){
+    const skin=K.skins[mods?.cosmetic];
+    f("showcase").hidden=!joints||range;
+    f("gem").hidden=!skin;
+    if(skin){
+      f("gem").querySelector("span").textContent=skin.name;
+      f("showcase").style.setProperty("--glow","#"+skin.tint.toString(16).padStart(6,"0"));
+      q('[data-do="charge"]').textContent="Charge  "+charge+" / 3";
+    }
+    for(const [key,value] of [["spin",spinAt],["demo",demoAt]])
+      q('[data-do="'+key+'"]').setAttribute("aria-pressed",String(!!value));
+  }
   function render(t) {
     frame = 0;
     if (!d.open) return;
@@ -671,8 +692,27 @@ export function create(api) {
     if (attach > 0) request();
     else enter = null;
     if (joints) {
-      const progress = range && reloadAt ? clamp(1 - (reloadAt - t) / reloadMs, 0, 1) : 0;
-      animate(asset, joints, progress, !ammo, range ? kick * 11 : 0);
+      const spin=spinAt?clamp((t-spinAt)/3250,0,1):0;
+      const demo=demoAt?clamp((t-demoAt)/(1000*w().st.reload*stats.reload),0,1):0;
+      const progress = range && reloadAt ? clamp(1 - (reloadAt - t) / reloadMs, 0, 1) : demo;
+      const dry=!range||!ammo, recoil=range?kick*11:0;
+      const motion=K.motion(progress,dry,mods.mag,recoil);
+      if(!range&&spinAt){
+        const turn=K.ease(0,.48,spin)+K.ease(.54,1,spin);
+        rig.rotation.y+=Math.PI*turn;
+        rig.rotation.x+=.4*Math.sin(spin*Math.PI*2);
+        rig.rotation.z+=.16*Math.sin(spin*Math.PI);
+      }
+      if(!range&&demoAt)body.position.y+=.102*Math.sin(Math.PI*demo);
+      animate(asset,joints,progress,dry,recoil,{time:t*.001,animated:true,
+        inspect:spinAt?spin*3.25:-1,fire:recoil,progress,motion,level:range?Math.min(3,hits):charge,
+        heat:range?clamp(1-(t-lastRound)/1200,0,1):0});
+      if(demo>=1||spin>=1){demoAt=spinAt=0;showControls();request();}
+      else if(demoAt||spinAt)request();
+      else if(K.skins[mods.cosmetic]&&!paintTimer&&!document.hidden){
+        // Only the idle showcase runs on a slow clock. Pointer and range input draw immediately.
+        paintTimer=setTimeout(()=>{paintTimer=0;request();},range?65:48);
+      }
       if (range && !def.optic) body.position.y += (.104 - def.sockets.optic[1]) * aimMix;
       const goal = def.front && mag === 1 ? 1 : 0;
       hinge = clamp(hinge + Math.sign(goal-hinge) * dt / .16, 0, 1);
@@ -710,6 +750,7 @@ export function create(api) {
     renderer.render(scene, camera);
   }
   function resetView() {
+    demoAt=spinAt=0;showControls();
     pitch = 0.12;
     yaw = gun === "ak17mk2" ? 1.4 : 1.31;
     zoom = 1;
@@ -761,7 +802,20 @@ export function create(api) {
       case "reset":
         resetView();
         break;
+      case "charge":
+        charge=(charge+1)%4;showControls();request();break;
+      case "spin":
+      case "demo": {
+        const running=cmd==="spin"?spinAt:demoAt;
+        resetView();
+        if(!running){
+          if(cmd==="spin")spinAt=performance.now();
+          else demoAt=performance.now();
+        }
+        showControls();request();break;
+      }
       case "split":
+        demoAt=spinAt=0;showControls();
         split = !split;
         b.setAttribute("aria-pressed", String(split));
         request();
@@ -890,6 +944,7 @@ export function create(api) {
   }
   function close() {
     release();
+    clearTimeout(paintTimer);paintTimer=demoAt=spinAt=0;
     cancelAnimationFrame(frame);
     frame = 0;
     d.close();
@@ -900,6 +955,7 @@ export function create(api) {
     env = null;
     joints = null;
   }
+  document.addEventListener("visibilitychange",()=>{if(d.open&&!document.hidden)request();});
   function status(t) {
     f("sync").textContent = t;
   }

@@ -2,6 +2,7 @@
 // modules have their own scenes, in the same local space as the factory sockets.
 import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/feedworks/GLTFLoader.js";
+import { dress, pulse } from "./relic575.mjs?v=575";
 const slots = ["stock", "mag", "muzzle", "under", "optic"];
 let pending;
 // A magnified sight relays the scene to the rear lens. When aligned, mask
@@ -92,7 +93,7 @@ function secondaryGlass() {
   }
   return tiltedPane.clone();
 }
-export function assemble(asset, root, cfg, lod = 2, studio = false, pov = false) {
+export function assemble(asset, root, cfg, lod = 2, studio = false, pov = false, skin = null) {
   const selected = ["body", "trigger", "bolt"];
   if (!cfg.optic) selected.push("iron");
   if (cfg.optic === "flip") selected.push("magnifier_flip");
@@ -116,6 +117,7 @@ export function assemble(asset, root, cfg, lod = 2, studio = false, pov = false)
     joints.pane = secondaryGlass();
     joints.magnifier.add(joints.pane);
   }
+  dress(root,joints,skin,lod,studio,pov);
   return joints;
 }
 // Rotate the lens assembly around its outboard hinge in weapon coordinates.
@@ -124,12 +126,20 @@ export function fold(m, fraction) {
   m.rotation.z = r;
   m.position.set(x * (1 - Math.cos(r)) + y * Math.sin(r), y * (1 - Math.cos(r)) - x * Math.sin(r), 0);
 }
-export function animate(asset, joints, progress, empty, kick) {
+export function animate(asset, joints, progress, empty, kick, anim = {}) {
   const clip = asset.clips.get(progress > 0 ? (empty ? "EmptyReload" : "TacticalReload") : "Fire");
   const time = clip.duration * (progress > 0 ? progress : 0.365 * Math.min(1, Math.max(0, kick || 0)));
   for (const name of ["trigger", "bolt", "mag"]) joints[name].position.set(0, 0, 0);
   for (const t of clip.tracks) joints[t.key].position.fromArray(t.sample.evaluate(time));
-  joints.mag.rotation.z = -joints.mag.position.y * 0.74;
+  joints.mag.visible=!anim.detached;
+  const m=anim.motion;
+  if(m){
+    joints.mag.position.set(m.x,m.y,m.z);
+    joints.mag.rotation.set(m.tilt,0,m.roll);
+    joints.bolt.position.z=m.bolt;
+    joints.trigger.position.z=m.trigger;
+  }else joints.mag.rotation.set(0,0,-joints.mag.position.y*.74);
+  pulse(joints,anim);
 }
 // Slots are reused across actors. No model clone, network fetch or GPU upload on a shot.
 export function runtime(world, vm, prepare) {
@@ -146,7 +156,29 @@ export function runtime(world, vm, prepare) {
       if (data) prepare(data);
     });
   }
+  const loose=[];
+  let count=0;
+  function drop(p,k){
+    if(!asset||count>=5)return false;
+    const geo=asset.parts.get("1:mag_"+p.id)?.geometry;
+    if(!geo)return false;
+    let group=loose[count++];
+    if(!group){
+      group=new T.Group();group.add(new T.Mesh(geo,asset.light));
+      world.add(group);loose.push(group);
+    }
+    const mesh=group.children[0];
+    mesh.geometry=geo;
+    if(!geo.boundingBox)geo.computeBoundingBox();
+    geo.boundingBox.getCenter(mesh.position).negate();
+    group.position.set(p.x,p.y,p.z);
+    group.rotation.set(0,p.yaw,p.roll,"YXZ");
+    group.scale.setScalar(k);
+    group.visible=true;
+    return true;
+  }
   function begin() {
+    while(count)loose[--count].visible=false;
     for (let k = 0; k < 2; k++) {
       for (let i = 0; i < used[k]; i++) pools[k][i].root.visible = false;
       used[k] = 0;
@@ -167,13 +199,13 @@ export function runtime(world, vm, prepare) {
     if (item.cfg !== cfg || item.lod !== lod) {
       item.cfg = cfg;
       item.lod = lod;
-      item.joints = assemble(asset, item.root, cfg, lod, false, pov);
+      item.joints = assemble(asset, item.root, cfg, lod, false, pov, anim.skin);
     }
     const root = item.root;
     root.matrix.fromArray(base);
     root.matrixWorldNeedsUpdate = true;
     root.visible = true;
-    animate(asset, item.joints, anim.progress, anim.empty, anim.fire);
+    animate(asset, item.joints, anim.progress, anim.empty, anim.fire, anim);
     if (pov) pupil(item.joints, cfg.optic, anim.aperture, base[14]);
     if (item.joints.magnifier) {
       fold(item.joints.magnifier, anim.fold || 0);
@@ -184,7 +216,7 @@ export function runtime(world, vm, prepare) {
         lod === 2 ? (tacOff ? asset.dark : asset.game) : tacOff ? asset.lowDark : asset.light;
     return true;
   }
-  return { prime, begin, hold, active: (k) => used[k], status: () => state };
+  return { prime, begin, hold, drop, active: (k) => used[k]+(k?0:count), status: () => state };
 }
 
 // Reuse the same cut glass for catalog renders and the interactive bench.

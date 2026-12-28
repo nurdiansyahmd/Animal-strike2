@@ -175,7 +175,7 @@ fn sky522(color522: vec3f,ray: vec3f,sun: vec3f,warm: vec3f,horizon: vec3f) -> v
   return mix(result522,lit,cover*smoothstep(0.005,0.14,ray.y));
 }
 // 40 halo, 41 vapour, 42 fissures, 43 pressure wave, 44 embers,
-// 45 shadow, 46 neutral smoke, 47 light mist. Coordinates are in [-1,1].
+// 45 shadow, 46 neutral smoke, 47 light mist, 48 crystal, 49 rune. Coordinates are in [-1,1].
 fn pigment559(q:vec2f,p:vec3f,kind:f32,rgb:vec3f,t:f32)->vec4f{
   var r=length(q);
   if(r>=1.){discard;}
@@ -185,6 +185,24 @@ fn pigment559(q:vec2f,p:vec3f,kind:f32,rgb:vec3f,t:f32)->vec4f{
     var glow=exp(-5.3*r*r);
     alpha=glow*(1.-smoothstep(.62,1.,r));
     c+=vec3f(.24,.21,.15)*glow*glow;
+  }else if(kind>48.5){
+    // Illuminated double lozenge and two interrupted rails.
+    let glyph=abs(abs(q.x)*1.28+abs(q.y+.06)-.57);
+    let rune=min(glyph,abs(abs(q.x)*1.28+abs(q.y-.38)-.23));
+    let rail=max(abs(abs(q.x)-.62),abs(q.y)-.23);
+    let line575=min(rune,rail);
+    alpha=1.-smoothstep(.026,.097,line575);
+    c+=vec3f(.36,.36,.43)*exp(-37.*line575);
+  }else if(kind>47.5){
+    // Faceted prisms share the existing soft particle batch.
+    let ax575=abs(q.x);
+    let ay575=abs(q.y);
+    let edge575=max(ax575*1.48,ax575*.83+ay575);
+    let ridge575=abs(ay575-.36+.29*q.x);
+    let glint575=exp(-33.*min(ridge575,abs(edge575-.94)));
+    let shade575=.43+.27*step(0.,q.x)+.35*step(.36,ay575+.29*q.x);
+    c=rgb*shade575+vec3f(.46,.51,.57)*glint575;
+    alpha=(1.-smoothstep(.9,1.,edge575))*.97;
   }else if(kind>46.5){
     var v=q*1.87+p.xz+vec2f(.08*t,-.95*t);
     var d=n522(v)+.37*n522(v*2.41);
@@ -1100,6 +1118,7 @@ struct WeaponOut {
 }
 @fragment fn weaponFS(v: WeaponOut) -> @location(0) vec4f {
   let tex=textureSample(albedo,texSampler,v.uv)*vec4f(v.color.rgb,select(v.color.w,1.,v.color.w<0.));
+  if(v.color.w>1.5){return vec4f(tex.rgb,1.);}
   if(v.color.w<0. && length(v.world.xy)<v.color.w*v.world.z) { discard; }
   if(tex.w<0.01) { discard; }
   return vec4f(shade(tex.rgb,normalize(v.normal),v.world,true),tex.w);

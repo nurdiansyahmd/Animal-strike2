@@ -56,6 +56,7 @@ const Combat554 = (() => {
     return Math.max(0, requested - Math.max(Perf549.stage(), Math.ceil(Perf517.step() * 0.75)));
   }
   function clear() {
+    Weapon575.clear();
     while (live.length) free.push(live.pop());
     placed.clear();
     hot.fill(0);
@@ -138,6 +139,7 @@ const Combat554 = (() => {
             : 1;
   }
   function shot(a, w, key) {
+    Weapon575.shot(a,key);
     if (!enabled() || !a || !isGun(w) || w.laser || w.type === "rocket" || w.type === "throw" || hidden(a)) return;
     const own = a === G.player && !G.spectating,
       d2 = distance2(a.x, a.y, a.z);
@@ -176,7 +178,7 @@ const Combat554 = (() => {
           z,
           0.054 + 0.07 * dice(),
           0.014,
-          metal,
+          Weapon575.color(a,metal),
           v * f[0] + dice() - 0.5,
           v * f[1] + dice() - 0.25,
           v * f[2] + dice() - 0.5,
@@ -189,11 +191,12 @@ const Combat554 = (() => {
     const side = 1.22 + dice() * 0.94,
       big = w.cls === "shotgun",
       size = big ? 0.068 : w.cls === "pistol" ? 0.037 : 0.052;
+    const port=key==="ak17mk2"?.44:.19;
     const shell = emit(
       "shell",
-      x - 0.19 * f[0] + rx * 0.052,
+      x - port * f[0] + rx * 0.052,
       y - 0.025,
-      z - 0.19 * f[2] + rz * 0.052,
+      z - port * f[2] + rz * 0.052,
       1.8 + dice() * 0.66,
       size,
       big ? [0.85, 0.16, 0.09] : brass,
@@ -625,6 +628,12 @@ const Combat554 = (() => {
         tmp[n + 8] *= 1.15;
       }
       b.shape("cyl", tmp, ...rim, 5);
+      if(level>2&&distance2(p.x,p.y,p.z)<16){
+        for(let i=0;i<3;i++){
+          tmp[12+i]-=tmp[4+i]*.52;tmp[i]*=.46;tmp[4+i]*=.25;tmp[8+i]*=.46;
+        }
+        b.shape("cyl",tmp,...metal,5);
+      }
     }
   }
   function draw(b, p) {

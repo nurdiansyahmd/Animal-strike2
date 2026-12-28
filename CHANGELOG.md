@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.66–v5.75 — AK17 Ancient Core (2026-12-28)
+
+- Add two-sided inspection, hand placement by grip, distinct reload paths and spent magazine physics.
+- Add heat, smoke, muzzle accents, emissive inlays, animated crystals and a local finisher on every third AK17 elimination with a Core finish.
+- Preview three cosmetic finishes, charge levels, reload and inspect in Gunsmith. Keep existing attachment IDs and validate skin selection in the room and profile.
+- Reuse geometry, bound effect pools and expose independent toggles and device diagnostics. See PANDUAN-v5.75.md for installation and testing.
+
 ## v5.65.1 — AK17 optics (2026-12-28)
 
 - Rebuild the mechanical sights, compact red dot, wide holographic hood and 3.5× prism. Give each a clear aperture and a matching reticle.

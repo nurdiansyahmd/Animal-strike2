@@ -192,7 +192,7 @@ export function makeWeaponRuntime(T,finish){
  const ak565={
    ready:()=>akRuntime?.status()==="ready",
    prime(){
-    akLoad??=import('./src/render/ak565.mjs?v=5651').then(mod=>{
+    akLoad??=import('./src/render/ak565.mjs?v=575').then(mod=>{
      akRuntime=mod.runtime(world,vm,data=>{
        const warm=()=>{
          if(!lastRenderer)return;
@@ -208,6 +208,7 @@ export function makeWeaponRuntime(T,finish){
      akRuntime.prime();
     }).catch(e=>console.warn('[AK17] Procedural mode',e));
    },
+   drop(p,k){return akRuntime?.drop(p,k);},
    hold(...args){if(!akRuntime){this.prime();return false;}return akRuntime.hold(...args)}
  };
  let config={items:{}}, loaderPromise=null, pending=false, primedId=null;
