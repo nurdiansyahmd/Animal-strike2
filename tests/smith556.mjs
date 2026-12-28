@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import K from "../src/armory556.js";
 import { game } from "./harness.mjs";
 
-assert.equal(K.guns.length, 39);
+assert.equal(K.guns.length, 40);
 assert.equal(K.keys.length, 10);
 assert.deepEqual(K.clean("ak17", { optic: "scope", under: "vertical", dmg: 10, foo: {}, laser: "green" }, 1), {
   under: "vertical",

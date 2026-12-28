@@ -1,5 +1,7 @@
 import * as T from "../vendor/three.module.js";
 
+import { loadAK, assemble, animate } from "./render/ak565.mjs?v=565";
+import { makeEnvScene } from "../weapon-sync.mjs?v=565";
 const labels = {
   optic: "Optic",
   muzzle: "Muzzle",
@@ -139,7 +141,8 @@ export function create(api) {
     group("stats", "") +
     group(
       "actions",
-      button("legacy", "Legacy", "Restore original mod system for this weapon") + button("equip", "Equip build"),
+      button("legacy", "Legacy", "Restore original mod system for this weapon") +
+        button("equip", "Equip build"),
     ) +
     "</aside></div>" +
     "<footer><small>Presets</small>" +
@@ -242,23 +245,69 @@ export function create(api) {
     hitAt = 0;
   const w = () => api.w[gun],
     level = () => K.level(api.xp[gun]),
-    opt = (s, k) => K.slots[s].find((r) => r[0] === k),
+    opt = (s, k) => K.options(gun, s).find((r) => r[0] === k),
     cap = () => Math.max(1, Math.round(w().mag * stats.mag));
   function message(t) {
     clearTimeout(timer);
     f("toast").textContent = t;
     timer = setTimeout(() => (f("toast").textContent = ""), 2400);
   }
+  let asset,
+    loading = false,
+    joints,
+    enter = null,
+    env,
+    reloadMs = 0;
+  function loadModel() {
+    if (loading) return;
+    loading = true;
+    loadAK().then((data) => {
+      asset = data;
+      if (!d.open || gun !== "ak17mk2") return;
+      if (!data) {
+        message("Using lightweight model");
+        refresh();
+        return;
+      }
+      makeModel();
+      refresh();
+    });
+  }
   function makeModel() {
     body.clear();
     def = api.build(gun, mods, 2);
-    for (const p of def.parts) {
-      const m = new T.Mesh(geometries[p.shape], material(p));
-      m.scale.set(p.w, p.d, p.l);
-      m.rotation.set(p.p, p.yaw, p.r, "YXZ");
-      m.userData.part = p;
-      body.add(m);
-    }
+    joints = null;
+    scene.environment = null;
+    if (def.forge && !asset) loadModel();
+    if (def.forge && asset) {
+      def = def.forge;
+      joints = assemble(asset, body, mods, 2, true);
+      if (!env) {
+        const pm = new T.PMREMGenerator(renderer),
+          room = makeEnvScene(T);
+        try {
+          env = pm.fromScene(room, 0.04);
+        } catch (error) {
+          console.warn("Preview reflections unavailable", error);
+          env = { dispose() {} };
+        } finally {
+          pm.dispose();
+          room.traverse((o) => {
+            o.geometry?.dispose();
+            o.material?.dispose();
+          });
+        }
+      }
+      scene.environment = env?.texture || null;
+      scene.environmentIntensity = 0.62;
+    } else
+      for (const p of def.parts) {
+        const m = new T.Mesh(geometries[p.shape], material(p));
+        m.scale.set(p.w, p.d, p.l);
+        m.rotation.set(p.p, p.yaw, p.r, "YXZ");
+        m.userData.part = p;
+        body.add(m);
+      }
     if (def.optic) {
       const lens = new T.Mesh(geometries.glass, glass),
         [x, y, z] = def.sockets.optic;
@@ -272,20 +321,33 @@ export function create(api) {
     request();
   }
   function choose(k, c = api.data.active[k] || {}) {
+    enter = null;
     gun = k;
     mods = K.clean(k, c);
     q("select").value = k;
+    if (gun === "ak17mk2" && !range && zoom === 1) {
+      yaw = 1.4;
+      pitch = 0.076;
+    }
     if (!available(slot).length) slot = K.keys.find((s) => available(s).length);
     makeModel();
     refresh();
   }
-  const available = (s) => K.slots[s].filter((r) => K.allowed(gun, s, r[0]));
+  const available = (s) => K.options(gun, s).filter((r) => K.allowed(gun, s, r[0]));
   function refresh() {
     const xp = api.xp[gun] || 0,
       lv = level(),
       full = lv === 30;
     f("info").querySelector("small").textContent =
-      classes[K.types[gun]] + "   /   " + (range ? "Practice" : "Workbench");
+      classes[K.types[gun]] +
+      "   /   " +
+      (range ? "Practice" : "Workbench") +
+      (gun === "ak17mk2" && !joints ? (asset === null ? " · Basic" : " · Loading 3D…") : "");
+    d.dataset.forge = gun === "ak17mk2" ? "ak17" : "standard";
+    q('[data-do="legacy"]').textContent = gun === "ak17mk2" ? "Factory reset" : "Legacy";
+    q('[data-do="legacy"]').title =
+      gun === "ak17mk2" ? "Clear all five slots in preview" : "Restore original mod system for this weapon";
+    f("stage").dataset.model = joints ? "GLB" : "";
     q(".f-info strong").textContent = w().name;
     q(".f-info b").textContent = "LV " + lv;
     q("progress").value = full ? 100 : xp % 100;
@@ -300,7 +362,8 @@ export function create(api) {
             "<span>" +
             labels[s] +
             "<small>" +
-            (opt(s, mods[s])?.[1] || (s === "optic" && def.optic === "factory" ? "Factory scope" : "Standard")) +
+            (opt(s, mods[s])?.[1] ||
+              (s === "optic" && def.optic === "factory" ? "Factory scope" : "Standard")) +
             "</small></span>" +
             (mods[s] ? "<i></i>" : ""),
         ),
@@ -312,7 +375,15 @@ export function create(api) {
     f("info").dataset.live = ready && K.keys.every((s) => ready[s] === mods[s]) ? "Equipped" : "";
     f("stage").dataset.range = range ? "on" : "off";
     f("choices").innerHTML = [[null, "Standard", 1], ...available(slot)]
-      .map((o) => {
+      .map((o, index) => {
+        const tile =
+          gun === "ak17mk2" && index
+            ? '<i class="forgeTile" aria-hidden="true" style="background-position:' +
+              (index - 1) * 50 +
+              "% " +
+              ["optic", "muzzle", "under", "mag", "stock"].indexOf(slot) * 25 +
+              '%"></i>'
+            : "";
         let id = o[0],
           blocked = o[2] > lv,
           sel = (mods[slot] || null) === id;
@@ -321,7 +392,9 @@ export function create(api) {
           (id || "") +
           '" aria-pressed="' +
           sel +
-          '"><span>' +
+          '">' +
+          tile +
+          "<span>" +
           o[1] +
           "<small>" +
           (id ? effectText(o) : "Factory configuration") +
@@ -450,7 +523,8 @@ export function create(api) {
     if (reloadAt || ammo === cap()) return;
     const st = w().st;
     const time = st.shell ? st.shell[0] + st.shell[1] * (cap() - ammo) : ammo ? st.tactical : st.reload;
-    reloadAt = performance.now() + 1000 * stats.reload * time;
+    reloadMs = 1000 * stats.reload * time;
+    reloadAt = performance.now() + reloadMs;
     fire = false;
     pending = false;
     burst = 0;
@@ -473,7 +547,9 @@ export function create(api) {
       if (!--burst) nextShot = now + st.burst[1] * 1000;
     }
     const s =
-      (w().scope ? T.MathUtils.lerp(st.hip, st.base, aimMix) : st.base * T.MathUtils.lerp(1, st.ads, aimMix)) *
+      (w().scope
+        ? T.MathUtils.lerp(st.hip, st.base, aimMix)
+        : st.base * T.MathUtils.lerp(1, st.ads, aimMix)) *
       stats.acc *
       (aimMix < 0.5 ? stats.hip : 1);
     const v = Math.tan((view.fov * Math.PI) / 360);
@@ -575,24 +651,42 @@ export function create(api) {
           def.pistol ? 0.83 : 1.06,
           (def.muzzle + (def.pistol ? 0.095 : 0.44) + explode * 0.38) / (0.57 * camera.aspect * 0.84),
         ) / zoom;
-      rig.rotation.set(pitch, yaw, 0.045, "YXZ");
-      body.position.set(0, 0.035, (def.muzzle - (def.pistol ? 0.03 : 0.37)) / 2);
+      if (joints)
+        camera.position.z =
+          Math.max(0.91, (def.muzzle + 0.31 + explode * 0.41) / (0.57 * camera.aspect * 0.857)) / zoom;
+      rig.rotation.set(pitch, yaw, joints ? 0.023 : 0.045, "YXZ");
+      body.position.set(
+        0,
+        joints ? 0.052 : 0.035,
+        (def.muzzle - (joints ? 0.292 : def.pistol ? 0.03 : 0.37)) / 2,
+      );
+    }
+    const attach = enter && !range ? Math.max(0, 1 - (t - enter.t) / 300) : 0;
+    if (attach > 0) request();
+    else enter = null;
+    if (joints) {
+      const progress = range && reloadAt ? clamp(1 - (reloadAt - t) / reloadMs, 0, 1) : 0;
+      animate(asset, joints, progress, !ammo, range ? kick * 11 : 0);
+      if (range && !def.optic) body.position.y += 0.033 * aimMix;
     }
     for (const m of body.children) {
       const p = m.userData.part,
         off = offsets[p.slot];
-      m.position.set(p.x, p.y, p.z);
+      if (!joints || m.userData.part.joint === undefined) m.position.set(p.x, p.y, p.z);
+      else if (!["trigger", "bolt", "mag"].includes(p.joint)) m.position.set(0, 0, 0);
+      if (enter && p.slot === enter.s && off)
+        m.position.addScaledVector({ x: off[0], y: off[1], z: off[2] }, attach ** 3);
       if (p.bar !== undefined) m.visible = api.litSegment(p, range ? hits : 0);
       if (explode && off) m.position.addScaledVector({ x: off[0], y: off[1], z: off[2] }, explode);
-      if (range && p.joint === "mag" && reloadAt) m.position.y -= 0.1;
-      if (range && ["slide", "bolt", "pump"].includes(p.joint)) m.position.z += kick;
+      if (!joints && range && p.joint === "mag" && reloadAt) m.position.y -= 0.1;
+      if (!joints && range && ["slide", "bolt", "pump"].includes(p.joint)) m.position.z += kick;
     }
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
   function resetView() {
     pitch = 0.12;
-    yaw = 1.31;
+    yaw = gun === "ak17mk2" ? 1.4 : 1.31;
     zoom = 1;
     split = false;
     q('[data-do="split"]').setAttribute("aria-pressed", "false");
@@ -605,6 +699,7 @@ export function create(api) {
     if (b.hasAttribute("data-part")) {
       if (b.dataset.part) mods[slot] = b.dataset.part;
       else delete mods[slot];
+      enter = { s: slot, t: performance.now() };
       const y = f("choices").scrollTop;
       makeModel();
       refresh();
@@ -652,6 +747,11 @@ export function create(api) {
         f("choices").scrollTop = 0;
         break;
       case "legacy":
+        if (gun === "ak17mk2") {
+          choose(gun, {});
+          message("Factory preview · Equip build to apply");
+          break;
+        }
         if (api.change(cmd, selected, { gun })) {
           choose(gun);
           message("Original mods restored");
@@ -769,6 +869,10 @@ export function create(api) {
     d.close();
     body.clear();
     renderer.renderLists.dispose();
+    scene.environment = null;
+    env?.dispose();
+    env = null;
+    joints = null;
   }
   function status(t) {
     f("sync").textContent = t;

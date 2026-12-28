@@ -118,7 +118,7 @@ export function prepareMaterials(T,root){
  return root;
 }
 // Environment studio sederhana (langit terang, horizon abu, tanah coklat + 2 softbox) untuk pantulan metal & kaca
-function makeEnvScene(T){
+export function makeEnvScene(T){
  const scene=new T.Scene();
  const geo=new T.SphereGeometry(10,32,16), pos=geo.attributes.position, col=[];
  const sky=new T.Color(0.80,0.86,0.95), hor=new T.Color(0.55,0.56,0.58), gnd=new T.Color(0.24,0.21,0.18), c=new T.Color();
@@ -188,6 +188,28 @@ export function makeWeaponRuntime(T,finish){
  };
  // v5.17. Start only when a model is requested. One transfer at a time,
  // first-person before world models. Keep the built-in graphic until ready.
+ let akRuntime,akLoad,lastRenderer;
+ const ak565={
+   ready:()=>akRuntime?.status()==="ready",
+   prime(){
+    akLoad??=import('./src/render/ak565.mjs?v=565').then(mod=>{
+     akRuntime=mod.runtime(world,vm,data=>{
+       const warm=()=>{
+         if(!lastRenderer)return;
+         try{
+          ensureEnv(lastRenderer);
+          const mesh=new T.Mesh(data.parts.get('2:body').geometry,data.game);
+          const temp=new T.Scene();temp.add(mesh);
+          lastRenderer.compile(temp,new T.PerspectiveCamera(),vm);
+         }catch(err){console.warn('[AK17] Shader warmup skipped',err);}
+       };
+       (globalThis.requestIdleCallback||globalThis.setTimeout)(warm);
+     });
+     akRuntime.prime();
+    }).catch(e=>console.warn('[AK17] Procedural mode',e));
+   },
+   hold(...args){if(!akRuntime){this.prime();return false;}return akRuntime.hold(...args)}
+ };
  let config={items:{}}, loaderPromise=null, pending=false, primedId=null;
  const cache=new Map(), used=[0,0], pool=[[],[]], queue=[];
  let current=null, completed=0, failed=0;
@@ -242,6 +264,7 @@ export function makeWeaponRuntime(T,finish){
  }
  function prime(id){
   primedId=id;
+  if(id==="ak17mk2")return ak565.prime();
   const entry=config.items[id];
   if(entry)ready(entry.file,true);
  }
@@ -250,9 +273,9 @@ export function makeWeaponRuntime(T,finish){
   if(primedId)prime(primedId);
  }).catch(err=>console.warn('[Models] Default visuals retained:',err));
  return {
-  prime,
-  stats(){return {loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
-  begin(){for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
+  prime,ak565,
+  stats(){return {ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
+  begin(){akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
   hold(base,id,isPOV,ads){
    if(!Object.hasOwn(config.items,id))return false;
    const e=config.items[id], pose=isPOV?e.poses.pov:e.poses.world;
@@ -296,13 +319,14 @@ export function makeWeaponRuntime(T,finish){
   },
   // The native path reads the exact same pooled clones and ADS poses as WebGL.
   visitMeshes(pov,visit){
-   if(!used[pov?1:0])return;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov))return;
    const scene=pov?vm:world;
    scene.updateMatrixWorld(true);
    scene.traverseVisible(o=>{if(o.isMesh) visit(o);});
   },
   draw(renderer,camera,pov){
-   if(!used[pov?1:0])return;
+   lastRenderer=renderer;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov))return;
    ensureEnv(renderer);
    const old=renderer.autoClear,oldSort=renderer.sortObjects;
    renderer.autoClear=false;

@@ -109,6 +109,7 @@ const Smith556 = (() => {
       if (op === "equip") {
         const slot = K.types[k] === "pistol" ? "secondary" : "primary";
         data.active[k] = obj.mods;
+        if(k==="ak17mk2")Renderer.primeVisual?.(k);
         data.carried[slot] = LOADOUT[slot] = k;
         saveLoadout();
       } else data.presets[index] = obj;
@@ -123,7 +124,7 @@ const Smith556 = (() => {
     if (opening || studio?.active() || G.state === "play" || Net.room?.state === "playing") return;
     opening = true;
     try {
-      const module = await import("./studio556.mjs?v=55613");
+      const module = await import("./studio556.mjs?v=565");
       if (G.state === "play" || Net.room?.state === "playing") return;
       studio ??= module.create({
         K,

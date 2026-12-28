@@ -661,3 +661,18 @@
     linear-gradient(#161f26, #161f26) center/100% 1px no-repeat;
   mask-image: radial-gradient(circle, transparent 4px, #000 5px);
 }
+
+/* Individual tiles from the AK17 material atlas preview. */
+#forge556 .forgeTile {
+  display: block;
+  flex: none;
+  width: clamp(44px,4.3vw,75px);
+  aspect-ratio: 200/144;
+  background: url("../Assets/models/weapons/AK17-catalog.webp?v=565") no-repeat;
+  background-size: 300% 500%;
+  filter: drop-shadow(0 3px 3px #060e1780);
+}
+#forge556[data-forge="ak17"] .f-choices button { max-height: 74px; }
+#forge556[data-forge="ak17"] .f-choices [data-part=""] {max-height:48px}
+#forge556[data-forge="ak17"] .f-choices button > span {min-width:0;white-space:normal}
+@media(max-width:740px){#forge556 .forgeTile {display:none}}

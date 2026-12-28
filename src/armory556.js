@@ -11,6 +11,8 @@ const Kit556 = (() => {
   const types = Object.fromEntries(
     Object.entries(groups).flatMap(([c, ids]) => ids.split(" ").map((k) => [k, c])),
   );
+  // "ak17" is the historical AK-47 save key. Append to preserve existing catalog seeds.
+  types.ak17mk2 = "ar";
   const guns = Object.keys(types);
   const slots = {
     optic: [
@@ -65,11 +67,35 @@ const Kit556 = (() => {
       ["gold", "Mastery gold", 30],
     ],
   };
+  slots.optic.push(["prism", "Vanguard 3× Prism", 1, { ads: 1.1, speed: 0.985 }, 3]);
+  slots.under.push(["beam", "Tac-Laser Module", 1, { hip: 0.84, equip: 1.03 }]);
+  slots.mag.push(["drum", "50-Round Drum", 1, { mag: 50 / 30, reload: 1.27, speed: 0.92, ads: 1.09 }]);
+  const platform = {
+    optic: { dot: "V-100 Micro Red Dot", holo: "Apex Holo Sight", prism: "Vanguard 3× Prism" },
+    muzzle: { sil: "Hex Suppressor", brake: "Heavy Compensator", flash: "Energy Flash Hider" },
+    under: { angle: "Angled Foregrip", vertical: "Vertical Stubby Grip", beam: "Tac-Laser Module" },
+    mag: { fast: "Fast Reload Mag", ext: "Extended Energy Mag", drum: "50-Round Drum" },
+    stock: { light: "Lightweight Skeleton", heavy: "Heavy Recoil Stock", tac: "Folding CQB Stock" },
+  };
+  const catalog = Object.fromEntries(
+    Object.entries(platform).map(([s, labels]) => [
+      s,
+      Object.entries(labels).map(([id, name]) => [
+        id,
+        name,
+        1,
+        ...slots[s].find((v) => v[0] === id).slice(3),
+      ]),
+    ]),
+  );
+  const options = (k, s) => (k === "ak17mk2" ? catalog[s] || [] : slots[s]);
   const keys = Object.keys(slots),
     level = (x) => Math.min(30, 1 + Math.floor(Math.max(0, +x || 0) / 100));
   function allowed(k, s, v) {
     const c = types[k];
     if (!guns.includes(k)) return false;
+    if (k === "ak17mk2") return options(k, s).some((row) => row[0] === v);
+    if (["prism", "drum", "beam"].includes(v)) return false;
     if (s === "optic")
       return c === "sniper"
         ? ["scope", "variable", "acog"].includes(v)
@@ -78,7 +104,8 @@ const Kit556 = (() => {
           : v === "acog" || v === "variable"
             ? ["ar", "mg"].includes(c)
             : k !== "dualberettas";
-    if (s === "under" || s === "stock") return c !== "pistol" && !["p90", "famas", "aug", "sawedoff"].includes(k);
+    if (s === "under" || s === "stock")
+      return c !== "pistol" && !["p90", "famas", "aug", "sawedoff"].includes(k);
     if (s === "mag") return !["r8", "dbarrel", "sawedoff", "shotgun", "autoshotgun", "mag7"].includes(k);
     if (s === "muzzle") return !(["usp", "mp5", "m4a1s"].includes(k) || (c === "shotgun" && v === "sil"));
     if (s === "barrel") return k !== "r8" && k !== "dbarrel";
@@ -87,7 +114,7 @@ const Kit556 = (() => {
   function clean(k, raw, lv = 30) {
     let out = {};
     for (const slot of keys) {
-      const opt = slots[slot].find((o) => o[0] === raw?.[slot]);
+      const opt = options(k, slot).find((o) => o[0] === raw?.[slot]);
       if (opt && opt[2] <= lv && allowed(k, slot, opt[0])) out[slot] = opt[0];
     }
     return out;
@@ -159,6 +186,6 @@ const Kit556 = (() => {
     }
     return out;
   }
-  return { types, guns, keys, slots, allowed, level, clean, state, stats, reward };
+  return { types, guns, keys, slots, options, allowed, level, clean, state, stats, reward };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Kit556;

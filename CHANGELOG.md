@@ -3,6 +3,32 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.65 — Weapon performance (2026-12-28)
+
+- Share AK17 buffers, textures and animation tracks. Reuse actor rigs, prewarm the shader when possible, and scale model detail with distance and workload.
+- Compress the GLB in transit and cache its compressed response. Keep a procedural fallback for Classic WebGL 2 and failed loads.
+
+## v5.64 — Interactive Gunsmith (2026-12-28)
+
+- Show rendered AK17 catalog thumbnails, animated attachment changes, factory reset, exploded view and range preview.
+- Reuse the five preset slots, per-player storage and lobby-approved configurations. Test cloud persistence with a simulated database.
+
+## v5.63 — Weapon animation (2026-12-28)
+
+- Play the embedded fire and two reload tracks. Align the hands, muzzle and optics, animate weapon lowering and replicate the visual reload phase for other players.
+
+## v5.62 — Weapon surfaces (2026-12-28)
+
+- Add an embedded PBR atlas with normal, occlusion, roughness, metallic and emission channels. Use the existing glass and reticle pass for optics.
+
+## v5.61 — Five-slot Gunsmith (2026-12-28)
+
+- Provide 15 AK17 attachments and five factory options. Apply validated stat modifiers and support 3× zoom, a 50-round magazine and the underbarrel laser.
+
+## v5.60 — AK17 (2026-12-28)
+
+- Add the AK17 as its own rifle, keeping the AK-47, weapon XP, build keys and existing network indices intact.
+
 ## v5.59 — Advanced VFX (2026-12-23)
 
 - Anchor cyan mist, branching cracks and sparks to the planted Spike. Match pulses to the fuse and fade or discharge energy when the round ends.

@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.59 · Advanced VFX</title>
+    <title>Animal Strike · v5.65 · AK17 Gunsmith</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4455,10 +4455,10 @@
     <script src="./src/maps/rise.js?v=549"></script>
     <script src="./src/maps/icerush.js?v=55410"></script>
     <script src="./src/maps/mirage.js?v=5571"></script>
-    <link rel="stylesheet" href="./src/studio556.css?v=55613">
-    <script src="./src/armory556.js?v=55613"></script>
-    <script src="./src/smith556.js?v=55613"></script>
-    <script src="./src/arms555.js?v=55613-optic1"></script>
+    <link rel="stylesheet" href="./src/studio556.css?v=565">
+    <script src="./src/armory556.js?v=565"></script>
+    <script src="./src/smith556.js?v=565"></script>
+    <script src="./src/arms555.js?v=565"></script>
     <script src="./src/render/advanced559.js?v=559"></script>
     <script src="./src/render/combat554.js?v=559"></script>
     <script src="./src/play529.js?v=529"></script>
@@ -6350,7 +6350,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null;
-        import("./weapon-sync.mjs?v=533")
+        import("./weapon-sync.mjs?v=565")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if (primeId) syncedWeapons.prime(primeId);
@@ -7931,6 +7931,11 @@ void main(){
           selectExternalMap,
           primeVisual(id) { primeId = id; syncedWeapons?.prime(id); },
           modelStats() { return syncedWeapons?.stats() || null; },
+          readyAK565(){return syncedWeapons?.ak565.ready()||false;},
+          holdAK565(batch,base,pov,cfg,lod,anim,tacOff){
+            if(batch!==(pov?layers.viewmodel:layers.dynamic))return false;
+            return syncedWeapons?.ak565.hold(base,pov,cfg,lod,anim,tacOff);
+          },
           beginWeaponVisuals() { syncedWeapons?.begin(); },
           holdWeaponVisual(batch, matrix, id, ads) {
             if (gpuActive() && !syncedWeapons?.visitMeshes) return false;
@@ -8461,7 +8466,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.59"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.65"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -17392,6 +17397,21 @@ void main(){
             return [rand(-1, 1), rand(0.5, 0.85)];
         }
       }
+      // Separate entry, appended after legacy weapons so snapshots keep their old IDs.
+      {
+        const d=WEAPON_STATS.ak17mk2=JSON.parse(JSON.stringify(WEAPON_STATS.ak17));
+        WEAPONS.ak17mk2={...WEAPONS.ak17,name:"AK17",lh:-.36,adsY:-.077,
+          desc:"Modular rifle · five-slot Gunsmith · 3× prism compatible",
+          parts:WEAPONS.ak17.parts.map(p=>p.map(x=>x===C_WOOD?C_DARK:x))};
+        d.price=2950;
+        Object.assign(d.damage,{base:34,armorPen:.74,rangeMod:.975});
+        d.fire.rpm=625;
+        Object.assign(d.recoil,{v:.018,h:.009,pattern:"sLeft"});
+        Object.assign(d.ammo,{tactical:2.04,reload:2.4});
+        Object.assign(d.handling,{move:220/240,adsTime:.21,equip:.51});
+        applyWeaponStats("ak17mk2");
+        Object.assign(WEAPONS.ak17mk2.st,{cs:true,csSpeed:220,reward:300,tag:.45,rangeMod:.975,stomach:1.25});
+      }
       Smith556.init();
       const isGun = (w) => !!(w && w.st);
       const holdFire = (w) =>
@@ -17434,6 +17454,7 @@ void main(){
           "sg553",
           "aug",
           "scarh",
+          "ak17mk2",
           "mac10",
           "mp9",
           "mp7",
@@ -17691,6 +17712,7 @@ void main(){
         a.lastAttacker=null;
         if (a.isPlayer) G.blindT = 0;
         if (a.ai) a.ai.blindT = 0;
+        a.lower565=null;
         a.spawnTime = G.time;
         a.x = x;
         a.z = z;
@@ -18226,6 +18248,9 @@ void main(){
         if (a.cur === k || !WEAPONS[k] || a.zombie || a.planting || a.defusing)
           return;
         if (a.inv[k] && isThrow(k) && a.inv[k].mag <= 0) return;
+        if(a.isPlayer){
+          a.lower565=a.cur==="ak17mk2" ? {start:G.time,pose:{...a,adsK:0,ads:false,inspect555:null,reloadT:0,kick:0,flashT:0,switchT:0,lower565:null}}:null;
+        }
         a.prev = a.cur;
         a.cur = k;
         a.nextFire = Math.min(a.nextFire, G.time); // v3.6.1: the equip time (switchT) is the only delay
@@ -22431,8 +22456,23 @@ void main(){
             const x = s === 1 ? 0.01 : -0.012,
               z = s === 1 ? 0.02 : w.lh||0,
               offset = s === 1 ? 0.051 : -0.098;
-            box(team, offset, -0.197, z + 0.278, 0.112, 0.117, 0.207, 0.526, 0, 0, CLOTH);
-            put("limb", skin, (x + offset) * 0.5, -0.116, z + 0.139, 0.086, 0.211, 0.086, 2.098, 0, 0, coat);
+            if(a.cur==="ak17mk2"){
+              // Resolve the wrist in camera space so that rotating the inspected rifle
+              // does not rotate the player's sleeves out of their shoulders.
+              const hand=base,px=x+.019*s,pz=z+.077;
+              const wx=hand[12]+px*hand[0]-.081*hand[4]+pz*hand[8],
+                wy=hand[13]+px*hand[1]-.081*hand[5]+pz*hand[9],
+                wz=hand[14]+px*hand[2]-.081*hand[6]+pz*hand[10];
+              const ex=wx*.62+s*.118,ey=wy*.65-.148,ez=wz*.54-.054;
+              base=identity;
+              stroke(skin,wx,wy,wz,ex,ey,ez,.086,"limb",coat);
+              stroke(team,ex,ey,ez,.214*s,-.47,-.112,.119,"limb",CLOTH);
+              stroke(leather,ex,ey,ez,lerp(ex,wx,.12),lerp(ey,wy,.12),lerp(ez,wz,.12),.11,"limb",SATIN);
+              base=hand;
+            }else{
+              box(team, offset, -0.197, z + 0.278, 0.112, 0.117, 0.207, 0.526, 0, 0, CLOTH);
+              put("limb", skin, (x + offset) * 0.5, -0.116, z + 0.139, 0.086, 0.211, 0.086, 2.098, 0, 0, coat);
+            }
             box(leather, x + 0.019 * s, -0.081, z + 0.077, 0.107, 0.104, 0.062, 0.502);
             tab(armor, x + 0.021 * s, -0.076, z + 0.078, 0.113, 0.081, 0.042, 0.502);
             if(S.finish532){
@@ -23085,6 +23125,14 @@ void main(){
 
       // viewmodel (camera space)
       function drawViewModel(b, a, dt) {
+        if(a.lower565){
+          const elapsed=G.time-a.lower565.start;
+          if(elapsed>=0&&elapsed<.105&&a.switchT>0&&a.alive&&!a.zombie){
+            const old=a.lower565.pose;
+            old.switchDur=1;old.switchT=elapsed/.105;
+            a=old;
+          }else a.lower565=null;
+        }
         const w = WEAPONS[a.cur];
         if (!w || a.zombie) return;
         if (!Arms555.sight(a,w)&&w.scope && a.scoped && a.boltT <= 0 && (a.adsK || 0) > 0.75) return;
@@ -23331,7 +23379,7 @@ void main(){
           }
         }
         if (a.flashT > 0 && !meleeLike(w)) {
-          const mz = Arms555.enabled(a,w)?-Arms555.spec(a.cur,Arms555.mod(a)||{},Arms555.quality()).muzzle:
+          const mz = Arms555.enabled(a,w)?-Arms555.modelOf(a).muzzle:
               WEAPONS[a.cur].cls === "sniper"
                 ? -1.0
                 : WEAPONS[a.cur].shoulder
@@ -23342,7 +23390,7 @@ void main(){
                         WEAPONS[a.cur].cls === "pistol"
                       ? -0.45
                       : -0.78,
-            my = WEAPONS[a.cur].shoulder ? 0.09 : 0.035;
+            my = a.cur==="ak17mk2"&&Renderer.readyAK565?.() ? .002 : WEAPONS[a.cur].shoulder ? 0.09 : 0.035;
           if(S.vfx533){
             const fade=clamp(a.flashT/.06,0,1), power=Combat554.scale(w,a.cur)*Arms555.power(a);
             const size=.237*power*(.46+.54*fade)*(1-.54*ak);
@@ -25807,6 +25855,7 @@ void main(){
         return b;
       }
       function startMatch() {
+        if(LOADOUT.primary==="ak17mk2")Renderer.primeVisual?.(LOADOUT.primary);
         if (!mapModeOk(G.mapIdx, G.mode)) G.mapIdx = randomModeMap(G.mode);
         try {
           Cloud.offStart(); // v5.9.3
@@ -30335,7 +30384,7 @@ void main(){
             return `<span class="${better ? "up" : "dn"}">${t}</span>`;
           };
           const modsOn = cfg556 ? Kit556.keys.flatMap(s=>{
-            const opt=Kit556.slots[s].find(o=>o[0]===cfg556[s]);
+            const opt=Kit556.options(k,s).find(o=>o[0]===cfg556[s]);
             return opt?[{name:opt[1],icon:"•"}]:[];
           }) : WMOD_SLOTS.map((m) => WMODS[m][EQ[m]]).filter(
             (m) => m && m.icon !== "➖",
@@ -31635,6 +31684,14 @@ void main(){
           !!(a.proxy && Net.meta[a.id] && Net.meta[a.id].netId)
         );
       }
+      // Bits 13–20 carry the AK17 visual reload phase only. Existing flags,
+      // inventory, reload timers and the actor packet length stay unchanged.
+      function reload565(a) {
+        if(a.cur!=="ak17mk2"||!(a.reloadT>0))return 0;
+        if(a.remote||a.proxy)return (a.phase565||0)&255;
+        const t=clamp(1-a.reloadT/(a.reloadDur||1),0,1);
+        return (a.inv?.ak17mk2?.mag===0?128:0)|Math.round(127*t);
+      }
       function aflags(a) {
         return (
           (a.alive ? 1 : 0) |
@@ -31649,7 +31706,7 @@ void main(){
           (a.hurtT > 0 ? 512 : 0) |
           (a.boss ? 1024 : 0) |
           (a.tacOff ? 0 : 2048) | // v4.8 flashlight / laser on
-          (a.clone ? 4096 : 0)
+          (a.clone ? 4096 : 0) | (reload565(a)<<13)
         );
       }
 
@@ -33237,6 +33294,7 @@ void main(){
               a.scoped = d.sc ? 1 : 0;
               a.ads = !!d.ad;
               a.reloadT = d.rl ? 1 : 0;
+              a.phase565=d.rl && d.w==="ak17mk2" ? (d.r565|0)&255 : 0;
               a.tacOff = d.tl === 0;
               if (
                 WEAPONS[d.w] &&
@@ -33782,6 +33840,7 @@ void main(){
           a.vaultPose=clamp(e[35]|0,0,100);
           a.persona520=clamp(e[36]|0,0,4);
           a.reloadT = f & 128 ? 1 : 0;
+          a.phase565=(f>>>13)&255;
           if (f & 512) a.hurtT = Math.max(a.hurtT, 0.1);
           const wk = WKEYS[e[7]];
           if (wk) a.cur = wk;
@@ -34033,6 +34092,7 @@ void main(){
             ad: P.ads ? 1 : 0,
             w: P.cur,
             rl: P.reloadT > 0 ? 1 : 0,
+            r565:P.cur==="ak17mk2" && P.reloadT>0 ? reload565(P) : undefined,
             tl: P.tacOff ? 0 : 1,
             sq: P.spawnSeq,
           });
@@ -40732,6 +40792,12 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.65",title:"Weapon performance",date:"2026-12-28",items:["Shared AK17 texture atlas, pooled weapon rigs, preloading and distance detail."]},
+        {v:"5.64",title:"Gunsmith workbench",date:"2026-12-28",items:["Rotate, zoom and split the AK17. Try a build on the range, reset factory parts or equip and save a preset."]},
+        {v:"5.63",title:"Weapon motion",date:"2026-12-28",items:["Animated trigger, bolt, grip and two reload sequences. Press I to inspect."]},
+        {v:"5.62",title:"Forge materials",date:"2026-12-28",items:["Brushed metal, polymer, grip texture, etched markings and coated optic glass."]},
+        {v:"5.61",title:"Modular Gunsmith",date:"2026-12-28",items:["15 AK17 modules across five slots. All are available from level 1."]},
+        {v:"5.60",title:"AK17",date:"2026-12-28",items:["New rifle alongside the AK-47. Your AK-47 builds and XP are retained."]},
         {v:"5.59",title:"Advanced VFX",date:"2026-12-23",items:[
           "The Spike vents blue mist through four glowing floor fissures. Its glow accelerates as the fuse runs down.",
           "Fire, laser strikes, impacts and blasts share the new light and particle effects.",
@@ -43207,7 +43273,7 @@ void main(){
         list: [],
         of(a) {
           const cfg=a&&!a.zombie&&Arms555.mod(a);
-          if(cfg)return cfg.laser?"laser":cfg.light?"flashlight":"none";
+          if(cfg)return cfg.laser||cfg.under==="beam"?"laser":cfg.light?"flashlight":"none";
           return (a && !a.zombie && a.eq && a.eq.tactical) || "none";
         },
         visible(a) {
@@ -45007,7 +45073,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.59-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.65-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45066,7 +45132,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.59]', type, e);
+            console.warn('[AnimalStrike v5.65]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -45122,7 +45188,7 @@ void main(){
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.59', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.65', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

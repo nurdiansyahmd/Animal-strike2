@@ -17,13 +17,15 @@ const Arms555 = (() => {
     wood = [0.51, 0.225, 0.086],
     tan = [0.56, 0.46, 0.315],
     teal = [0.092, 0.75, 0.69];
-  const lenses = { dot: 1, reflex: 1, holo: 1, acog: 4, scope: 8, variable: 6, factory: 1 };
+  const mk = "ak17mk2";
+  const lenses = { prism: 3, dot: 1, reflex: 1, holo: 1, acog: 4, scope: 8, variable: 6, factory: 1 };
   // Visual dimensions in the shared weapon space. Radius and depth are
   // independent of magnification and of the current mesh detail setting.
   const optics = {
     reflex: { radius: 0.022, depth: 0.028, pistolRadius: 0.0185 },
     dot: { radius: 0.024, depth: 0.035, pistolRadius: 0.02 },
     holo: { radius: 0.027, depth: 0.041, pistolRadius: 0.022 },
+    prism: { radius: 0.02856, depth: 0.111 },
     acog: { radius: 0.03, depth: 0.101 },
     variable: { radius: 0.031, depth: 0.128 },
     scope: { radius: 0.032, depth: 0.144 },
@@ -41,7 +43,7 @@ const Arms555 = (() => {
       mid = lod > 0,
       ak = key === "ak17",
       bull = ["aug", "p90", "famas"].includes(key),
-      drum = mg || key === "bizon",
+      drum = c.mag === "drum" || mg || key === "bizon",
       pump = ["shotgun", "sawedoff"].includes(key);
     const rev = key === "r8",
       short = key === "sawedoff",
@@ -49,6 +51,7 @@ const Arms555 = (() => {
       optic = c.optic || (sn ? "factory" : null);
     // Silhouette differences are local to the weapon. They never affect actor hitboxes.
     const extension = {
+      ak17mk2: -0.036,
       m4a1: 0.02,
       m4a1s: -0.06,
       scarh: 0.052,
@@ -113,7 +116,8 @@ const Arms555 = (() => {
               : seed % 3 === 0
                 ? [0.21, 0.25, 0.266]
                 : gun;
-    const panels = ak || key === "svd" || key === "dbarrel" || short ? wood : c.cosmetic === "polar" ? gun : rub;
+    const panels =
+      ak || key === "svd" || key === "dbarrel" || short ? wood : c.cosmetic === "polar" ? gun : rub;
     let joint = "",
       slot = "body";
     function box(
@@ -132,7 +136,8 @@ const Arms555 = (() => {
     ) {
       all.push({ x, y, z, w, d, l, col, p, r, shape, mat, yaw, joint, slot });
     }
-    const pad = (x, y, z, w, d, l, col, p = 0, r = 0) => box(x, y, z, w, d, l, col, p, r, mid ? "pad" : "box");
+    const pad = (x, y, z, w, d, l, col, p = 0, r = 0) =>
+      box(x, y, z, w, d, l, col, p, r, mid ? "pad" : "box");
     const pipe = (x, y, z, d, l, col) => box(x, y, z, d, l, d, col, Math.PI / 2, 0, "cyl");
     const stud = (x, y, z, d, col) => box(x, y, z, d, 0.005, d, col, 0, Math.PI / 2, "cyl");
     const profile = optics[optic] || optics.dot;
@@ -153,7 +158,8 @@ const Arms555 = (() => {
     };
     if (!pistol) {
       slot = "stock";
-      const end = c.stock === "light" ? 0.292 : c.stock === "heavy" ? 0.406 : short ? 0.126 : bull ? 0.32 : 0.364;
+      const end =
+        c.stock === "light" ? 0.292 : c.stock === "heavy" ? 0.406 : short ? 0.126 : bull ? 0.32 : 0.364;
       if (!short) {
         pipe(0, 0.014, end * 0.47, 0.041, end * 0.86, gun);
         const depth = end * (bull ? 0.92 : ak ? 0.87 : 0.49);
@@ -245,7 +251,8 @@ const Arms555 = (() => {
         }
         if (mg) {
           pad(0, 0.019, -0.131, 0.108, 0.112, 0.22, paint);
-          for (let i = 0; i < 6; i++) pipe(-0.078, -0.02 - i * 0.015, -0.138, 0.014, 0.092, i % 2 ? bronze : gun);
+          for (let i = 0; i < 6; i++)
+            pipe(-0.078, -0.02 - i * 0.015, -0.138, 0.014, 0.092, i % 2 ? bronze : gun);
           pad(-0.059, -0.052, -0.145, 0.051, 0.127, 0.119, ink);
         }
         if (key === "p90") {
@@ -272,7 +279,15 @@ const Arms555 = (() => {
         pad(0, 0.042, -0.161, 0.039, 0.032, 0.146, gun);
       } else {
         joint = "slide";
-        pad(0, 0.044, -(tube - 0.075) * 0.5, width * 0.98, 0.051, tube + 0.055, key === "deagle" ? steel : paint);
+        pad(
+          0,
+          0.044,
+          -(tube - 0.075) * 0.5,
+          width * 0.98,
+          0.051,
+          tube + 0.055,
+          key === "deagle" ? steel : paint,
+        );
         if (mid)
           for (let j = 0; j < 7; j++)
             for (let s of [-1, 1]) box(s * 0.027, 0.043, 0.028 - j * 0.008, 0.003, 0.035, 0.004, black, 0.23);
@@ -350,7 +365,11 @@ const Arms555 = (() => {
         pipe(0, 0.036, -tube - (ml * (j + 0.5)) / 4, md + 0.002, 0.006, c.muzzle === "brake" ? black : gun);
     pipe(0, 0.036, -tube - ml - 0.001, md * 0.64, 0.003, black);
     slot = "under";
-    if (c.under) {
+    if (c.under === "beam") {
+      pipe(0, -0.065, -0.368, 0.043, 0.113, ink);
+      pipe(0, -0.065, -0.425, 0.026, 0.005, [1, 0.19, 0.03]);
+      all.at(-1).mat = "lit";
+    } else if (c.under) {
       pad(0, -0.016, -fore + 0.068, 0.055, 0.026, 0.117, gun);
       pad(
         0,
@@ -364,7 +383,16 @@ const Arms555 = (() => {
       );
       if (mid)
         for (let i = 0; i < 6; i++)
-          box(0, -0.043 - 0.012 * i, -fore + 0.064, 0.047, 0.004, 0.048, ink, c.under === "angle" ? -0.72 : 0);
+          box(
+            0,
+            -0.043 - 0.012 * i,
+            -fore + 0.064,
+            0.047,
+            0.004,
+            0.048,
+            ink,
+            c.under === "angle" ? -0.72 : 0,
+          );
     }
     for (const s of ["light", "laser"])
       if (c[s]) {
@@ -391,7 +419,7 @@ const Arms555 = (() => {
     if (optic) {
       slot = "optic";
       const [, y, z] = sockets.optic;
-      const tubeSight = ["factory", "variable", "acog", "scope"].includes(optic);
+      const tubeSight = ["factory", "variable", "acog", "scope", "prism"].includes(optic);
       const length = profile.depth * (pistol ? 0.84 : 1);
       const wall = rad * 0.18,
         radius = rad + wall / 2;
@@ -478,9 +506,39 @@ const Arms555 = (() => {
     if (c.cosmetic === "sticker") {
       box(-width * 0.5 - 0.009, 0.013, -0.13, 0.007, 0.039, 0.066, black);
       for (let i = 0; i < 3; i++)
-        box(-width * 0.5 - 0.014, 0.013, -0.146 + i * 0.016, 0.004, 0.021, 0.007, bronze, 0.34, 0, "box", "lit");
+        box(
+          -width * 0.5 - 0.014,
+          0.013,
+          -0.146 + i * 0.016,
+          0.004,
+          0.021,
+          0.007,
+          bronze,
+          0.34,
+          0,
+          "box",
+          "lit",
+        );
     }
-    return { parts: all, sockets, optic, rad, muzzle: tube + ml, pistol, side, rev, pump };
+    const result = { parts: all, sockets, optic, rad, muzzle: tube + ml, pistol, side, rev, pump };
+    if (key === mk) {
+      const mz = { sil: 0.871, flash: 0.798, brake: 0.797 }[c.muzzle] || 0.712;
+      const rz = { prism: 0.036, holo: 0.09, dot: 0.095 }[optic] || 0.112;
+      result.forge = {
+        ...result,
+        rad: ({ prism: 51, holo: 47, dot: 42 }[optic] || 42) * 0.00056,
+        muzzle: mz,
+        sockets: {
+          ...sockets,
+          optic: [0, 0.1064, -rz],
+          muzzle: [0, 0.00224, -mz],
+          mag: [0, -0.095, -0.161],
+          under: [0, -0.052, c.under === "angle" ? -0.38 : -0.364],
+          stock: [0, -0.016, 0.054],
+        },
+      };
+    }
+    return result;
   }
   function quality() {
     return S.detail555 === "low" ? 0 : S.detail555 === "high" ? 2 : Math.max(0, 2 - Perf549.stage());
@@ -501,7 +559,7 @@ const Arms555 = (() => {
       !a.zombie &&
       K.guns.includes(a.cur) &&
       !a.ghost &&
-      (S.detail555 !== "original" || Smith556.config(a, w))
+      (a.cur === mk || S.detail555 !== "original" || Smith556.config(a, w))
     );
   }
   function inspect(a) {
@@ -569,10 +627,13 @@ const Arms555 = (() => {
     }
     return 0;
   }
+  function modelOf(a) {
+    const m = spec(a.cur, mod(a) || empty, quality());
+    return m.forge && Renderer.readyAK565?.() ? m.forge : m;
+  }
   function pose(a, w, ak, dt, x, y, z, yaw, pitch, roll) {
     if (!enabled(a, w)) return false;
-    const c = Smith556.config(a, w) || empty,
-      model = spec(a.cur, c, quality());
+    const model = modelOf(a);
     const i = inspecting(a),
       breathe = S.wSway === false ? 0 : Math.sin(G.time * 2.32) * 0.0023;
     x -= i * 0.159;
@@ -581,6 +642,22 @@ const Arms555 = (() => {
     yaw += i * (0.99 + 0.3 * Math.sin(G.time * 3));
     roll += i * 0.36;
     pitch += i * 0.12;
+    if (a.cur === mk) {
+      // Keep the stock clear of the camera in hip fire and show the action on reload.
+      const pull = a.reloadT ? Math.sin(Math.PI * clamp(a.reloadT / (a.reloadDur || 1), 0, 1)) : 0;
+      y += 0.025 * (1 - ak) + pull * 0.105;
+      z -= 0.034 * (1 - ak) + 0.1 * pull;
+      yaw += 0.072 * (1 - ak) + 0.21 * pull;
+      roll -= 0.045 * (1 - ak);
+      if (!model.optic && Renderer.readyAK565?.()) {
+        const lock = 1 - ak;
+        x *= lock;
+        y = y * lock - 0.0712 * ak;
+        yaw *= lock;
+        roll *= lock;
+        pitch *= lock;
+      }
+    }
     if (model.optic) {
       const k = ak * ak * (3 - 2 * ak),
         lock = 1 - k;
@@ -595,14 +672,38 @@ const Arms555 = (() => {
     return true;
   }
   function cycle(a, w) {
-    const t = a.reloadT > 0 ? clamp(1 - a.reloadT / (a.reloadDur || 1), 0, 1) : 0;
+    const peer = a.cur === mk && (a.remote || a.proxy);
+    const t =
+      a.reloadT > 0
+        ? peer
+          ? ((a.phase565 || 0) & 127) / 127
+          : clamp(1 - a.reloadT / (a.reloadDur || 1), 0, 1)
+        : 0;
     const take = Math.sin(Math.PI * clamp((t - 0.12) / 0.64, 0, 1)) ** 2;
     const charge = Math.sin(Math.PI * clamp((t - 0.68) / 0.3, 0, 1)) ** 2;
     const bolt = Math.sin(Math.PI * clamp((a.boltT || 0) / (w.st.bolt || 60 / w.rpm), 0, 1));
     const locked = a.inv?.[a.cur]?.mag === 0 && (!t || t < 0.78);
+    const dry = peer ? !!(a.phase565 & 128) : a.inv?.[a.cur]?.mag === 0;
+    // Match the phase of the embedded reload tracks even at non-default reload speeds.
+    const sec = t * (dry ? 2.4 : 2.04),
+      grab = dry ? 0.32 : 0.26,
+      outAt = dry ? 0.97 : 0.84,
+      seat = dry ? 1.34 : 1.15,
+      end = dry ? 1.79 : 1.65;
+    const slide565 =
+      sec <= grab
+        ? 0
+        : sec < outAt
+          ? (sec - grab) / (outAt - grab)
+          : sec < seat
+            ? 1 - (0.15 * (sec - outAt)) / (seat - outAt)
+            : 0.85 * clamp((end - sec) / (end - seat), 0, 1);
     return {
-      take,
-      charge,
+      progress: t,
+      empty: dry,
+      fire: a.kick || 0,
+      take: a.cur === mk ? slide565 : take,
+      charge: a.cur === mk ? (dry ? charge : 0) : charge,
       action: Math.max(charge, bolt, a.kick || 0),
       slide: Math.max(charge, a.kick || 0, locked ? 1 : 0),
     };
@@ -611,7 +712,8 @@ const Arms555 = (() => {
   function litSegment(part, kills) {
     const value = Math.min(99, kills || 0);
     return (
-      part.bar === undefined || !!(digitBits[part.digit ? value % 10 : Math.floor(value / 10)] & (1 << part.bar))
+      part.bar === undefined ||
+      !!(digitBits[part.digit ? value % 10 : Math.floor(value / 10)] & (1 << part.bar))
     );
   }
   function draw(b, base, a, pov) {
@@ -620,45 +722,55 @@ const Arms555 = (() => {
     if (!enabled(a, w)) return false;
     const c = Smith556.config(a, w) || empty;
     const d = pov ? 0 : Math.hypot(a.x - (G.camPos?.[0] || 0), a.z - (G.camPos?.[2] || 0));
-    if (!pov && d > 26) return false;
+    if (!pov && d > 26 && k !== mk) return false;
     const lod = pov ? quality() : d < 9 && quality() > 0 ? 1 : 0;
-    const model = spec(k, c, lod),
+    const basic = spec(k, c, lod),
       anim = cycle(a, w);
+    const glb =
+      k === mk &&
+      (pov || (d < 16 && quality() > 0)) &&
+      Renderer.holdAK565?.(b, base, pov, c, pov && lod === 2 ? 2 : 1, anim, a.tacOff);
+    const model = glb ? basic.forge : basic;
     const skin = a.eq?.skin,
       sk = skin && skin !== "none" && c.cosmetic !== "gold" && c.cosmetic !== "polar";
     const t = G.time;
-    for (let hand = 0; hand <= (model.side ? 1 : 0); hand++) {
-      let j = 0;
-      for (const part of model.parts) {
-        let { x, y, z, p, r, yaw, col, shape, joint, mat } = part;
-        if (hand) x -= 0.33;
-        if (joint === "slide") z += 0.047 * anim.slide;
-        if (joint === "bolt" || joint === "pump") z += 0.075 * anim.action;
-        if (joint === "mag") {
-          y -= anim.take * 0.232;
-          x -= anim.take * 0.046;
-          r += anim.take * 0.22;
+    if (!glb)
+      for (let hand = 0; hand <= (model.side ? 1 : 0); hand++) {
+        let j = 0;
+        for (const part of model.parts) {
+          let { x, y, z, p, r, yaw, col, shape, joint, mat } = part;
+          if (hand) x -= 0.33;
+          if (joint === "slide") z += 0.047 * anim.slide;
+          if (joint === "bolt" || joint === "pump") z += 0.075 * anim.action;
+          if (joint === "mag") {
+            y -= anim.take * 0.232;
+            x -= anim.take * 0.046;
+            r += anim.take * 0.22;
+          }
+          if (joint === "trigger") p -= 0.46 * (a.kick || 0);
+          if (joint === "charm") {
+            p += 0.34 * Math.sin(t * 6);
+            z += 0.011 * Math.sin(t * 6);
+          }
+          if (sk && mat !== "lit" && (mat === "paint" || mat === "wood")) col = skinCol(skin, col, j);
+          if (
+            mat === "lit" &&
+            ((a.tacOff &&
+              (part.slot === "light" ||
+                part.slot === "laser" ||
+                (part.slot === "under" && c.under === "beam"))) ||
+              !litSegment(part, a.kills))
+          ) {
+            col = ink;
+            mat = "rubber";
+          }
+          mTRS(local, x, y, z, yaw, p, r, part.w, part.d, part.l);
+          mMul(out, base, local);
+          if (b.shape && shape !== "box") b.shape(shape, out, ...col, finish[mat]);
+          else b.pushM(out, ...col, finish[mat]);
+          j++;
         }
-        if (joint === "trigger") p -= 0.46 * (a.kick || 0);
-        if (joint === "charm") {
-          p += 0.34 * Math.sin(t * 6);
-          z += 0.011 * Math.sin(t * 6);
-        }
-        if (sk && mat !== "lit" && (mat === "paint" || mat === "wood")) col = skinCol(skin, col, j);
-        if (
-          mat === "lit" &&
-          ((a.tacOff && (part.slot === "light" || part.slot === "laser")) || !litSegment(part, a.kills))
-        ) {
-          col = ink;
-          mat = "rubber";
-        }
-        mTRS(local, x, y, z, yaw, p, r, part.w, part.d, part.l);
-        mMul(out, base, local);
-        if (b.shape && shape !== "box") b.shape(shape, out, ...col, finish[mat]);
-        else b.pushM(out, ...col, finish[mat]);
-        j++;
       }
-    }
     if (pov && model.optic) {
       const [x, y, z] = model.sockets.optic;
       const mode =
@@ -691,18 +803,23 @@ const Arms555 = (() => {
   }
   function hand(a, w, s) {
     const cfg = mod(a) || empty,
-      model = spec(a.cur, cfg, quality());
+      model = modelOf(a);
     if (s === 1) return _B;
     const motion = cycle(a, w),
       t = motion.take,
       u = motion.charge;
-    const target = cfg.under ? model.sockets.under[2] : w.lh || -0.02;
+    const grip = cfg.under && cfg.under !== "beam";
+    const target = grip ? model.sockets.under[2] : w.lh || -0.02;
     const mag = model.sockets.mag;
-    const z = lerp(lerp(target, mag[2], Math.sqrt(t)), model.pistol ? 0.02 : -0.024, u);
+    const contact =
+      a.cur === mk && a.reloadT ? Math.min(1, motion.progress * 8, (1 - motion.progress) * 5) : Math.sqrt(t);
+    const z = lerp(lerp(target, mag[2], contact), model.pistol ? 0.02 : -0.024, u);
     mTRS(
       local,
       -0.031 * t + (model.pistol ? -0.04 : 0),
-      -0.175 * t + 0.059 * u - (cfg.under ? 0.048 : 0),
+      (a.cur === mk ? -0.232 * t - 0.057 * contact : -0.175 * t) +
+        0.059 * u -
+        (grip ? (cfg.under === "angle" ? 0.025 : 0.048) * (1 - contact) : 0),
       z - (w.lh || 0) + (model.pump ? 0.074 * motion.action : 0),
       0.14 * t,
       0.17 * t,
@@ -718,6 +835,7 @@ const Arms555 = (() => {
     build,
     spec,
     litSegment,
+    modelOf,
     power: (a) => (mod(a)?.muzzle === "sil" ? 0.24 : mod(a)?.muzzle === "flash" ? 0.43 : 1),
     mod,
     draw,
