@@ -67,11 +67,26 @@ const Kit556 = (() => {
       ["gold", "Mastery gold", 30],
     ],
   };
-  slots.optic.push(["prism", "Vanguard 3× Prism", 1, { ads: 1.1, speed: 0.985 }, 3]);
+  slots.optic.push(
+    ["prism", "Vanguard Prism 3.5×", 1, { ads: 1.1, speed: 0.985 }, 3.5],
+    ["flip", "Hybrid Flip 1× / 4×", 1, { ads: 1.15, speed: 0.97 }, 4],
+    ["longscope", "High-Power 6–10×", 1, { ads: 1.22, speed: 0.95 }, 6],
+  );
+  // The player and the preview use separate zoom state for every adjustable optic.
+  function power(id, value) {
+    if (id === "flip") return value === 1 ? 1 : 4;
+    const min = id === "longscope" ? 6 : 1;
+    const max = id === "longscope" ? 10 : 6;
+    return Math.min(max, Math.max(min, Math.round(value || (min === 6 ? 6 : 3))));
+  }
+  function scrollPower(id, value, delta) {
+    if (id === "flip" && delta) return delta > 0 ? 1 : 4;
+    return power(id, Math.max(1, power(id, value) - Math.sign(delta)));
+  }
   slots.under.push(["beam", "Tac-Laser Module", 1, { hip: 0.84, equip: 1.03 }]);
   slots.mag.push(["drum", "50-Round Drum", 1, { mag: 50 / 30, reload: 1.27, speed: 0.92, ads: 1.09 }]);
   const platform = {
-    optic: { dot: "V-100 Micro Red Dot", holo: "Apex Holo Sight", prism: "Vanguard 3× Prism" },
+    optic: { dot: "V-100 Micro Red Dot", holo: "Apex Holo Sight", prism: "Vanguard Prism 3.5×", flip: "Hybrid Flip 1× / 4×", longscope: "High-Power 6–10×" },
     muzzle: { sil: "Hex Suppressor", brake: "Heavy Compensator", flash: "Energy Flash Hider" },
     under: { angle: "Angled Foregrip", vertical: "Vertical Stubby Grip", beam: "Tac-Laser Module" },
     mag: { fast: "Fast Reload Mag", ext: "Extended Energy Mag", drum: "50-Round Drum" },
@@ -95,7 +110,7 @@ const Kit556 = (() => {
     const c = types[k];
     if (!guns.includes(k)) return false;
     if (k === "ak17mk2") return options(k, s).some((row) => row[0] === v);
-    if (["prism", "drum", "beam"].includes(v)) return false;
+    if (["prism", "flip", "longscope", "drum", "beam"].includes(v)) return false;
     if (s === "optic")
       return c === "sniper"
         ? ["scope", "variable", "acog"].includes(v)
@@ -186,6 +201,6 @@ const Kit556 = (() => {
     }
     return out;
   }
-  return { types, guns, keys, slots, options, allowed, level, clean, state, stats, reward };
+  return { power, scrollPower, types, guns, keys, slots, options, allowed, level, clean, state, stats, reward };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Kit556;

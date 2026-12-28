@@ -1,7 +1,7 @@
 import * as T from "../vendor/three.module.js";
 
-import { loadAK, assemble, animate } from "./render/ak565.mjs?v=565";
-import { makeEnvScene } from "../weapon-sync.mjs?v=565";
+import { loadAK, assemble, animate, pupil, fold, displayLens } from "./render/ak565.mjs?v=5651";
+import { makeEnvScene } from "../weapon-sync.mjs?v=5651";
 const labels = {
   optic: "Optic",
   muzzle: "Muzzle",
@@ -241,7 +241,7 @@ export function create(api) {
     sideKick = 0,
     az = 0,
     el = 0,
-    mag = 3,
+    mag = 3, hinge = 0,
     hitAt = 0;
   const w = () => api.w[gun],
     level = () => K.level(api.xp[gun]),
@@ -309,14 +309,23 @@ export function create(api) {
         body.add(m);
       }
     if (def.optic) {
-      const lens = new T.Mesh(geometries.glass, glass),
+      const lens = joints ? displayLens(def.optic) : new T.Mesh(geometries.glass, glass),
         [x, y, z] = def.sockets.optic;
-      lens.scale.setScalar(def.rad);
-      lens.userData.part = { x, y, z: z - 0.003, slot: "optic" };
+      lens.scale.set(def.rad, def.radY || def.rad, 1);
+      lens.userData.part = { x, y, z: joints ? z : z - 0.003, slot: "optic", hinged: !!(joints && def.front) };
       body.add(lens);
+      if (joints && def.front) {
+        const pane = displayLens("dot");
+        pane.scale.set(.0196,.01792,1);
+        pane.userData.part = { x:0, y, z:def.front[2], slot:"optic", forward:true };
+        body.add(pane);
+      }
     }
     stats = K.stats(mods);
-    mag = 3;
+    mag = K.power(mods.optic);
+    hinge = 0;
+    q(".f-targets small").textContent = ["flip", "longscope", "variable"].includes(mods.optic)
+      ? "Wheel to zoom  ·  LMB fire  ·  RMB scope" : "Move to aim  ·  LMB fire  ·  RMB scope";
     if (range) resetRange();
     request();
   }
@@ -363,7 +372,7 @@ export function create(api) {
             labels[s] +
             "<small>" +
             (opt(s, mods[s])?.[1] ||
-              (s === "optic" && def.optic === "factory" ? "Factory scope" : "Standard")) +
+              (s === "optic" && def.optic === "factory" ? "Factory scope" : s === "optic" && gun === "ak17mk2" ? "Iron Sights" : "Standard")) +
             "</small></span>" +
             (mods[s] ? "<i></i>" : ""),
         ),
@@ -374,16 +383,13 @@ export function create(api) {
     const ready = api.data.active[gun];
     f("info").dataset.live = ready && K.keys.every((s) => ready[s] === mods[s]) ? "Equipped" : "";
     f("stage").dataset.range = range ? "on" : "off";
-    f("choices").innerHTML = [[null, "Standard", 1], ...available(slot)]
+    f("choices").innerHTML = [[null, slot === "optic" && gun === "ak17mk2" ? "Iron Sights" : "Standard", 1], ...available(slot)]
       .map((o, index) => {
-        const tile =
-          gun === "ak17mk2" && index
-            ? '<i class="forgeTile" aria-hidden="true" style="background-position:' +
-              (index - 1) * 50 +
-              "% " +
-              ["optic", "muzzle", "under", "mag", "stock"].indexOf(slot) * 25 +
-              '%"></i>'
-            : "";
+        const cell = slot === "optic" ? [17,0,1,2,15,16][index]
+          : ["optic","muzzle","under","mag","stock"].indexOf(slot)*3 + index-1;
+        const tile = gun === "ak17mk2" && (index || slot === "optic")
+          ? '<i class="forgeTile" aria-hidden="true" style="background-position:' +
+            (cell%3)*50 + '% ' + Math.floor(cell/3)*20 + '%"></i>' : "";
         let id = o[0],
           blocked = o[2] > lv,
           sel = (mods[slot] || null) === id;
@@ -608,7 +614,7 @@ export function create(api) {
       );
       kick *= Math.exp(-dt * 10);
       sideKick *= Math.exp(-dt * 9);
-      const power = mods.optic === "variable" ? mag : opt("optic", mods.optic)?.[4] || w().st.zoom[0] || 1.12;
+      const power = ["variable", "flip", "longscope"].includes(mods.optic) ? mag : opt("optic", mods.optic)?.[4] || (joints ? 1 : w().st.zoom[0] || 1.12);
       view.fov = (360 / Math.PI) * Math.atan(Math.tan((62 * Math.PI) / 360) / (1 + (power - 1) * aimMix));
       view.updateProjectionMatrix();
       view.position.set(0, 1.62, 0);
@@ -632,7 +638,7 @@ export function create(api) {
         (ads ? "    /    " + Number(power.toFixed(1)) + "×" : "");
       q(".f-targets b").textContent = reloadAt ? "Reloading…" : ammo + " / " + cap();
       const reticle = q(".f-targets i");
-      reticle.dataset.kind = aimMix > 0.8 ? def.optic || "" : "";
+      reticle.dataset.kind = aimMix > .8 ? (def.optic === "flip" && mag === 1 ? "dot" : def.optic || (joints ? "iron" : "")) : "";
       reticle.classList.toggle("hit", t < hitAt);
       q('.f-targets [data-do="aim"]').setAttribute("aria-pressed", String(ads));
       camera.fov = 61;
@@ -667,17 +673,36 @@ export function create(api) {
     if (joints) {
       const progress = range && reloadAt ? clamp(1 - (reloadAt - t) / reloadMs, 0, 1) : 0;
       animate(asset, joints, progress, !ammo, range ? kick * 11 : 0);
-      if (range && !def.optic) body.position.y += 0.033 * aimMix;
+      if (range && !def.optic) body.position.y += (.104 - def.sockets.optic[1]) * aimMix;
+      const goal = def.front && mag === 1 ? 1 : 0;
+      hinge = clamp(hinge + Math.sign(goal-hinge) * dt / .16, 0, 1);
+      if (hinge !== goal) request();
+      pupil(joints, def.optic, range ? aimMix*(1-hinge) : 0, body.position.z);
     }
     for (const m of body.children) {
       const p = m.userData.part,
         off = offsets[p.slot];
       if (!joints || m.userData.part.joint === undefined) m.position.set(p.x, p.y, p.z);
       else if (!["trigger", "bolt", "mag"].includes(p.joint)) m.position.set(0, 0, 0);
+      if (p.joint === "magnifier" || p.hinged) {
+        fold(m,hinge);
+        if (p.hinged) {
+          m.position.x -= Math.sin(m.rotation.z)*p.y;
+          m.position.y += Math.cos(m.rotation.z)*p.y;
+          m.position.z = p.z;
+        }
+      }
+      if (p.forward) m.visible = !range || hinge > .5;
       if (enter && p.slot === enter.s && off)
         m.position.addScaledVector({ x: off[0], y: off[1], z: off[2] }, attach ** 3);
       if (p.bar !== undefined) m.visible = api.litSegment(p, range ? hits : 0);
       if (explode && off) m.position.addScaledVector({ x: off[0], y: off[1], z: off[2] }, explode);
+      if (!joints && p.joint === "flip") m.position.x += mag === 1 ? .067 : 0;
+      if (!joints && p.bore) m.visible = !range || aimMix < .88 || (def.front && mag === 1);
+      if (!joints && def.front && m.material === glass && mag === 1) {
+        m.position.z = def.front[2];
+        m.scale.set(.0196,.01792,1);
+      } else if (!joints && m.material === glass) m.scale.set(def.rad,def.rad,1);
       if (!joints && range && p.joint === "mag" && reloadAt) m.position.y -= 0.1;
       if (!joints && range && ["slide", "bolt", "pump"].includes(p.joint)) m.position.z += kick;
     }
@@ -850,7 +875,8 @@ export function create(api) {
   });
   canvas.onwheel = (e) => {
     e.preventDefault();
-    if (range && mods.optic === "variable") mag = clamp(mag - Math.sign(e.deltaY), 1, 6);
+    if (range && ["variable", "flip", "longscope"].includes(mods.optic))
+      mag = K.scrollPower(mods.optic, mag, e.deltaY);
     if (!range) zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.56, 2.3);
     request();
   };

@@ -314,6 +314,15 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
     return vec4f(particle.rgb*bright,particle.a*alpha*(1.-mist)*smoothstep(.04,.24,length(eye-p)));
   }
   if(kind>33.5){
+    // Match the glazing to the open profile in the mesh.
+    var shape565=floor((tint.g+.01)*.25);
+    var quality565=tint.g-4.*shape565;
+    if(shape565>.5 && shape565<1.5){
+      rad=max(max(abs(q.x)+.033*(q.y+1.),abs(q.y)),max((abs(q.x)+q.y)/1.55,(abs(q.x)-q.y)/1.81));
+    }else if(shape565>1.5 && shape565<2.5){
+      var rim565=max(abs(q)-vec2f(.70,.65),vec2f(0.));
+      rad=max(max(abs(q.x),abs(q.y)),length(rim565*vec2f(3.33,2.85)));
+    }
     if(rad>1.){discard;}
     // Camera-space glass. Project the bore ray into the aperture so the dot
     // only appears where the player's actual aim passes through the lens.
@@ -323,10 +332,14 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
     var coat555=mix(vec3f(.075,.59,.69),vec3f(.36,.22,.72),clamp(.5+.62*q.y,0.,1.));
     var streak555=1.-smoothstep(.006,.152,abs(q.x*.44+q.y-.61));
     var a555=.047+.21*bevel555+fr555;
-    if(tint.g>.5){
+    if(shape565>.5){
+      coat555=mix(vec3f(.97,.38,.11),vec3f(.06,.73,.83),smoothstep(-.93,.75,q.y-.38*q.x));
+      a555=.036+.18*bevel555+.32*fr555;
+    }
+    if(quality565>.5){
       a555+=.113*streak555;
       coat555+=vec3f(.32,.39,.42)*streak555;
-      if(tint.b>.5&&tint.g>1.5){
+      if(tint.b>.5&&quality565>1.5){
         var tex555=q*5.2;
         if(tint.b<1.5){tex555.y+=t*.18;}
         var b555=h522(floor(tex555));
@@ -339,7 +352,43 @@ fn env522(p: vec3f,local522: vec3f,face: vec3f,tint: vec4f,eye: vec3f,fog: vec3f
     var d555=length(aim555);
     var dot555=1.-smoothstep(.014,.032,d555);
     var led555=vec3f(1.,.071,.034);
-    if(kind>34.5&&kind<35.5){
+    if(shape565>.5){
+      var v565=p.xy/.022;
+      var e565=abs(v565);
+      var dist565=length(v565);
+      var axis565=min(e565.x,e565.y);
+      var hair565=1.-smoothstep(.008,.025,axis565);
+      var lines565=0.;
+      dot555=1.-smoothstep(.022,.051,dist565);
+      if(shape565>1.5&&shape565<2.5){
+        // Holo. Four cardinal marks and an open ring.
+        var ring565=1.-smoothstep(.009,.028,abs(dist565-.276));
+        dot555=max(dot555,.92*max(ring565,hair565*(1.-smoothstep(.043,.079,abs(dist565-.278)))));
+      }else if(shape565>2.5){
+        var hx565=1.-smoothstep(.007,.023,e565.y);
+        var hy565=1.-smoothstep(.007,.023,e565.x);
+        var ticks565=abs(fract(e565*8.+.5)-.5);
+        var gridX565=(1.-smoothstep(.06,.15,ticks565.x))*(1.-smoothstep(.034,.064,e565.y));
+        var gridY565=(1.-smoothstep(.06,.15,ticks565.y))*(1.-smoothstep(.046,.068,e565.x));
+        if(shape565<3.5){
+          // Prism. The tip of the chevron is on the bore ray.
+          dot555=(1.-smoothstep(.018,.052,abs(v565.y+1.28*e565.x)))*(1.-smoothstep(.115,.157,dist565));
+          lines565=max(max(hx565,gridX565)*smoothstep(.20,.23,e565.x)*(1.-smoothstep(.61,.65,e565.x)),
+                       max(hy565,gridY565)*smoothstep(.16,.19,-v565.y)*(1.-smoothstep(.58,.64,e565.y)));
+        }else if(shape565<4.5){
+          dot555=max(dot555,1.-smoothstep(.011,.034,abs(dist565-.21)));
+          lines565=max(hair565,max(gridY565,gridX565))*smoothstep(.31,.35,dist565);
+        }else{
+          // High-power. Fine center, heavy outer posts, descending graduations.
+          dot555=1.-smoothstep(.017,.034,dist565);
+          lines565=max(max(gridX565,gridY565),max(hair565,(1.-smoothstep(.035,.061,axis565))*smoothstep(.41,.52,dist565)))*smoothstep(.045,.068,dist565);
+          a555+=.26*smoothstep(.45,.95,rad);
+        }
+        lines565*=tint.r;
+        coat555=mix(coat555,vec3f(.009,.014,.021),lines565);
+        a555+=lines565;
+      }
+    }else if(kind>34.5&&kind<35.5){
       dot555=max(dot555,.89*(1.-smoothstep(.006,.019,abs(d555-.182))));
     }else if(kind>35.5&&kind<36.5){
       led555=vec3f(.071,1.,.63);
@@ -1050,7 +1099,8 @@ struct WeaponOut {
   return WeaponOut(clipZ(u.vp*p),p.xyz,mappedNormal(v),v.col,uv);
 }
 @fragment fn weaponFS(v: WeaponOut) -> @location(0) vec4f {
-  let tex=textureSample(albedo,texSampler,v.uv)*v.color;
+  let tex=textureSample(albedo,texSampler,v.uv)*vec4f(v.color.rgb,select(v.color.w,1.,v.color.w<0.));
+  if(v.color.w<0. && length(v.world.xy)<v.color.w*v.world.z) { discard; }
   if(tex.w<0.01) { discard; }
   return vec4f(shade(tex.rgb,normalize(v.normal),v.world,true),tex.w);
 }

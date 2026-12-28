@@ -43,14 +43,43 @@ for (const m of d.meshes) {
   assert.equal(i.length % 3, 0);
   tris.set(m.name, i.length / 3);
 }
+// Optical axis must stay clear of the solid housing at both LODs.
+// A cross-section through the center must never be capped by a solid face.
+for (const lod of ["H","L"]) {
+  for (const [name, cy] of Object.entries({
+    optic_dot:319, optic_holo:309, optic_prism:311, optic_flip:309,
+    magnifier_flip:309, optic_longscope:308
+  })) {
+    const p=d.meshes.find(m=>m.name===lod+"_"+name).primitives[0];
+    const verts=read(p.attributes.POSITION), ids=read(p.indices), axis=(500-cy)*.00056;
+    const side=(i,j)=>verts[i*3]*(verts[3*j+1]-axis)-verts[j*3]*(verts[3*i+1]-axis);
+    for (let i=0; i<ids.length; i+=3) {
+      const a=ids[i], b=ids[i+1], c=ids[i+2];
+      const edges=[side(a,b),side(b,c),side(c,a)];
+      if (Math.abs(edges.reduce((n,x)=>n+x,0)) < 1e-12) continue;
+      assert(Math.min(...edges)<0 && Math.max(...edges)>0, name+" is blocked");
+    }
+  }
+}
+for(const name of ["flip","longscope"]) {
+  const min=name==="flip"?1:6, max=name==="flip"?4:10;
+  assert.deepEqual(K.clean("ak17",{optic:name}),{});
+  assert.deepEqual(K.clean(k,{optic:name}),{optic:name});
+  let value;
+  for (let i=0; i<8; i++) value=K.scrollPower(name,value,100);
+  assert.equal(value,min);
+  for (let i=0; i<8; i++) value=K.scrollPower(name,value,-100);
+  assert.equal(value,max);
+  assert.equal(K.scrollPower(name,value,0),max);
+}
 let builds = [{}];
 for (const s of K.keys) {
   const options = K.options(k, s);
   if (!options.length) continue;
-  assert.equal(options.length, 3);
+  assert.equal(options.length, s === "optic" ? 5 : 3);
   builds = builds.flatMap((b) => [b, ...options.map(([id]) => ({ ...b, [s]: id }))]);
 }
-assert.equal(builds.length, 1024);
+assert.equal(builds.length, 1536);
 const peak = { H: 0, L: 0 };
 for (const cfg of builds) {
   assert.deepEqual(K.clean(k, cfg, 1), cfg);
@@ -58,6 +87,8 @@ for (const cfg of builds) {
   assert(Object.values(stats).every(Number.isFinite));
   for (const lod of ["H", "L"]) {
     const names = ["body", "bolt", "trigger"];
+    if (!cfg.optic) names.push("iron");
+    if (cfg.optic === "flip") names.push("magnifier_flip");
     for (const slot of ["stock", "mag", "muzzle", "optic", "under"]) {
       if (cfg[slot] || !["optic", "under"].includes(slot)) names.push(slot + "_" + (cfg[slot] || "factory"));
     }
@@ -96,7 +127,18 @@ run(
       assert.equal(a.inv[k].mag, 50);
       assert.equal(a.inv.ak17.mag, 30);
       assert.equal(TAC.of(a), "laser");
-      assert.equal(Arms555.zoom(a, w), 3);
+      assert.equal(Arms555.zoom(a, w), 3.5);
+      const saved = X.data.active[k];
+      for (const [optic, zoom] of [["dot",1],["holo",1],["prism",3.5],["flip",4],["longscope",6]]) {
+        X.data.active[k] = {optic};
+        assert.equal(Arms555.zoom(a,w), zoom);
+        for (const lod of [0,1,2]) {
+          const m = Arms555.build(k,{optic},lod);
+          assert(m.forge.rad>0 && m.forge.radY>0 && m.forge.sockets.optic[0]===0);
+          assert(m.parts.every(p=>p.w>0 && p.d>0 && p.l>0));
+        }
+      }
+      X.data.active[k] = saved;
       assert(!X.change("equip", 0, { gun: k, mods: {} }));
       for (const mag of [12, 0]) {
         a.inv[k].mag = mag;
@@ -134,6 +176,6 @@ run(
     ")()",
 );
 console.log(
-  "AK17 GLB · 1024 builds, both LODs, presets, carry, reloads, laser, inspect, switch and ADS OK",
+  "AK17 GLB · 1536 builds, both LODs, presets, carry, reloads, laser, inspect, switch and ADS OK",
   peak,
 );

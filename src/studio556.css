@@ -668,11 +668,47 @@
   flex: none;
   width: clamp(44px,4.3vw,75px);
   aspect-ratio: 200/144;
-  background: url("../Assets/models/weapons/AK17-catalog.webp?v=565") no-repeat;
-  background-size: 300% 500%;
+  background: url("../Assets/models/weapons/AK17-catalog.webp?v=5651") no-repeat;
+  background-size: 300% 600%;
   filter: drop-shadow(0 3px 3px #060e1780);
 }
 #forge556[data-forge="ak17"] .f-choices button { max-height: 74px; }
 #forge556[data-forge="ak17"] .f-choices [data-part=""] {max-height:48px}
 #forge556[data-forge="ak17"] .f-choices button > span {min-width:0;white-space:normal}
 @media(max-width:740px){#forge556 .forgeTile {display:none}}
+
+/* AK17 practice reticles align with the gallery camera center. */
+#forge556[data-forge="ak17"] .f-targets i {
+  width: 3px; height: 3px; background: #ff452f; box-shadow: 0 0 4px #ee4028;
+}
+#forge556 .f-targets i:is([data-kind="iron"],[data-kind="prism"]) {
+  background:transparent; box-shadow:none;
+}
+#forge556 .f-targets i[data-kind="holo"]:before {
+  content:""; position:absolute; inset:-16px;
+  background:linear-gradient(#ff543d,#ff543d) center / 1px 100% no-repeat,
+             linear-gradient(#ff543d,#ff543d) center / 100% 1px no-repeat;
+  mask-image:radial-gradient(circle,transparent 8px,#000 9px);
+}
+#forge556 .f-targets i:is([data-kind="prism"],[data-kind="longscope"],[data-kind="flip"]):after {
+  content:""; position:absolute; inset:-5.5vh;
+  background:linear-gradient(#121820,#121820) center / 1px 100% no-repeat,
+    linear-gradient(#121820,#121820) center / 100% 1px no-repeat,
+    repeating-linear-gradient(0deg,#121820 0 1px,transparent 1px 7px) center / 6px 100% no-repeat,
+    repeating-linear-gradient(90deg,#121820 0 1px,transparent 1px 7px) center / 100% 5px no-repeat;
+  mask-image:radial-gradient(circle,transparent 3px,#000 4px);
+}
+#forge556 .f-targets i:is([data-kind="prism"],[data-kind="flip"]):after {
+  mask-image:radial-gradient(circle,transparent 14px,#000 15px);
+}
+#forge556 .f-targets i[data-kind="prism"]:after {
+  clip-path:polygon(0 46%,100% 46%,100% 100%,0 100%);
+}
+#forge556 .f-targets i[data-kind="prism"]:before {
+  position:absolute; content:""; width:8px; height:8px; top:2px; left:50%;
+  border:solid #ff4029; border-width:2px 2px 0 0;
+  transform:translateX(-50%) rotate(-45deg);
+}
+#forge556 .f-targets i[data-kind="flip"]:before {
+  content:""; position:absolute; inset:-8px; border:2px solid #ff4a36; border-radius:50%;
+}

@@ -18,14 +18,16 @@ const Arms555 = (() => {
     tan = [0.56, 0.46, 0.315],
     teal = [0.092, 0.75, 0.69];
   const mk = "ak17mk2";
-  const lenses = { prism: 3, dot: 1, reflex: 1, holo: 1, acog: 4, scope: 8, variable: 6, factory: 1 };
+  const lenses = { prism: 3.5, flip: 4, longscope: 6, dot: 1, reflex: 1, holo: 1, acog: 4, scope: 8, variable: 6, factory: 1 };
   // Visual dimensions in the shared weapon space. Radius and depth are
   // independent of magnification and of the current mesh detail setting.
   const optics = {
     reflex: { radius: 0.022, depth: 0.028, pistolRadius: 0.0185 },
     dot: { radius: 0.024, depth: 0.035, pistolRadius: 0.02 },
     holo: { radius: 0.027, depth: 0.041, pistolRadius: 0.022 },
-    prism: { radius: 0.02856, depth: 0.111 },
+    prism: { radius: 0.024, depth: 0.108 },
+    flip: { radius: 0.022, depth: 0.084 },
+    longscope: { radius: 0.024, depth: 0.195 },
     acog: { radius: 0.03, depth: 0.101 },
     variable: { radius: 0.031, depth: 0.128 },
     scope: { radius: 0.032, depth: 0.144 },
@@ -416,7 +418,51 @@ const Arms555 = (() => {
           "lit",
         );
       }
-    if (optic) {
+    if (key === mk && optic) {
+      // Simplified housings for Classic and for the initial glTF download.
+      slot = "optic";
+      const [,y,z] = sockets.optic;
+      const wide = optic === "holo", hybrid = optic === "flip";
+      const wall = .004, depth = profile.depth;
+      pad(0, (railTop+y-rad)/2, z-depth*.47, rad*1.85, y-rad-railTop, depth+.022, ink);
+      function windowFrame(at, size, len) {
+        const top = wide ? .8 : .57;
+        const h = wide ? .78 : .57;
+        const outline = [[-1,-1],[1,-1],[1,h],[top,1],[-top,1],[-1,h]];
+        for (let j=0; j<outline.length; j++) {
+          const [a,b]=outline[j], [c,d]=outline[(j+1)%outline.length], r=size+wall/2;
+          box(r*(a+c)/2, y+r*(b+d)/2, at-len/2, Math.hypot(c-a,d-b)*r+wall, wall, len, j===3 ? gun : ink, 0, Math.atan2(d-b,c-a));
+        }
+        stud(-size-.005,y-size*.57,at-len/2,.012,steel);
+      }
+      if (wide || optic === "dot") {
+        windowFrame(z,rad,wide ? .036 : .018);
+        if (wide) for (const k of [-1,1]) pad(.014*k,y-rad-.009,z+.004,.011,.008,.006,gun);
+      } else {
+        if (hybrid) {
+          const frontIndex = all.length;
+          windowFrame(-.175,.0196,.019);
+          pad(0,(railTop+y-.0196)/2,-.185,.042,y-.0196-railTop,.038,gun);
+          for(let i=frontIndex;i<all.length;i++) all[i].bore = true;
+          joint = "flip";
+        }
+        const n=mid ? 18 : 10, width=2*Math.tan(Math.PI/n);
+        for (let i=0; i<n; i++) {
+          const a=i*tau/n, dx=Math.sin(a),dy=Math.cos(a);
+          const ring=(at,r,len,col)=>box(r*dx,y+r*dy,at,(r+.003)*width,wall,len,col,0,-a);
+          ring(z-.007,rad+.002,.016,ink);
+          if (mid) ring(z-.019,rad+.004,.008,gun);
+          if (high) {
+            ring(z-depth+.01,rad+.007,.021,rub);
+            all.at(-1).bore = true;
+          }
+          ring(z-depth*.5,rad+.002,depth,gun);
+          all.at(-1).bore = true;
+        }
+        box(0,y+rad+.008,z-depth*.46,.018,.011,.018,ink,0,0,"cyl");
+        joint = "";
+      }
+    } else if (optic) {
       slot = "optic";
       const [, y, z] = sockets.optic;
       const tubeSight = ["factory", "variable", "acog", "scope", "prism"].includes(optic);
@@ -522,15 +568,23 @@ const Arms555 = (() => {
     }
     const result = { parts: all, sockets, optic, rad, muzzle: tube + ml, pistol, side, rev, pump };
     if (key === mk) {
+      if (optic === "flip") result.front = [0, opticY, -.175];
       const mz = { sil: 0.871, flash: 0.798, brake: 0.797 }[c.muzzle] || 0.712;
-      const rz = { prism: 0.036, holo: 0.09, dot: 0.095 }[optic] || 0.112;
+      // Inner half-width, half-height, axis and glass plane in the GLB source grid.
+      const [rx, ry, cy, cz] = {
+        dot: [35,32,319,1178], holo: [44,37,309,1266],
+        prism: [41,41,311,1327], flip: [36,36,309,1370],
+        longscope: [38,38,308,1425],
+      }[optic] || [0,0,352,1370];
+      const u = 0.00056;
       result.forge = {
         ...result,
-        rad: ({ prism: 51, holo: 47, dot: 42 }[optic] || 42) * 0.00056,
+        rad: rx * u, radY: ry * u,
+        front: optic === "flip" ? [0, (500-cy)*u, (1080-1400)*u] : null,
         muzzle: mz,
         sockets: {
           ...sockets,
-          optic: [0, 0.1064, -rz],
+          optic: [0, (500-cy)*u, (cz-1400)*u],
           muzzle: [0, 0.00224, -mz],
           mag: [0, -0.095, -0.161],
           under: [0, -0.052, c.under === "angle" ? -0.38 : -0.364],
@@ -596,7 +650,9 @@ const Arms555 = (() => {
   }
   function zoom(a, w) {
     const o = sight(a, w);
-    if (o === "variable") return a.mag555 || 3;
+    if (o === "variable") return K.power(o, a.mag555);
+    if (o === "flip") return K.power(o, a.flip565);
+    if (o === "longscope") return K.power(o, a.scope565);
     if (o === "factory") return w.st.zoom[Math.max(0, a.scoped - 1)] || w.st.zoom[0];
     return lenses[o] || 1;
   }
@@ -649,10 +705,10 @@ const Arms555 = (() => {
       z -= 0.034 * (1 - ak) + 0.1 * pull;
       yaw += 0.072 * (1 - ak) + 0.21 * pull;
       roll -= 0.045 * (1 - ak);
-      if (!model.optic && Renderer.readyAK565?.()) {
+      if (!model.optic) {
         const lock = 1 - ak;
         x *= lock;
-        y = y * lock - 0.0712 * ak;
+        y = y * lock - (model.radY === 0 ? model.sockets.optic[1] : .108) * ak;
         yaw *= lock;
         roll *= lock;
         pitch *= lock;
@@ -726,6 +782,13 @@ const Arms555 = (() => {
     const lod = pov ? quality() : d < 9 && quality() > 0 ? 1 : 0;
     const basic = spec(k, c, lod),
       anim = cycle(a, w);
+    if (c.optic === "flip") {
+      const target = a.flip565 === 1 ? 1 : 0;
+      const age = G.time - (a.flipAt565 ?? -1);
+      const f = age < 0 ? 1 : Math.min(age / .16, 1);
+      anim.fold = (1-target) + (target*2-1) * f*f*(3-2*f);
+    }
+    anim.aperture = (a.adsK || 0) * (1 - (anim.fold || 0));
     const glb =
       k === mk &&
       (pov || (d < 16 && quality() > 0)) &&
@@ -739,6 +802,8 @@ const Arms555 = (() => {
         let j = 0;
         for (const part of model.parts) {
           let { x, y, z, p, r, yaw, col, shape, joint, mat } = part;
+          if (pov && part.bore && anim.aperture > .88) continue;
+          if (joint === "flip") x += .067 * anim.fold;
           if (hand) x -= 0.33;
           if (joint === "slide") z += 0.047 * anim.slide;
           if (joint === "bolt" || joint === "pump") z += 0.075 * anim.action;
@@ -772,9 +837,10 @@ const Arms555 = (() => {
         }
       }
     if (pov && model.optic) {
-      const [x, y, z] = model.sockets.optic;
+      const open = model.optic === "flip" && a.flip565 === 1;
+      const [x, y, z] = open && model.front ? model.front : model.sockets.optic;
       const mode =
-        model.optic === "holo"
+        open ? 34 : model.optic === "holo"
           ? 35
           : model.optic === "reflex"
             ? 36
@@ -792,9 +858,16 @@ const Arms555 = (() => {
               : W.themeKey === "icerush" || W.themeKey === "snow"
                 ? 3
                 : 0;
-      mTRS(local, x, y, z - 0.004, 0, 0, 0, model.rad * 2, model.rad * 2, 0.001);
+      const micro = open && model.front;
+      const rx = micro ? .0196 : model.rad, ry = micro ? .01792 : model.radY || rx;
+      mTRS(local, x, y, glb ? z : z - 0.004, 0, 0, 0, rx * 2, ry * 2, 0.0005);
       mMul(out, base, local);
-      b.pushM(out, clamp((a.adsK - 0.43) * 2.2, 0, 1), q, weather, -mode - 0.96);
+      // Pack shape and quality separately from opacity and weather. No extra draw.
+      const shape = k !== mk ? 0 : open || model.optic === "dot" ? 1 :
+        model.optic === "holo" ? 2 : model.optic === "prism" ? 3 :
+        model.optic === "flip" ? 4 : model.optic === "longscope" ? 5 : 0;
+      b.pushM(out, clamp((a.adsK - 0.43) * 2.2, 0, 1), q + 4 * shape, weather, -mode - 0.96);
+
     }
     return true;
   }

@@ -124,7 +124,7 @@ const Smith556 = (() => {
     if (opening || studio?.active() || G.state === "play" || Net.room?.state === "playing") return;
     opening = true;
     try {
-      const module = await import("./studio556.mjs?v=565");
+      const module = await import("./studio556.mjs?v=5651");
       if (G.state === "play" || Net.room?.state === "playing") return;
       studio ??= module.create({
         K,

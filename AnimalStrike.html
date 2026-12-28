@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.65 · AK17 Gunsmith</title>
+    <title>Animal Strike · v5.65.1 · AK17 Optics</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4455,10 +4455,10 @@
     <script src="./src/maps/rise.js?v=549"></script>
     <script src="./src/maps/icerush.js?v=55410"></script>
     <script src="./src/maps/mirage.js?v=5571"></script>
-    <link rel="stylesheet" href="./src/studio556.css?v=565">
-    <script src="./src/armory556.js?v=565"></script>
-    <script src="./src/smith556.js?v=565"></script>
-    <script src="./src/arms555.js?v=565"></script>
+    <link rel="stylesheet" href="./src/studio556.css?v=5651">
+    <script src="./src/armory556.js?v=5651"></script>
+    <script src="./src/smith556.js?v=5651"></script>
+    <script src="./src/arms555.js?v=5651"></script>
     <script src="./src/render/advanced559.js?v=559"></script>
     <script src="./src/render/combat554.js?v=559"></script>
     <script src="./src/play529.js?v=529"></script>
@@ -5672,6 +5672,15 @@ vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 ligh
     return vec4(particle.rgb*bright,particle.a*alpha*(1.-mist)*smoothstep(.04,.24,length(eye-p)));
   }
   if(kind>33.5){
+    // Match the glazing to the open profile in the mesh.
+    float shape565=floor((tint.g+.01)*.25);
+    float quality565=tint.g-4.*shape565;
+    if(shape565>.5 && shape565<1.5){
+      rad=max(max(abs(q.x)+.033*(q.y+1.),abs(q.y)),max((abs(q.x)+q.y)/1.55,(abs(q.x)-q.y)/1.81));
+    }else if(shape565>1.5 && shape565<2.5){
+      vec2 rim565=max(abs(q)-vec2(.70,.65),vec2(0.));
+      rad=max(max(abs(q.x),abs(q.y)),length(rim565*vec2(3.33,2.85)));
+    }
     if(rad>1.){discard;}
     // Camera-space glass. Project the bore ray into the aperture so the dot
     // only appears where the player's actual aim passes through the lens.
@@ -5681,10 +5690,14 @@ vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 ligh
     vec3 coat555=mix(vec3(.075,.59,.69),vec3(.36,.22,.72),clamp(.5+.62*q.y,0.,1.));
     float streak555=1.-smoothstep(.006,.152,abs(q.x*.44+q.y-.61));
     float a555=.047+.21*bevel555+fr555;
-    if(tint.g>.5){
+    if(shape565>.5){
+      coat555=mix(vec3(.97,.38,.11),vec3(.06,.73,.83),smoothstep(-.93,.75,q.y-.38*q.x));
+      a555=.036+.18*bevel555+.32*fr555;
+    }
+    if(quality565>.5){
       a555+=.113*streak555;
       coat555+=vec3(.32,.39,.42)*streak555;
-      if(tint.b>.5&&tint.g>1.5){
+      if(tint.b>.5&&quality565>1.5){
         vec2 tex555=q*5.2;
         if(tint.b<1.5){tex555.y+=t*.18;}
         float b555=h522(floor(tex555));
@@ -5697,7 +5710,43 @@ vec4 env522(vec3 p,vec3 local522,vec3 face,vec4 tint,vec3 eye,vec3 fog,vec3 ligh
     float d555=length(aim555);
     float dot555=1.-smoothstep(.014,.032,d555);
     vec3 led555=vec3(1.,.071,.034);
-    if(kind>34.5&&kind<35.5){
+    if(shape565>.5){
+      vec2 v565=p.xy/.022;
+      vec2 e565=abs(v565);
+      float dist565=length(v565);
+      float axis565=min(e565.x,e565.y);
+      float hair565=1.-smoothstep(.008,.025,axis565);
+      float lines565=0.;
+      dot555=1.-smoothstep(.022,.051,dist565);
+      if(shape565>1.5&&shape565<2.5){
+        // Holo. Four cardinal marks and an open ring.
+        float ring565=1.-smoothstep(.009,.028,abs(dist565-.276));
+        dot555=max(dot555,.92*max(ring565,hair565*(1.-smoothstep(.043,.079,abs(dist565-.278)))));
+      }else if(shape565>2.5){
+        float hx565=1.-smoothstep(.007,.023,e565.y);
+        float hy565=1.-smoothstep(.007,.023,e565.x);
+        vec2 ticks565=abs(fract(e565*8.+.5)-.5);
+        float gridX565=(1.-smoothstep(.06,.15,ticks565.x))*(1.-smoothstep(.034,.064,e565.y));
+        float gridY565=(1.-smoothstep(.06,.15,ticks565.y))*(1.-smoothstep(.046,.068,e565.x));
+        if(shape565<3.5){
+          // Prism. The tip of the chevron is on the bore ray.
+          dot555=(1.-smoothstep(.018,.052,abs(v565.y+1.28*e565.x)))*(1.-smoothstep(.115,.157,dist565));
+          lines565=max(max(hx565,gridX565)*smoothstep(.20,.23,e565.x)*(1.-smoothstep(.61,.65,e565.x)),
+                       max(hy565,gridY565)*smoothstep(.16,.19,-v565.y)*(1.-smoothstep(.58,.64,e565.y)));
+        }else if(shape565<4.5){
+          dot555=max(dot555,1.-smoothstep(.011,.034,abs(dist565-.21)));
+          lines565=max(hair565,max(gridY565,gridX565))*smoothstep(.31,.35,dist565);
+        }else{
+          // High-power. Fine center, heavy outer posts, descending graduations.
+          dot555=1.-smoothstep(.017,.034,dist565);
+          lines565=max(max(gridX565,gridY565),max(hair565,(1.-smoothstep(.035,.061,axis565))*smoothstep(.41,.52,dist565)))*smoothstep(.045,.068,dist565);
+          a555+=.26*smoothstep(.45,.95,rad);
+        }
+        lines565*=tint.r;
+        coat555=mix(coat555,vec3(.009,.014,.021),lines565);
+        a555+=lines565;
+      }
+    }else if(kind>34.5&&kind<35.5){
       dot555=max(dot555,.89*(1.-smoothstep(.006,.019,abs(d555-.182))));
     }else if(kind>35.5&&kind<36.5){
       led555=vec3(.071,1.,.63);
@@ -6350,7 +6399,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null;
-        import("./weapon-sync.mjs?v=565")
+        import("./weapon-sync.mjs?v=5651")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if (primeId) syncedWeapons.prime(primeId);
@@ -7720,7 +7769,7 @@ void main(){
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=559").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=5651").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -8466,7 +8515,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.65"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.65.1"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -17401,7 +17450,7 @@ void main(){
       {
         const d=WEAPON_STATS.ak17mk2=JSON.parse(JSON.stringify(WEAPON_STATS.ak17));
         WEAPONS.ak17mk2={...WEAPONS.ak17,name:"AK17",lh:-.36,adsY:-.077,
-          desc:"Modular rifle · five-slot Gunsmith · 3× prism compatible",
+          desc:"Modular rifle · five-slot Gunsmith · six sight options",
           parts:WEAPONS.ak17.parts.map(p=>p.map(x=>x===C_WOOD?C_DARK:x))};
         d.price=2950;
         Object.assign(d.damage,{base:34,armorPen:.74,rangeMod:.975});
@@ -26127,6 +26176,7 @@ void main(){
           if(Arms555.pip(P,w))return base;
           return lerp(base,magV(base,Arms555.zoom(P,w)),k);
         }
+        if (P.cur==="ak17mk2") return base;
         const z = (w.st && w.st.zoom) || [1 / (w.adsZoom || 1)];
         if (w.scope) {
           if (!P.scoped || P.boltT > 0) return base;
@@ -26301,9 +26351,14 @@ void main(){
             if (G.state !== "play" || !isLocked()) return;
             const P = G.player;
             if (!P || !P.alive) return;
-            if(Arms555.aim(P)&&Arms555.mod(P)?.optic==="variable"){
-              P.mag555=clamp((P.mag555||3)+(e.deltaY<0?1:-1),1,6);
-              UI.toast(P.mag555+"×",.55);return;
+            const optic565 = Arms555.aim(P) && Arms555.mod(P)?.optic;
+            if (["variable", "flip", "longscope"].includes(optic565)) {
+              const property = optic565 === "flip" ? "flip565" : optic565 === "longscope" ? "scope565" : "mag555";
+              const current = Kit556.power(optic565, P[property]);
+              const next = Kit556.scrollPower(optic565, current, e.deltaY);
+              if (optic565 === "flip" && current !== next) P.flipAt565 = G.time;
+              P[property] = next;
+              UI.toast(next+"×",.55);return;
             }
             const sl = slotsOf(P).filter((k) => hasItem(P, k));
             if (!sl.length) return;
@@ -29144,7 +29199,7 @@ void main(){
           }
           this.feed = this.feed.filter((f) => f.t > 0);
           const adsGun =
-            !Arms555.sight(P,w)&&P.alive &&
+            !(P.cur==="ak17mk2" && Renderer.readyAK565?.()) && !Arms555.sight(P,w)&&P.alive &&
             P.ads &&
             !meleeLike(w) &&
             !w.scope &&
@@ -29374,7 +29429,7 @@ void main(){
           xc.height = W2;
         }
         xctx.clearRect(0, 0, W2, W2);
-        if (!P||Arms555.aim(P)) return;
+        if (!P||Arms555.aim(P)||(P.cur==="ak17mk2" && P.adsK>.8 && Renderer.readyAK565?.() && !Arms555.mod(P)?.optic)) return;
         let extra = 0;
         if (S.chDynamic && !meleeLike(WEAPONS[P.cur])) {
           const px = window.innerHeight / 2 / Math.tan(G.vfov / 2);
@@ -30569,7 +30624,7 @@ void main(){
                   (S2.csSpeed ? ` (${S2.csSpeed} u/s)` : ""),
               ],
               ["ADS time", sec(S2.adsTime*M.ads)],
-              ["ADS zoom", cfg556?.optic ? cfg556.optic==="variable" ? "1–6×" : Kit556.slots.optic.find(o=>o[0]===cfg556.optic)[4]+"×" : S2.zoom.map((z) => z + "×").join(" / ")],
+              ["ADS zoom", cfg556?.optic ? cfg556.optic==="flip" ? "1× / 4×" : cfg556.optic==="longscope" ? "6–10×" : cfg556.optic==="variable" ? "1–6×" : Kit556.slots.optic.find(o=>o[0]===cfg556.optic)[4]+"×" : S2.zoom.map((z) => z + "×").join(" / ")],
               ["Run-to-fire", S2.runToFire ? sec(S2.runToFire) : "—"],
             ]) +
             grp("Projectile", [
@@ -40792,6 +40847,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.65.1",title:"AK17 Optics",date:"2026-12-28",items:["Rebuilt iron sights, Micro Red Dot, Holographic and Prism. Each optic has its own aperture and reticle.","Use the wheel while aiming to switch Hybrid Flip between 1× and 4× or adjust High-Power from 6× to 10×."]},
         {v:"5.65",title:"Weapon performance",date:"2026-12-28",items:["Shared AK17 texture atlas, pooled weapon rigs, preloading and distance detail."]},
         {v:"5.64",title:"Gunsmith workbench",date:"2026-12-28",items:["Rotate, zoom and split the AK17. Try a build on the range, reset factory parts or equip and save a preset."]},
         {v:"5.63",title:"Weapon motion",date:"2026-12-28",items:["Animated trigger, bolt, grip and two reload sequences. Press I to inspect."]},
@@ -45073,7 +45129,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.65-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.65.1-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45132,7 +45188,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.65]', type, e);
+            console.warn('[AnimalStrike v5.65.1]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -45188,7 +45244,7 @@ void main(){
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.65', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.65.1', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

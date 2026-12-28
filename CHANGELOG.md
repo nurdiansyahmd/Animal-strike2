@@ -3,6 +3,12 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.65.1 — AK17 optics (2026-12-28)
+
+- Rebuild the mechanical sights, compact red dot, wide holographic hood and 3.5× prism. Give each a clear aperture and a matching reticle.
+- Add a hinged 1× / 4× Hybrid Flip and a 6–10× High-Power scope. Use the wheel in ADS to change zoom. Preserve AK-47 and existing AK17 preset IDs.
+- Update catalog renders, practice optics, both model LODs and WebGL 2 / WebGPU exit-pupil rendering. Check 1,536 configurations, clear sight lines and zoom limits.
+
 ## v5.65 — Weapon performance (2026-12-28)
 
 - Share AK17 buffers, textures and animation tracks. Reuse actor rigs, prewarm the shader when possible, and scale model detail with distance and workload.

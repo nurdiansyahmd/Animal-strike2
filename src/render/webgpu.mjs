@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=559";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=5651";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -418,7 +418,9 @@ function build(device, context, canvas, format, samples, p, src) {
         const off = weaponCount * 20;
         stream.set(node.matrixWorld.elements, off);
         const c = m.color;
-        stream.set([c?.r ?? 1, c?.g ?? 1, c?.b ?? 1, m.opacity ?? 1], off + 16);
+        // A solid first-person scope can use the alpha channel for its exit pupil.
+        const pupil = pov && !m.transparent && m.userData?.pupil?.value;
+        stream.set([c?.r ?? 1, c?.g ?? 1, c?.b ?? 1, pupil ? -pupil : m.opacity ?? 1], off + 16);
         const dest = m.transparent ? lists.glass : lists.solid;
         dest.push({ item, texture: imageGroup(m.map), first, count, slot: weaponCount++ });
       }

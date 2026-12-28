@@ -192,7 +192,7 @@ export function makeWeaponRuntime(T,finish){
  const ak565={
    ready:()=>akRuntime?.status()==="ready",
    prime(){
-    akLoad??=import('./src/render/ak565.mjs?v=565').then(mod=>{
+    akLoad??=import('./src/render/ak565.mjs?v=5651').then(mod=>{
      akRuntime=mod.runtime(world,vm,data=>{
        const warm=()=>{
          if(!lastRenderer)return;
