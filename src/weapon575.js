@@ -83,6 +83,8 @@ const Weapon575 = (() => {
     const s = state(a);
     anim.skin = Kit556.skins[c.cosmetic];
     anim.time = G.time;
+    anim.aim576 = pov ? a.adsK || 0 : 0;
+    anim.vapor576 = S.frost576 !== false;
     anim.heat = S.vfx533 ? hot(s) : 0;
     anim.animated = S.reactive575 && S.vfx533 && Combat554.quality() > 0 && (pov || Combat554.quality() > 1);
     anim.level = anim.animated ? Math.min(3, a.wx556?.[id] || 0) : 0;
@@ -117,6 +119,7 @@ const Weapon575 = (() => {
       yaw: a.yaw,
       roll: -0.17,
       id: c.mag || "factory",
+      frost:!!anim.skin?.frost,
       bounce: 0,
     });
     dropCount++;
@@ -266,7 +269,9 @@ const Weapon575 = (() => {
     if (q === 0) return;
     const s = state(a),
       h = hot(s);
-    if (h < 0.001 && !a.reloadT && a.inspect555 == null) return;
+    const frost=skin(a)?.frost;
+    const fallback=frost && !Renderer.readyAK565?.() && S.reactive575 && S.frost576!==false;
+    if (!fallback && h < 0.001 && !a.reloadT && a.inspect555 == null) return;
     const z = -Arms555.modelOf(a).muzzle,
       y = Renderer.readyAK565?.() ? 0.002 : 0.035;
     const c = S.reactive575 && skin(a),
@@ -291,6 +296,13 @@ const Weapon575 = (() => {
           roll,
         );
     };
+    if(fallback){
+      const mag=a.reloadT>0 ? Kit556.motion(1-a.reloadT/(a.reloadDur||1),false,Arms555.mod(a)?.mag) : null;
+      for(const [x,dy,dz] of [[-.022,.06,-.365],[.015,.082,-.119],[-.022,.067,.182],[-.029+(mag?.x||0),-.135+(mag?.y||0),-.179+(mag?.z||0)]]){
+        const u=(G.time*.47+dz*5+2)%1;
+        fx(46,x+.026*Math.sin(6*u+dz*41),dy-y+.08*u,dz-z,.09+.05*u,.128+.064*u,cold,.33*Math.sin(Math.PI*u),.3*Math.sin(6*u));
+      }
+    }
     if (at < 0.095)
       fx(40, 0, 0, -0.02, 0.39, 0.32, c?.light || [1, 0.54, 0.25], 0.59 * (1 - at / 0.095) * Arms555.power(a));
     if (h > 0.27) {
@@ -310,6 +322,7 @@ const Weapon575 = (() => {
         );
       }
     }
+    if(frost)return;
     // Small arcing discharge on the left side of the prism. No screen-space overlay.
     if (c && q >= 2 && (a.inspect555 != null || a.reloadT > 0 || at < 0.16)) {
       const t = G.time,

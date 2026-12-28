@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=575";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=576";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -389,15 +389,15 @@ function build(device, context, canvas, format, samples, p, src) {
     return textures.get(image);
   }
   const weaponSets = [
-    { solid: [], glass: [] },
-    { solid: [], glass: [] },
+    { solid: [], glass: [], vapor: [] },
+    { solid: [], glass: [], vapor: [] },
   ];
   let stream = new Float32Array(20 * 128),
     gpuStream,
     weaponCount = 0;
   function weapons(runtime, pov) {
     const lists = weaponSets[+pov];
-    lists.solid.length = lists.glass.length = 0;
+    lists.solid.length = lists.glass.length = lists.vapor.length = 0;
     runtime?.visitMeshes?.(pov, (node) => {
       const g = node.geometry;
       if (!g?.attributes?.position) return;
@@ -420,8 +420,16 @@ function build(device, context, canvas, format, samples, p, src) {
         const c = m.color;
         // A solid first-person scope can use the alpha channel for its exit pupil.
         const pupil = pov && !m.transparent && m.userData?.pupil?.value;
-        stream.set([c?.r ?? 1, c?.g ?? 1, c?.b ?? 1, pupil ? -pupil : m.userData?.unlit575 ? 2 : m.opacity ?? 1], off + 16);
-        const dest = m.transparent ? lists.glass : lists.solid;
+        // Positive alpha tags above one share the GLB pipeline without extra bindings.
+        const vapor = m.userData?.vapor576 && m.uniforms;
+        if (vapor) {
+          stream.set([vapor.clock.value, vapor.strength.value, vapor.charge.value, 5], off + 16);
+        } else {
+          const alpha = pupil ? -pupil : m.userData?.unlit575 ? 2 :
+            m.userData?.ice576 ? 3 + m.opacity : m.opacity ?? 1;
+          stream.set([c?.r ?? 1, c?.g ?? 1, c?.b ?? 1, alpha], off + 16);
+        }
+        const dest = vapor ? lists.vapor : m.transparent ? lists.glass : lists.solid;
         dest.push({ item, texture: imageGroup(m.map), first, count, slot: weaponCount++ });
       }
       if (Array.isArray(node.material)) {
@@ -469,7 +477,7 @@ function build(device, context, canvas, format, samples, p, src) {
   }
   function drawWeapons(pass, pov) {
     const lists = weaponSets[+pov];
-    for (const key of ["solid", "glass"]) {
+    for (const key of ["solid", "glass", "vapor"]) {
       if (!lists[key].length) continue;
       pass.setPipeline(key === "solid" ? p.glb : p.window);
       for (const part of lists[key]) {

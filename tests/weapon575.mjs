@@ -121,6 +121,20 @@ run(
       assert(!anim.animated && !anim.detached && !C.report().effects && !C.report().magazines);
       assert.equal(inv.mag, 5);
       assert.equal(Diag5161.report().current.weapon575.skin, "Ancient Core");
+      S.reactive575 = true;
+      Smith556.data.active[k] = { cosmetic: "glacial" };
+      const frost = {};
+      a.adsK = 1;
+      S.frost576 = false;
+      C.bind(a, Arms555.mod(a), frost, true);
+      assert(frost.skin.frost && !frost.vapor576 && frost.aim576 === 1);
+      a.adsK = 0;
+      S.frost576 = true;
+      C.bind(a, Arms555.mod(a), frost, true);
+      assert(frost.vapor576 && frost.aim576 === 0);
+      renderScene(0.016);
+      assert.equal(Diag5161.report().current.weapon575.skin, "Glacial Rift");
+      assert.equal(inv.mag,5);
     }.toString() +
     ")()",
 );

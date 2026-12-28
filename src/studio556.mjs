@@ -1,7 +1,7 @@
 import * as T from "../vendor/three.module.js";
 
-import { loadAK, assemble, animate, pupil, fold, displayLens } from "./render/ak565.mjs?v=575";
-import { makeEnvScene } from "../weapon-sync.mjs?v=575";
+import { loadAK, assemble, animate, pupil, fold, displayLens } from "./render/ak565.mjs?v=576";
+import { makeEnvScene } from "../weapon-sync.mjs?v=576";
 const labels = {
   optic: "Optic",
   muzzle: "Muzzle",
@@ -367,7 +367,9 @@ export function create(api) {
     q("progress").value = full ? 100 : xp % 100;
     q(".f-info span").textContent = full ? "Mastered" : (xp % 100) + " / 100 XP";
     const slots = K.keys.filter((s) => available(s).length);
-    q(".f-label span").textContent = Object.keys(mods).length + " / " + slots.length;
+    // The AK17 finish never occupies a physical attachment socket.
+    const mounts = gun === "ak17mk2" ? slots.filter(s=>s!=="cosmetic") : slots;
+    q(".f-label span").textContent = mounts.filter(s=>mods[s]).length + " / " + mounts.length;
     f("slots").innerHTML = slots
       .map((s) =>
         button(
@@ -410,7 +412,7 @@ export function create(api) {
           "<span>" +
           o[1] +
           "<small>" +
-          (finish ? "Reactive  ·  3 charge levels" : id ? effectText(o) : "Factory configuration") +
+          (finish?.frost ? "Frost Edition  ·  Arctic mist" : finish ? "Reactive  ·  3 charge levels" : id ? effectText(o) : "Factory configuration") +
           "</small></span>" +
           (blocked ? "<b>" + icon("lock") + " Lv " + o[2] + "</b>" : sel ? icon("check") : "") +
           "</button>"
@@ -593,6 +595,7 @@ export function create(api) {
     const skin=K.skins[mods?.cosmetic];
     f("showcase").hidden=!joints||range;
     f("gem").hidden=!skin;
+    f("stage").classList.toggle("frost576",!!skin?.frost);
     if(skin){
       f("gem").querySelector("span").textContent=skin.name;
       f("showcase").style.setProperty("--glow","#"+skin.tint.toString(16).padStart(6,"0"));
@@ -704,7 +707,7 @@ export function create(api) {
         rig.rotation.z+=.16*Math.sin(spin*Math.PI);
       }
       if(!range&&demoAt)body.position.y+=.102*Math.sin(Math.PI*demo);
-      animate(asset,joints,progress,dry,recoil,{time:t*.001,animated:true,
+      animate(asset,joints,progress,dry,recoil,{time:t*.001,animated:true,aim576:range?aimMix:0,vapor576:api.vapor576,
         inspect:spinAt?spin*3.25:-1,fire:recoil,progress,motion,level:range?Math.min(3,hits):charge,
         heat:range?clamp(1-(t-lastRound)/1200,0,1):0});
       if(demo>=1||spin>=1){demoAt=spinAt=0;showControls();request();}

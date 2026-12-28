@@ -3,6 +3,7 @@
 import * as T from "../../vendor/three.module.js";
 import { GLTFLoader } from "../../vendor/feedworks/GLTFLoader.js";
 import { dress, pulse } from "./relic575.mjs?v=575";
+import { fitFrost, tickFrost, frostDrop, frostPupil } from "./glacial576.mjs?v=576";
 const slots = ["stock", "mag", "muzzle", "under", "optic"];
 let pending;
 // A magnified sight relays the scene to the rear lens. When aligned, mask
@@ -25,6 +26,7 @@ export function pupil(joints, id, blend, z) {
   const rear = id === "prism" ? 0.02296 : id === "flip" ? 0.02016 : 0.02128;
   const offset = id === "prism" ? -0.04088 : id === "flip" ? -0.0168 : 0.014;
   u.value = Math.min(1, Math.max(0, (blend - .88) / .12)) * rear * .985 / Math.max(.08, -z-offset);
+  frostPupil(joints);
 }
 export function loadAK() {
   if (!pending)
@@ -117,7 +119,8 @@ export function assemble(asset, root, cfg, lod = 2, studio = false, pov = false,
     joints.pane = secondaryGlass();
     joints.magnifier.add(joints.pane);
   }
-  dress(root,joints,skin,lod,studio,pov);
+  if(skin?.frost)fitFrost(root,joints,cfg,lod,studio,pov,ocular);
+  else dress(root,joints,skin,lod,studio,pov);
   return joints;
 }
 // Rotate the lens assembly around its outboard hinge in weapon coordinates.
@@ -139,7 +142,8 @@ export function animate(asset, joints, progress, empty, kick, anim = {}) {
     joints.bolt.position.z=m.bolt;
     joints.trigger.position.z=m.trigger;
   }else joints.mag.rotation.set(0,0,-joints.mag.position.y*.74);
-  pulse(joints,anim);
+  if(joints.frost576)tickFrost(joints,anim);
+  else pulse(joints,anim);
 }
 // Slots are reused across actors. No model clone, network fetch or GPU upload on a shot.
 export function runtime(world, vm, prepare) {
@@ -168,7 +172,8 @@ export function runtime(world, vm, prepare) {
       world.add(group);loose.push(group);
     }
     const mesh=group.children[0];
-    mesh.geometry=geo;
+    if(p.frost)frostDrop(mesh,geo,group,"mag_"+p.id);
+    else {mesh.geometry=geo;mesh.material=asset.light;}
     if(!geo.boundingBox)geo.computeBoundingBox();
     geo.boundingBox.getCenter(mesh.position).negate();
     group.position.set(p.x,p.y,p.z);

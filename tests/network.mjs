@@ -151,10 +151,10 @@ async function checkSockets() {
     b.ctx.roomCode=a.run("Net.room.code");
     b.run('Net.send({t:"join",code:roomCode,pw:"test"})');
     await until(()=>players(a)===2 && players(b)===2,"two clients");
-    a.run('Net.send({t:"smith556",rev:1,data:{active:{ak17:{optic:"dot",muzzle:"brake",dmg:9000},ak17mk2:{mag:"drum",optic:"prism",under:"beam",cosmetic:"core",laser:"green",dmg:999}}}})');
+    a.run('Net.send({t:"smith556",rev:1,data:{active:{ak17:{optic:"dot",muzzle:"brake",dmg:9000},ak17mk2:{mag:"drum",optic:"prism",under:"beam",cosmetic:"glacial",laser:"green",dmg:999}}}})');
     await until(()=>b.run('Net.room.players.some(p=>p.guns556?.ak17?.optic==="dot")'),"Gunsmith broadcast");
     assert(b.run('Net.room.players.every(p=>!p.guns556?.ak17?.dmg)'));
-    assert(b.run('Net.room.players.some(p=>p.guns556?.ak17mk2?.mag==="drum"&&p.guns556.ak17mk2.optic==="prism"&&p.guns556.ak17mk2.under==="beam"&&p.guns556.ak17mk2.cosmetic==="core"&&!p.guns556.ak17mk2.laser&&!p.guns556.ak17mk2.dmg)'));
+    assert(b.run('Net.room.players.some(p=>p.guns556?.ak17mk2?.mag==="drum"&&p.guns556.ak17mk2.optic==="prism"&&p.guns556.ak17mk2.under==="beam"&&p.guns556.ak17mk2.cosmetic==="glacial"&&!p.guns556.ak17mk2.laser&&!p.guns556.ak17mk2.dmg)'));
     a.run('Net.send({t:"smith556",rev:2,data:{active:{}}})');
     await until(()=>b.run('Net.room.players.every(p=>!p.guns556?.ak17)'),"clear Gunsmith");
     a.run('OnlineUI.setAnimal("crocodile")');

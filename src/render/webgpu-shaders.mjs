@@ -1114,10 +1114,43 @@ struct WeaponOut {
 }
 @vertex fn weaponVS(v: Vertex,@location(7) uv: vec2f) -> WeaponOut {
   let p=model(v)*vec4f(v.p,1.0);
+  if(v.col.w>4.5){
+    // Vapor only lives in the first person pass, whose models are in view space.
+    let q=p.xyz+vec3f((uv.x-.5)*v.n.x,(uv.y-select(.095,.5,v.n.z<0.))*v.n.y,0.);
+    return WeaponOut(clipZ(u.vp*vec4f(q,1.)),q,v.n,v.col,uv);
+  }
   return WeaponOut(clipZ(u.vp*p),p.xyz,mappedNormal(v),v.col,uv);
 }
 @fragment fn weaponFS(v: WeaponOut) -> @location(0) vec4f {
   let tex=textureSample(albedo,texSampler,v.uv)*vec4f(v.color.rgb,select(v.color.w,1.,v.color.w<0.));
+  if(v.color.w>4.5){
+    let phase=v.normal.z;
+    let p=v.uv;
+    if(phase<0.){
+      let r=length(p-vec2f(.5))*2.;
+      let a=-phase*exp(-5.4*r*r)*(1.-smoothstep(.75,.99,r))*v.color.z;
+      return vec4f(mix(vec3f(.01,.54,1.),vec3f(.59,1.,1.),exp(-10.*r*r)),a*v.color.y);
+    }
+    let t=v.color.x*.58+phase*8.;
+    let y=p.y;
+    let x=(p.x-.5)*2.-.28*y*sin(t+phase);
+    let st=vec2f(x*1.8+phase*4.,y*3.9-t);
+    let bend=n522(.85*st+vec2f(.19*t,2.))-.5;
+    let strand=n522(st*1.93+bend*2.7+.13*t);
+    let thin=n522(4.1*st+strand*2.+.24*t);
+    let d=x+.45*bend+y*.32*sin(y*7.-t)+.07*(strand-.5);
+    let fade=smoothstep(.01,.19,y)*(1.-smoothstep(.32,1.,y))*(1.-smoothstep(.3,.5,abs(p.x-.5)));
+    let halo=exp(-abs(d)*3.45);
+    let ribbon=exp(-abs(d)*12.)*(.43+strand);
+    let alpha=fade*(.27*halo+.66*ribbon)*(.22+.51*strand+.27*thin);
+    return vec4f(vec3f(.62,.856,1.)+vec3f(.15,.08,0.)*thin,alpha*v.color.y);
+  }
+  if(v.color.w>3.){
+    let n=normalize(v.normal);
+    let eye=normalize(u.eyeFog.xyz-v.world);
+    let edge=pow(1.-clamp(abs(dot(n,eye)),0.,1.),2.2);
+    return vec4f(mix(shade(tex.rgb,n,v.world,true),tex.rgb,.44)+vec3f(.10,.24,.3)*edge,v.color.w-3.);
+  }
   if(v.color.w>1.5){return vec4f(tex.rgb,1.);}
   if(v.color.w<0. && length(v.world.xy)<v.color.w*v.world.z) { discard; }
   if(tex.w<0.01) { discard; }

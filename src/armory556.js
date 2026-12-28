@@ -89,6 +89,7 @@ const Kit556 = (() => {
   const skins = {
     core: {name:"Ancient Core", tint:0x27ede3, edge:0xd99f55, light:[.18,1,.93], shell:[.067,.095,.135]},
     ember:{name:"Ember Core", tint:0xff612c, edge:0xffb46a, light:[1,.32,.067], shell:[.14,.075,.085]},
+    glacial:{name:"Glacial Rift",frost:true,tint:0x84eaff,edge:0xeaffff,light:[.31,.81,1],shell:[.69,.82,.9]},
     astral:{name:"Astral Core", tint:0xb188ff, edge:0xb8d5ff, light:[.68,.43,1], shell:[.097,.08,.18]}
   };
   for (const [id,v] of Object.entries(skins)) slots.cosmetic.push([id,v.name,1]);

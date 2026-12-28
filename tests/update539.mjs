@@ -131,7 +131,7 @@ run(
       S.cull539 = "adaptive";
       renderScene(0.016);
       const diag = Diag5161.report();
-      assert.equal(diag.schema, "animalstrike-diagnostics-5.75");
+      assert.equal(diag.schema, "animalstrike-diagnostics-5.76");
       assert(diag.current.performance.culling.staticTotal > 0);
       assert(Array.isArray(diag.cullingBenchmark));
       console.log(

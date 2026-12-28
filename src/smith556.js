@@ -124,13 +124,14 @@ const Smith556 = (() => {
     if (opening || studio?.active() || G.state === "play" || Net.room?.state === "playing") return;
     opening = true;
     try {
-      const module = await import("./studio556.mjs?v=575");
+      const module = await import("./studio556.mjs?v=576");
       if (G.state === "play" || Net.room?.state === "playing") return;
       studio ??= module.create({
         K,
         w: WEAPONS,
         build: Arms555.build,
         litSegment: Arms555.litSegment,
+        get vapor576() { return S.frost576 !== false; },
         play: (name) => {
           Snd.init();
           Snd.play(name);

@@ -825,7 +825,13 @@ const Arms555 = (() => {
             p += 0.34 * Math.sin(t * 6);
             z += 0.011 * Math.sin(t * 6);
           }
-          if(anim.skin && (mat==="paint"||mat==="wood"||mat==="metal")) col=anim.skin.shell;
+          if(anim.skin?.frost){
+            if(part.slot==="mag"||joint==="mag"){
+              col=mat==="rubber"?[.14,.51,.73]:[.19,.68,.94];
+              if(mat==="paint")mat="metal";
+            }else if(["grip","body","stock"].includes(part.slot)&&!["rubber","lit"].includes(mat))
+              col=mat==="metal"?[.41,.57,.72]:anim.skin.shell;
+          }else if(anim.skin && (mat==="paint"||mat==="wood"||mat==="metal")) col=anim.skin.shell;
           else if (sk && mat !== "lit" && (mat === "paint" || mat === "wood")) col = skinCol(skin, col, j);
           if (
             mat === "lit" &&
@@ -845,7 +851,13 @@ const Arms555 = (() => {
           j++;
         }
       }
-    if(!glb && anim.skin){
+    if(!glb && anim.skin?.frost){
+      for(const side of [-1,1])for(let i=0;i<3;i++){
+        mTRS(local,.034*side,.027,-.36-.042*i,0,0,0,.003,.005,.032);
+        mMul(out,base,local);
+        b.pushM(out,...anim.skin.light,4);
+      }
+    }else if(!glb && anim.skin){
       for(const side of [-1,1]){
         mTRS(local,.034*side,.012,-.111,0,.785,0,.005,.038,.038);
         mMul(out,base,local);

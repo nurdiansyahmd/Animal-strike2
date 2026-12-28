@@ -753,3 +753,19 @@
   #forge556 .f-rail .f-actions {flex-shrink:0;gap:5px}
   #forge556 .f-rail .f-actions button {font-size:11px;padding:0 6px}
 }
+/* Cold backlight leaves the white ceramic silhouette and thin vapor legible. */
+#forge556 .f-stage.frost576 {
+  background:radial-gradient(ellipse at 55% 53%,#26475c 0%,#152b3c 42%,#0b1825 77%,#081420);
+}
+#forge556 .f-stage.frost576:after {
+  background:radial-gradient(ellipse 38% 4% at 50% 77%,#020b15b8,transparent),
+  radial-gradient(ellipse 38% 7% at 50% 77%,#2586aa55,transparent);
+}
+#forge556 button[data-part="glacial"] .gem575{
+  background:radial-gradient(closest-side,#193d60 45%,#21475b 62%,transparent 67%),repeating-conic-gradient(#b3faff 0deg 4deg,transparent 5deg 45deg);
+}
+#forge556 button[data-part="glacial"] .gem575:before{
+  box-shadow:none;width:24px;height:29px;transform:rotate(21deg);
+  clip-path:polygon(43% 0%,84% 25%,61% 100%,13% 56%);
+  background:conic-gradient(from 8deg,#f3ffff 0 10%,#44cdff 11% 27%,#1676b8 28% 44%,#baf9ff 45% 61%,#40bfea 62% 89%,#ddfcff 90%);
+}

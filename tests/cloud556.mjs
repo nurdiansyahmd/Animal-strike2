@@ -42,7 +42,8 @@ const cloud = mock.module.exports;
 assert(cloud.enabled);
 for (const field of ["smith556", "wx556"])
   assert(calls.some((sql) => sql.includes("ADD COLUMN IF NOT EXISTS " + field + " JSONB")));
-const build = K.state({ active: { ak17: { muzzle: "brake" }, ak17mk2:{mag:"drum",under:"beam",cosmetic:"astral"} },presets:[{gun:"ak17mk2",mods:{optic:"prism",cosmetic:"ember"}}], carried: { primary: "ak17mk2" } }, {});
+const build = K.state({ active: { ak17: { muzzle: "brake" }, ak17mk2:{mag:"drum",under:"beam",cosmetic:"astral"} },presets:[{gun:"ak17mk2",mods:{optic:"prism",cosmetic:"ember"}},{gun:"ak17mk2",mods:{cosmetic:"glacial"}}], carried: { primary: "ak17mk2" } }, {});
+assert.equal(build.presets[1].mods.cosmetic,"glacial");
 await cloud.saveSmith556(row.id, build);
 assert.deepEqual((await cloud.profile(row.id)).smith556, build);
 const result = async (secs) => {

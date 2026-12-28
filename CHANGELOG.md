@@ -3,6 +3,12 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.76 — AK17 Glacial Rift (2026-12-28)
+
+- Add an optional level-one Frost Edition finish with ceramic panels, cold titanium, raised sapphire facets, illuminated vents and a translucent ice magazine. Preserve AK17 attachments, statistics and the separate AK-47.
+- Anchor the glow and mist to the handguard, receiver, factory stock and moving magazine. Fade mist during ADS. Add a dedicated vapor toggle in Graphics & FPS.
+- Count only physical attachments for the AK17. Validate all 1,536 Glacial Rift builds, room replication and preset persistence. See PANDUAN-v5.76.md.
+
 ## v5.66–v5.75 — AK17 Ancient Core (2026-12-28)
 
 - Add two-sided inspection, hand placement by grip, distinct reload paths and spent magazine physics.

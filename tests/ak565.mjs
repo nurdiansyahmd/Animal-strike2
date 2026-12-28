@@ -76,10 +76,28 @@ let builds = [{}];
 for (const s of K.keys) {
   const options = K.options(k, s);
   if (!options.length) continue;
-  assert.equal(options.length, s === "optic" ? 5 : 3);
+  assert.equal(options.length, s === "optic" ? 5 : s==="cosmetic"?4:3);
   builds = builds.flatMap((b) => [b, ...options.map(([id]) => ({ ...b, [s]: id }))]);
 }
-assert.equal(builds.length, 6144);
+assert.equal(builds.length, 7680);
+// Finishes are optional. Each Glacial Rift selection has identical
+// handling to the same five sockets without a finish.
+const frosted=builds.filter(c=>c.cosmetic==="glacial");
+assert.equal(frosted.length,1536);
+for(const {cosmetic,...kit} of frosted){
+  assert.deepEqual(K.stats({cosmetic,...kit}),K.stats(kit));
+}
+assert.deepEqual(K.clean(k,{cosmetic:"glacial"},1),{cosmetic:"glacial"});
+assert.deepEqual(K.clean("ak17",{cosmetic:"glacial"},1),{});
+for (const name of ["albedo","light","surface","normal"]) {
+  const img=readFileSync(new URL("../Assets/models/weapons/GlacialRift/"+name+".webp",import.meta.url));
+  assert.equal(img.toString("ascii",0,4),"RIFF");
+  assert.equal(img.readUInt32LE(4)+8,img.length);
+  assert.equal(img.toString("ascii",8,16),"WEBPVP8 ");
+  const w=name==="albedo"?2048:1024;
+  assert.equal(img.readUInt16LE(26)&0x3fff,w);
+  assert.equal(img.readUInt16LE(28)&0x3fff,w/2);
+}
 const peak = { H: 0, L: 0 };
 for (const cfg of builds) {
   assert.deepEqual(K.clean(k, cfg, 1), cfg);
@@ -176,6 +194,6 @@ run(
     ")()",
 );
 console.log(
-  "AK17 GLB · 6144 builds, both LODs, presets, carry, reloads, laser, inspect, switch and ADS OK",
+  "AK17 GLB · 7680 builds including 1536 Glacial Rift, both LODs, presets, carry, reloads, laser, inspect, switch and ADS OK",
   peak,
 );
