@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.77 · Butterfly Knife</title>
+    <title>Animal Strike · v5.78 · Emberclaw</title>
     <style>
       * {
         box-sizing: border-box;
@@ -6420,9 +6420,10 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null, wantKnife577=false;
-        import("./weapon-sync.mjs?v=577")
+        import("./weapon-sync.mjs?v=578")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
+            if(S.gloves578!==false)syncedWeapons.gloves578.prime();
             if (primeId) syncedWeapons.prime(primeId);
             if(wantKnife577)syncedWeapons.knife577.prime();
           })
@@ -7791,7 +7792,7 @@ void main(){
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=577").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=578").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -8007,6 +8008,7 @@ void main(){
             }
             primeId = id; syncedWeapons?.prime(id);
           },
+          gloves578(){return syncedWeapons?.gloves578},
           knifeInfo577(){return syncedWeapons?.knife577.info()},
           knifeView577(a,opts){return syncedWeapons?.knife577.view(a,opts)},
           modelStats() { return syncedWeapons?.stats() || null; },
@@ -8501,7 +8503,7 @@ void main(){
         shadows: "high",
         textures: true,
         dynLights: true,
-        advanced559:true, soft559:true, hdr559:true, reactive575:true,frost576:true,balisong577:"violet",finisher575:true,shell575:true,
+        advanced559:true, soft559:true, hdr559:true, reactive575:true,frost576:true,balisong577:"violet",gloves578:true,finisher575:true,shell575:true,
         bloom: "high",
         // v5.13 Realistic graphics (Three.js post-processing + lighting)
         post: false, // master switch for the post-processing stack
@@ -8548,7 +8550,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.77"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.78"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -23238,7 +23240,33 @@ void main(){
       }
 
       // viewmodel (camera space)
+      // First-person cosmetics live outside the replicated player snapshot.
+      let inspectHands578=null;
+      function canInspect578(a){
+        return S.gloves578 && a.alive && !a.zombie && !a.planting && !a.defusing &&
+          !a.reloadT && !a.swingT && !a.throwT && !a.switchT && !a.ads && !a.scoped &&
+          !G.input.fire && !G.input.alt && !G.input.press && !(a.flashT>0);
+      }
       function drawViewModel(b, a, dt, aspect577=16/9) {
+        const gloves=S.gloves578 && Renderer.gloves578?.();
+        if(gloves&&!gloves.ready())gloves.prime();
+        let lower578=0,resume578=false;
+        if(inspectHands578){
+          const h=inspectHands578,t=G.time-h.start;
+          const same=a===h.owner&&a.cur===h.weapon&&a.spawnSeq===h.spawn;
+          resume578=same&&h.shown;
+          if(same&&t>=0&&t<2.9&&canInspect578(a)&&a.move577===h.move&&a.inspect555===h.inspect){
+            // Ease the weapon offscreen on entry. An attack/ADS cancels immediately.
+            if(t<.14||t>=2.76){
+              const u=Math.min(t,2.9-t)/.14;
+              lower578=u*u*(3-2*u);
+            }else if(gloves?.inspect((t-.14)*2.9/2.62,aspect577)){
+              h.shown=true;
+              return true;
+            }else inspectHands578=null;
+          }else inspectHands578=null;
+          h.shown=false;
+        }
         if(a.lower565){
           const elapsed=G.time-a.lower565.start;
           if(elapsed>=0&&elapsed<.105&&a.switchT>0&&a.alive&&!a.zombie){
@@ -23279,7 +23307,7 @@ void main(){
         const ak = vm.ads;
         const bobK = (S.viewBob ? clamp(hs, 0, 1) : 0) * (1 - 0.8 * ak);
         if(a.cur==="knife"&&knifeEnabled577()&&Renderer.knifeView577(a,{
-          time:G.time,vm,bob:bobK,aspect:aspect577,mode:S.balisong577,
+          time:G.time,vm,bob:bobK,aspect:aspect577,mode:S.balisong577,gloves:!!gloves,lower578,resume578,
           team:TEAM_COL[a.team]||TEAM_COL.CT,animal:ANIMALS[a.animal]?.skin,
           effects:S.vfx533!==false
         }))return true;
@@ -23398,6 +23426,7 @@ void main(){
           const f=Feel525.weapon(a,w,dt,ak);
           x+=f.x;y+=f.y;z+=f.z;pitch+=f.pitch;yaw+=f.yaw;roll+=f.roll;
         }
+        y-=.49*lower578;
         if(!Arms555.pose(a,w,ak,dt,x,y,z,yaw,pitch,roll))mTRS(_B, x, y, z, yaw, pitch, roll, 1, 1, 1);
         if (
           w.type !== "throw" ||
@@ -23429,72 +23458,85 @@ void main(){
           );
         const A = ANIMALS[a.animal],
           team = TEAM_COL[a.team] || TEAM_COL.CT;
-        if (b.shape && S.charModel!=="classic") Cast523.hands(b,a,w);
-        else {
-          // right hand + forearm + team sleeve
-          part(b, _B, 0.01, -0.045, 0.02, 0, 0, 0, 0, 0.085, 0.08, 0.09, A.hoof);
-          part(
-            b,
-            _B,
-            0.035,
-            -0.12,
-            0.15,
-            0.5,
-            0,
-            0,
-            0,
-            0.085,
-            0.085,
-            0.2,
-            A.skin,
-          );
-          part(b, _B, 0.05, -0.2, 0.3, 0.5, 0, 0, 0, 0.1, 0.1, 0.18, team);
-          if (w.lh !== null && w.lh !== undefined) {
+        let detailed578=false;
+        if(gloves&&gloves.ready()){
+          const rig=Arms555.enabled(a,w);
+          const left=w.lh!=null||(rig&&a.reloadT>0);
+          const support=left?(rig?Arms555.hand(a,w,-1):Feel525.grip(a,w,_B)):null;
+          detailed578=gloves.hold(support,_B,{
+            lh:w.lh||0,grip:rig?Arms555.mod(a)?.under:null,
+            reload:a.reloadT>0?clamp(1-a.reloadT/(a.reloadDur||1),0,1):0,kick:Math.min(1,(a.kick||0)*2),
+            tool:w.type==="melee",thrown:w.type==="throw",pistol:w.cls==="pistol"
+          });
+        }
+        if(!detailed578){
+          if (b.shape && S.charModel!=="classic") Cast523.hands(b,a,w);
+          else {
+            // right hand + forearm + team sleeve
+            part(b, _B, 0.01, -0.045, 0.02, 0, 0, 0, 0, 0.085, 0.08, 0.09, A.hoof);
             part(
               b,
               _B,
-              -0.012,
-              -0.04,
-              w.lh,
+              0.035,
+              -0.12,
+              0.15,
+              0.5,
               0,
               0,
               0,
-              0,
-              0.08,
-              0.075,
               0.085,
-              A.hoof,
-            );
-            part(
-              b,
-              _B,
-              -0.06,
-              -0.11,
-              w.lh + 0.13,
-              0.55,
-              0,
-              0,
-              0,
-              0.08,
-              0.08,
+              0.085,
               0.2,
               A.skin,
             );
-            part(
-              b,
-              _B,
-              -0.1,
-              -0.2,
-              w.lh + 0.27,
-              0.55,
-              0,
-              0,
-              0,
-              0.095,
-              0.095,
-              0.16,
-              team,
-            );
+            part(b, _B, 0.05, -0.2, 0.3, 0.5, 0, 0, 0, 0.1, 0.1, 0.18, team);
+            if (w.lh !== null && w.lh !== undefined) {
+              part(
+                b,
+                _B,
+                -0.012,
+                -0.04,
+                w.lh,
+                0,
+                0,
+                0,
+                0,
+                0.08,
+                0.075,
+                0.085,
+                A.hoof,
+              );
+              part(
+                b,
+                _B,
+                -0.06,
+                -0.11,
+                w.lh + 0.13,
+                0.55,
+                0,
+                0,
+                0,
+                0.08,
+                0.08,
+                0.2,
+                A.skin,
+              );
+              part(
+                b,
+                _B,
+                -0.1,
+                -0.2,
+                w.lh + 0.27,
+                0.55,
+                0,
+                0,
+                0,
+                0.095,
+                0.095,
+                0.16,
+                team,
+              );
+            }
           }
         }
         Weapon575.view(b,_B,a,w,ak);
@@ -26506,6 +26548,16 @@ void main(){
             return;
           }
           if (!P || !P.alive || e.repeat) return;
+          if(e.code==="KeyH"&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!G.paused&&!WTab.open&&!QSel.open&&
+             !e.target?.matches?.("input,textarea,select,[contenteditable=true]")){
+            e.preventDefault();
+            if(inspectHands578){inspectHands578.start=G.time-2.9;return}
+            const gloves=Renderer.gloves578?.();
+            if(!gloves||!S.gloves578){UI.toast("Enable Emberclaw in WebGL 2 or WebGPU",1.5);return}
+            if(!gloves.ready()){gloves.prime();UI.toast("Emberclaw · loading",1);return}
+            if(canInspect578(P))inspectHands578={owner:P,weapon:P.cur,spawn:P.spawnSeq,start:G.time,move:P.move577,inspect:P.inspect555};
+            return;
+          }
           if(P.cur==="knife"&&(e.code==="KeyV"||e.code==="KeyI")&&knifeEnabled577()&&
              !e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.matches?.("input,textarea,select,[contenteditable=true]")){
             if(knifeMove577(P,e.code==="KeyI"?"Inspect":"Quick"))e.preventDefault();
@@ -28458,6 +28510,7 @@ void main(){
         Env522.draw(b,cam,dt);
         const vmOn = G.state === "play" && G.player && G.player.alive &&
           !(G.mode==="bomb"&&G.player.carrying&&G.player.planting>0);
+        if(!vmOn)inspectHands578=null;
         let knifeVM577=false;
         if (vmOn) {
           const vb = Renderer.layers.viewmodel;
@@ -31337,6 +31390,7 @@ void main(){
                 "Dynamic lights: neon, fire, explosions (Three.js)",
                 "check",
               ],
+              ["gloves578","FPS gloves · Emberclaw (H to inspect)","check"],
               [
                 "charModel",
                 "Character models (Three.js)",
@@ -40962,6 +41016,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.78",title:"Emberclaw · FPS gloves",date:"2026-12-29",items:["Press H in a match to inspect your gloves. Fire, aim or switch weapons to return to play.","Toggle Emberclaw in Settings → Graphics & FPS on Three.js or WebGPU."]},
         {v:"5.77",title:"Butterfly Knife · Violet",date:"2026-12-29",items:["Equip Knife in Melee. Press V for a quick flip, I to inspect or the active slot again to replay the full flip.","Switch between Violet, Tactical Base and Original in Settings → Graphics & FPS. Attacks interrupt flourishes."]},
         {v:"5.76",title:"AK17 · Glacial Rift",date:"2026-12-28",items:["Select Glacial Rift in Gunsmith → AK17 → Skin. Frosted ceramic, titanium, sapphire shards and a glowing ice magazine.","Cold vapor follows the receiver, handguard, factory stock and magazine. Aim down the sights to clear the vapor."]},
         {v:"5.75",title:"AK17 · Ancient Core",date:"2026-12-28",items:["Two-sided inspect and magazine-specific reloads with tracked support hand and moving bolt.","Three reactive finishes in Gunsmith. Preview the charge stages, inspect the rifle or run the range.","Thermal haze, spent magazines and a local crystal finisher every third AK17 elimination. Optional effects scale with quality."]},
@@ -45249,7 +45304,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.77-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.78-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45309,7 +45364,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.77]', type, e);
+            console.warn('[AnimalStrike v5.78]', type, e);
             lastWarn = performance.now();
           }
         }

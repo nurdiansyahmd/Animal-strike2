@@ -115,10 +115,10 @@ async function pipelines(device, format, samples) {
   return p;
 }
 
-function interleave(g, includeUV = false) {
+function interleave(g, includeUV = false, reuse) {
   const { position: p, normal: n, uv } = g.attributes;
   const stride = includeUV ? 8 : 6,
-    out = new Float32Array(p.count * stride);
+    out = reuse || new Float32Array(p.count * stride);
   for (let i = 0, j = 0; i < p.count; i++, j += stride) {
     out[j] = p.getX(i);
     out[j + 1] = p.getY(i);
@@ -407,6 +407,12 @@ function build(device, context, canvas, format, samples, p, src) {
         if (!g.index) geo.count = g.attributes.position.count;
         item = geo;
         meshes.set(g, item);
+      }
+      // Only finger meshes change shape. Keep the same GPU buffer and index list.
+      if(g.userData?.flex578 && item.flexVersion!==g.attributes.position.version){
+        item.flexStream=interleave(g,true,item.flexStream);
+        queue.writeBuffer(item.vertex,0,item.flexStream);
+        item.flexVersion=g.attributes.position.version;
       }
       // Animated ribbons carry a small dynamic stream. Reuse its GPU allocation.
       if (node.material?.userData?.trail577 && item.frame577!==g.attributes.position.version) {

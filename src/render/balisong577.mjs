@@ -186,7 +186,11 @@ export function mount577(T, view, world, clip, prepare) {
     }
     slot.matrix.fromArray(base);slot.matrixWorldNeedsUpdate=true;slot.visible=true;return true;
   }
-  function viewHold(a,o){
+  const parts=hands.filter(n=>/^AS_[LR]_/.test(n.name));
+  const bones=['AS_L_Palm','AS_R_Palm','AS_R_Digit1','AS_L_ForearmCow'].map(n=>root.getObjectByName(n));
+  const linked=bones.every(Boolean);
+  function viewHold(a,o,gloves=null){
+    if(!linked)gloves=null;
     const {time,vm,bob,mode,aspect,team,animal}=o;
     const reset=!prev||a!==lastOwner||life!==a.spawnSeq||sequence!==a.equip577||time<clock;
     const dt=reset?0:Math.max(0,time-clock);
@@ -199,7 +203,14 @@ export function mount577(T, view, world, clip, prepare) {
       const trail=root.getObjectByName("AS_Violet");
       if(trail && trail.parent!==right)right.add(trail);
     }
-    if(reset){
+    if(reset&&o.resume578){
+      clip.ready();
+      if(a.move577&&a.move577!==command&&time-a.move577.time<.2){
+        command=a.move577;
+        if(command.name==="Inspect")clip.inspect();
+        else clip.flip({instant:command.name==="Quick"});
+      }
+    }else if(reset){
       clip.equip();
       command=null;
     }
@@ -220,6 +231,7 @@ export function mount577(T, view, world, clip, prepare) {
     root.position.set(step*bob*.004+vm.swayX*.21-crouch*.005,
       -.138*(1/fit-1)+breath*.0012-Math.abs(Math.cos(vm.bob))*bob*.004+
       vm.swayY*.19+vm.land*.27+crouch*.005-low*.015,0);
+    root.position.y-=.36*(o.lower578||0)/fit;
     root.rotation.z=step*.011*bob;
     // Pivot around the player's grip, so swing motion doesn't orbit the camera.
     const heavy=!!a.swingAlt, t=1-Math.min(1,Math.max(0,a.swingT||0));
@@ -231,8 +243,15 @@ export function mount577(T, view, world, clip, prepare) {
     right.position.x+=.15-(heavy?.060:.132)*k;
     right.position.y+=-.118+(heavy?.074:.058)*k;
     right.position.z+=-.61-(heavy?.154:.028)*k;
+    // Lift the grip above the bottom edge of the FPS viewport.
+    if(gloves)right.position.y+=.026;
     followArm(k);
     left.position.set(-.055*k,-.117*k,0);
+    if(gloves){
+      root.updateMatrixWorld(true);
+      gloves.knife(...bones,time);
+    }
+    for(const node of parts)node.visible=!gloves;
     root.visible=active=true;return true;
   }
   return {begin,worldHold,viewHold,active:pov=>pov?active:used>0,

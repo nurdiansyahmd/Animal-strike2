@@ -211,6 +211,33 @@ export function makeWeaponRuntime(T,finish){
    drop(p,k){return akRuntime?.drop(p,k);},
    hold(...args){if(!akRuntime){this.prime();return false;}return akRuntime.hold(...args)}
  };
+ // Load the optional FPS gloves independently from the weapon assets.
+ let hands578, loading578=false, retry578=0;
+ function fail578(e){
+   hands578?.begin();hands578=null;retry578=Date.now()+30000;
+   console.warn('[Emberclaw] Original gloves retained',e);
+ }
+ function prime578(){
+   if(hands578||loading578||Date.now()<retry578)return;
+   loading578=true;
+   Promise.all([import("./src/render/hands578.mjs?v=578"),import("./vendor/feedworks/GLTFLoader.js")])
+    .then(async ([mod,{GLTFLoader}])=>{
+      const gltf=await new GLTFLoader().loadAsync("/Assets/models/arms/Emberclaw578.glb");
+      hands578=mod.createHands(T,vm,gltf,prepareMaterials);
+    }).catch(fail578).finally(()=>{loading578=false});
+ }
+ const gloves578={
+   ready(){return !!hands578},
+   prime:prime578,
+   hold(...args){
+    if(!hands578){prime578();return false}
+    try{hands578.weapon(...args);return true}catch(e){fail578(e);return false}
+   },
+   inspect(t,aspect){
+    if(!hands578)return false;
+    try{hands578.inspect(t,aspect);return true}catch(e){fail578(e);return false}
+   }
+ };
  // v5.77. Resolve the animation and the GLB once. A failed transfer never
  // removes the procedural knife or blocks the other weapon loaders.
  let rig577, pending577, retry577=0;
@@ -221,7 +248,7 @@ export function makeWeaponRuntime(T,finish){
  const knife577={
   prime(){
    if(rig577||pending577||Date.now()<retry577)return pending577;
-   pending577=Promise.all([import("./src/render/balisong577.mjs?v=577"),
+   pending577=Promise.all([import("./src/render/balisong577.mjs?v=578"),
      import("./vendor/feedworks/GLTFLoader.js")]).then(async ([mod,{GLTFLoader}])=>{
        const c=await mod.loadBalisong(T,new GLTFLoader(),assetURL("Balisong577.glb")+"?v=577");
        rig577=mod.mount577(T,vm,world,c,prepareMaterials);
@@ -231,7 +258,7 @@ export function makeWeaponRuntime(T,finish){
   },
   view(a,options){
    if(!rig577){this.prime();return false}
-   try{return rig577.viewHold(a,options)}catch(e){fail577(e);return false}
+   try{return rig577.viewHold(a,options,options.gloves?hands578:null)}catch(e){fail577(e);return false}
   },
   world(base){return rig577?.worldHold(base)||false},
   info(){return rig577?.info()||{ready:false,state:pending577?"Loading":retry577?"Fallback":"Idle"}}
@@ -300,9 +327,9 @@ export function makeWeaponRuntime(T,finish){
   if(primedId)prime(primedId);
  }).catch(err=>console.warn('[Models] Default visuals retained:',err));
  return {
-  prime,ak565,knife577,
-  stats(){return {balisong:knife577.info(),ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
-  begin(){rig577?.begin();akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
+  prime,ak565,knife577,gloves578,
+  stats(){return {hands578:hands578?.active()?"active":hands578?"ready":loading578?"loading":"fallback",balisong:knife577.info(),ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
+  begin(){hands578?.begin();rig577?.begin();akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
   hold(base,id,isPOV,ads){
    if(!Object.hasOwn(config.items,id))return false;
    const e=config.items[id], pose=isPOV?e.poses.pov:e.poses.world;
@@ -346,14 +373,14 @@ export function makeWeaponRuntime(T,finish){
   },
   // The native path reads the exact same pooled clones and ADS poses as WebGL.
   visitMeshes(pov,visit){
-   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov))return;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov)&&!(pov&&hands578?.active()))return;
    const scene=pov?vm:world;
    scene.updateMatrixWorld(true);
    scene.traverseVisible(o=>{if(o.isMesh) visit(o);});
   },
   draw(renderer,camera,pov){
    lastRenderer=renderer;
-   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov))return;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov)&&!(pov&&hands578?.active()))return;
    ensureEnv(renderer);
    const old=renderer.autoClear,oldSort=renderer.sortObjects;
    renderer.autoClear=false;

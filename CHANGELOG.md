@@ -3,6 +3,12 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.78 — Emberclaw FPS gloves (2026-12-29)
+
+- Equip fingerless gloves with a silver pelt, raised knuckle guards, stitched cuffs and amber claw marks in first person.
+- Press H in a match to inspect both hands. Shooting, aiming, switching weapons and reloading take priority.
+- Drive the same model from the gun grips and the animated balisong. Keep legacy hands while loading, in Classic or when disabled in Graphics & FPS.
+
 ## v5.77 — Butterfly Knife (2026-12-29)
 
 - Select Butterfly Violet, Tactical Base or Original knife in the Melee tab. The choice persists locally.
