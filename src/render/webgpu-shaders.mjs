@@ -1114,6 +1114,14 @@ struct WeaponOut {
 }
 @vertex fn weaponVS(v: Vertex,@location(7) uv: vec2f) -> WeaponOut {
   let p=model(v)*vec4f(v.p,1.0);
+  // The Balisong uses tag 7 for its trail and 6 for the energized blade.
+  if(v.col.w>6.5){
+    return WeaponOut(clipZ(u.vp*p),p.xyz,v.n,v.col,uv);
+  }
+  if(v.col.w>5.5){
+    let along=clamp((-v.p.x-.007)/.1,0.,1.);
+    return WeaponOut(clipZ(u.vp*p),p.xyz,mappedNormal(v),vec4f(along,1.,1.,6.),uv);
+  }
   if(v.col.w>4.5){
     // Vapor only lives in the first person pass, whose models are in view space.
     let q=p.xyz+vec3f((uv.x-.5)*v.n.x,(uv.y-select(.095,.5,v.n.z<0.))*v.n.y,0.);
@@ -1123,6 +1131,14 @@ struct WeaponOut {
 }
 @fragment fn weaponFS(v: WeaponOut) -> @location(0) vec4f {
   let tex=textureSample(albedo,texSampler,v.uv)*vec4f(v.color.rgb,select(v.color.w,1.,v.color.w<0.));
+  if(v.color.w>6.5){
+    return vec4f(v.normal,clamp(v.uv.x*v.color.z,0.,1.));
+  }
+  if(v.color.w>5.5){
+    let w=v.color.x;
+    let charge=mix(vec3f(.09,.01,.23),vec3f(.66,.14,1.),smoothstep(0.,.67,w));
+    return vec4f(charge+smoothstep(.33,1.,w)*vec3f(.52,.55,.86)+tex.g*.16,1.);
+  }
   if(v.color.w>4.5){
     let phase=v.normal.z;
     let p=v.uv;

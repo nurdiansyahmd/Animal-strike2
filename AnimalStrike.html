@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.76 · AK17 Glacial Rift</title>
+    <title>Animal Strike · v5.77 · Butterfly Knife</title>
     <style>
       * {
         box-sizing: border-box;
@@ -918,6 +918,8 @@
         overflow-y: auto;
         padding-right: 2px;
       }
+      .knife577{display:grid;gap:5px;margin:12px 0;padding:11px 12px;border-left:3px solid #bba0ff;background:linear-gradient(105deg,#743df136,#48406c20);font:12px/1.35 system-ui;color:#e7e6fc}
+      .knife577 b{font-size:11px;letter-spacing:.13em;color:#cfbaff}.knife577 small{color:#c4c3d6}
       .wt-grid .wt-it {
         margin: 0;
         padding: 9px 10px;
@@ -6417,11 +6419,12 @@ void main(){
           cw0 = 0,
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
-        let syncedWeapons = null, primeId = null;
-        import("./weapon-sync.mjs?v=576")
+        let syncedWeapons = null, primeId = null, wantKnife577=false;
+        import("./weapon-sync.mjs?v=577")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if (primeId) syncedWeapons.prime(primeId);
+            if(wantKnife577)syncedWeapons.knife577.prime();
           })
           .catch(e => console.warn("[Weapon GLB] Legacy visuals retained:", e));
         const externalScene = new THREE.Scene();
@@ -7788,7 +7791,7 @@ void main(){
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=576").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=577").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -7997,7 +8000,15 @@ void main(){
             return true;
           },
           selectExternalMap,
-          primeVisual(id) { primeId = id; syncedWeapons?.prime(id); },
+          primeVisual(id) {
+            if(id==="knife"){
+              if(S.balisong577!=="original"){wantKnife577=true;syncedWeapons?.knife577.prime()}
+              return;
+            }
+            primeId = id; syncedWeapons?.prime(id);
+          },
+          knifeInfo577(){return syncedWeapons?.knife577.info()},
+          knifeView577(a,opts){return syncedWeapons?.knife577.view(a,opts)},
           modelStats() { return syncedWeapons?.stats() || null; },
           drop575(p,k){return syncedWeapons?.ak565.drop(p,k);},
           readyAK565(){return syncedWeapons?.ak565.ready()||false;},
@@ -8009,6 +8020,8 @@ void main(){
           holdWeaponVisual(batch, matrix, id, ads) {
             if (gpuActive() && !syncedWeapons?.visitMeshes) return false;
             if (!syncedWeapons || (batch !== layers.dynamic && batch !== layers.viewmodel)) return false;
+            if(id==="knife"&&batch===layers.dynamic&&S.balisong577!=="original"&&
+               syncedWeapons.knife577.world(matrix))return true;
             return syncedWeapons.hold(matrix, id, batch === layers.viewmodel, ads);
           },
           commitStatic() {
@@ -8488,7 +8501,7 @@ void main(){
         shadows: "high",
         textures: true,
         dynLights: true,
-        advanced559:true, soft559:true, hdr559:true, reactive575:true,frost576:true,finisher575:true,shell575:true,
+        advanced559:true, soft559:true, hdr559:true, reactive575:true,frost576:true,balisong577:"violet",finisher575:true,shell575:true,
         bloom: "high",
         // v5.13 Realistic graphics (Three.js post-processing + lighting)
         post: false, // master switch for the post-processing stack
@@ -8535,7 +8548,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.76"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.77"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -14508,7 +14521,7 @@ void main(){
           lh: -0.3,
         },
         knife: {
-          name: "KNIFE",
+          get name(){return knifeEnabled577()?"BUTTERFLY KNIFE":"KNIFE"},
           key: "6",
           type: "melee",
           dmg: 40,
@@ -14928,7 +14941,7 @@ void main(){
       WEAPONS.awm.desc = "One-shot sniper · RMB = scope";
       WEAPONS.shotgun.desc = "9 pellets, deadly up close";
       WEAPONS.bazooka.desc = "Rocket with blast damage";
-      WEAPONS.knife.desc = "Fast, backstab = instant kill";
+      WEAPONS.knife.desc = "Fast melee · heavy backstab";
       WEAPONS.bat.desc = "Knocks enemies back";
       WEAPONS.bat.big = true;
       // v1.3 detailed weapon metadata. Values are gameplay data shown in Weapon Tab.
@@ -18314,11 +18327,38 @@ void main(){
         a.scoped = 0;
         Snd.play("reload", a.x, a.z);
       }
+      // Cosmetic input stays local. The existing knife inventory and combat
+      // rules (including the 0.30 s switch time) remain authoritative.
+      function knifeHud577(){
+        const info=Renderer.knifeInfo577();
+        if(!info?.ready)return info?.state==="Fallback"?"KNIFE":"KNIFE <small>LOADING…</small>";
+        return "BUTTERFLY <small>"+(info.state==="Flip"?"FLIP":info.state==="Inspect"?"INSPECT":info.state==="Equip"?"EQUIP":info.violet?"VIOLET":"TACTICAL")+"</small>";
+      }
+      function knifeEnabled577(){
+        return S.balisong577!=="original" && !!Renderer?.knifeView577;
+      }
+      function knifeMove577(p,name){
+        if(!knifeEnabled577()||!p?.alive||p.cur!=="knife"||G.state!=="play"||
+           G.paused||Chat.open||WTab.open||QSel.open||ZD.panel||p.zombie||
+           p.defusing||p.planting||p.swingT>0||p.switchT>0)return false;
+        if(!Renderer.knifeInfo577()?.ready){
+          Renderer.primeVisual?.("knife");
+          UI.toast(Renderer.knifeInfo577()?.state==="Fallback"?"Knife · original model":"Butterfly Knife · loading",1);
+          return false;
+        }
+        p.move577={name,time:G.time,spawn:p.spawnSeq,serial:p.equip577};
+        return true;
+      }
       function switchWeapon(a, k) {
         if (a.cur === k || !WEAPONS[k] || a.zombie || a.planting || a.defusing)
           return;
         if (a.inv[k] && isThrow(k) && a.inv[k].mag <= 0) return;
         if(a.isPlayer){
+          a.move577=null;
+          if(k==="knife" && knifeEnabled577()){
+            a.equip577=(a.equip577||0)+1;
+            Renderer.primeVisual?.("knife");
+          }
           a.lower565=a.cur==="ak17mk2" ? {start:G.time,pose:{...a,adsK:0,ads:false,inspect555:null,reloadT:0,kick:0,flashT:0,switchT:0,lower565:null}}:null;
         }
         a.prev = a.cur;
@@ -18393,6 +18433,7 @@ void main(){
           a.nextFire = G.time + (alt ? w.rate2 : w.rate);
           a.swingT = 1;
           a.swingAlt = alt;
+          if(a.cur==="knife")a.move577=null;
           a.swingDone = false;
           a.swingDelay = alt ? 0.22 : 0.08;
           a.prot = 0;
@@ -23197,7 +23238,7 @@ void main(){
       }
 
       // viewmodel (camera space)
-      function drawViewModel(b, a, dt) {
+      function drawViewModel(b, a, dt, aspect577=16/9) {
         if(a.lower565){
           const elapsed=G.time-a.lower565.start;
           if(elapsed>=0&&elapsed<.105&&a.switchT>0&&a.alive&&!a.zombie){
@@ -23237,6 +23278,11 @@ void main(){
         vm.cr = lerp(vm.cr || 0, a.crouch ? 1 : 0, ek(12)); // v5.17 smooth crouch offset
         const ak = vm.ads;
         const bobK = (S.viewBob ? clamp(hs, 0, 1) : 0) * (1 - 0.8 * ak);
+        if(a.cur==="knife"&&knifeEnabled577()&&Renderer.knifeView577(a,{
+          time:G.time,vm,bob:bobK,aspect:aspect577,mode:S.balisong577,
+          team:TEAM_COL[a.team]||TEAM_COL.CT,animal:ANIMALS[a.animal]?.skin,
+          effects:S.vfx533!==false
+        }))return true;
         let x = 0.17,
           y = -0.175,
           z = -0.4,
@@ -25930,6 +25976,7 @@ void main(){
       }
       function startMatch() {
         if(LOADOUT.primary==="ak17mk2")Renderer.primeVisual?.(LOADOUT.primary);
+        if(LOADOUT.melee==="knife"&&knifeEnabled577())Renderer.primeVisual?.("knife");
         if (!mapModeOk(G.mapIdx, G.mode)) G.mapIdx = randomModeMap(G.mode);
         try {
           Cloud.offStart(); // v5.9.3
@@ -26459,6 +26506,11 @@ void main(){
             return;
           }
           if (!P || !P.alive || e.repeat) return;
+          if(P.cur==="knife"&&(e.code==="KeyV"||e.code==="KeyI")&&knifeEnabled577()&&
+             !e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.matches?.("input,textarea,select,[contenteditable=true]")){
+            if(knifeMove577(P,e.code==="KeyI"?"Inspect":"Quick"))e.preventDefault();
+            return;
+          }
           const idx = [
             "Digit1",
             "Digit2",
@@ -26470,6 +26522,7 @@ void main(){
           if (idx >= 0) {
             const k = slotsOf(P)[idx];
             if (!k) return;
+            if(k==="knife"&&P.cur===k&&knifeEnabled577()){knifeMove577(P,"Flip");return}
             if (hasItem(P, k) && (!WEAPONS[k].special || P.inv[k].mag > 0))
               switchWeapon(P, k);
             else UI.toast("No " + WEAPONS[k].name + " left");
@@ -28405,10 +28458,11 @@ void main(){
         Env522.draw(b,cam,dt);
         const vmOn = G.state === "play" && G.player && G.player.alive &&
           !(G.mode==="bomb"&&G.player.carrying&&G.player.planting>0);
+        let knifeVM577=false;
         if (vmOn) {
           const vb = Renderer.layers.viewmodel;
           vb.reset();
-          drawViewModel(vb, G.player, dt);
+          knifeVM577=drawViewModel(vb,G.player,dt,asp)===true;
         }
         const scFx = scopeLensFx(dt); // v5.14
         const sd = th.sunDir,
@@ -28440,7 +28494,7 @@ void main(){
           flash: FX.flash * 0.6,
           brightness: S.brightness || 1,
           viewmodel: vmOn
-            ? { vfov: (68 * Math.PI) / 180, lightDir: [0.35, 0.75, 0.55] }
+            ? { vfov: knifeVM577 ? 2*Math.atan(10.125/44*Math.max(1,(16/9)/asp)) : (68 * Math.PI) / 180, lightDir: [0.35, 0.75, 0.55] }
             : null,
           // Fase 3 extras (ignored by the Classic renderer)
           quality: {
@@ -29019,7 +29073,7 @@ void main(){
           $("invisov").style.opacity = isInvis(P) ? 1 : 0;
           this.set(
             "wname",
-            w.name +
+            (P.cur==="knife"&&knifeEnabled577() ? knifeHud577() : w.name) +
               (P.reloadT > 0
                 ? " <small>RELOADING…</small>"
                 : P.ads && !w.scope
@@ -30406,6 +30460,13 @@ void main(){
       };
 
       /* ---- Weapon Tab (press T) ---- */
+      function knifePanel577(){
+        const active=S.balisong577==="violet"&&S.vfx533!==false;
+        return `<div class="knife577"><b>${active?"VIOLET":"TACTICAL BASE"}</b>
+          <span>${TC.on?"Tap ↻ to flip. Tap again to inspect.":"V · Quick flip &nbsp; I · Inspect"}</span>
+          <span>${TC.on?"Switch away and back to replay Equip.":"Press the equipped slot again for the full flip."}</span>
+          <small>${S.vfx533===false?"Combat effects off · glow disabled":"Cosmetic only · original knife stats"}</small></div>`;
+      }
       const WTab = {
         open: false,
         toggle() {
@@ -30491,7 +30552,8 @@ void main(){
               );
             else rows.push(["Carry", "×" + w.count]);
             return (
-              `<h4>${w.name}</h4><div class="d">${w.desc || ""}</div>${tbl(rows)}` +
+              `<h4>${w.name}</h4><div class="d">${w.desc || ""}</div>` +
+              (k==="knife"&&knifeEnabled577()?knifePanel577():"") + tbl(rows) +
               foot
             );
           }
@@ -30690,7 +30752,21 @@ void main(){
               `<button class="wt-cat ${this.cat === c ? "on" : ""}" data-wtc="${c}"><small>${i + 1} · ${CAT_NAME[c]}</small><b>${WEAPONS[LOADOUT[c]].name}</b></button>`,
           ).join("");
           const prim = this.cat === "primary";
-          $("wtCls").style.display = prim ? "" : "none";
+          const melee=this.cat==="melee"&&!!Renderer.knifeView577;
+          $("wtCls").style.display = prim||melee ? "" : "none";
+          if(melee){
+            const finish=[["violet","Butterfly · Violet"],["base","Butterfly · Tactical Base"],["original","Original knife"]];
+            $("wtCls").innerHTML=finish.map(([id,name])=>{
+              const on=LOADOUT.melee==="knife"&&S.balisong577===id;
+              return `<button class="wt-cl ${on?"on":""}" data-knife577="${id}" aria-pressed="${on}">${name}</button>`;
+            }).join("");
+            for(const el of $("wtCls").querySelectorAll("[data-knife577]")){
+              el.onclick=()=>{
+                S.balisong577=el.dataset.knife577;saveSettings();
+                this.choose("melee","knife");
+              };
+            }
+          }
           if (prim)
             $("wtCls").innerHTML = PRIMARY_CLS.map(
               ([k, n, ic]) =>
@@ -30752,6 +30828,7 @@ void main(){
           Snd.play("click");
           const old = LOADOUT[cat];
           LOADOUT[cat] = k;
+          if(k==="knife")Renderer.primeVisual?.("knife");
           saveLoadout();
           const P = G.player;
           if (
@@ -31196,6 +31273,7 @@ void main(){
               ]],
               ["finish532","Character & weapon finish","check"],
               ["detail555","Weapon model","select",[["auto","Adaptive modular"],["high","High detail"],["low","Low detail"],["original","Original GLB where available"]]],
+              ["balisong577","Knife · appearance","select",[["violet","Butterfly · Violet"],["base","Butterfly · Tactical Base"],["original","Original knife"]]],
               ["lens555","Optic glass","select",[["auto","Adaptive"],["high","High"],["low","Low"]]],
               ["pip555","Picture-in-picture · WebGL 2 High","check"],
               ["wet555","Weather on optic glass","check"],
@@ -31520,6 +31598,7 @@ void main(){
                     S.before527[k]=v;
                   }
                   S[k] = v;
+                  if(k==="balisong577"&&v!=="original")Renderer.primeVisual?.("knife");
                   if (k === "renderer") renderChoice.dirty = true;
                   if (k === "gfx" && GFX_PRESETS[v])
                     Object.assign(S, GFX_PRESETS[v]);
@@ -38172,6 +38251,10 @@ void main(){
               this.crouch = !this.crouch;
               return;
             case "reload":
+              if(P?.cur==="knife"&&knifeEnabled577()){
+                const inFlip=Renderer.knifeInfo577()?.state==="Flip";
+                knifeMove577(P,inFlip?"Inspect":"Quick");return;
+              }
               if (P && P.alive) startReload(P);
               return;
             case "switch": {
@@ -40692,9 +40775,9 @@ void main(){
           }
         };
         const _dv = drawViewModel;
-        drawViewModel = function (b, a, dt) {
+        drawViewModel = function (b, a, dt, aspect577) {
           if (PH.on() && a.team === "T") return;
-          return _dv(b, a, dt);
+          return _dv(b, a, dt, aspect577);
         };
         // scenery is part of the static world (rebuilt each round)
         const _bs = buildStatic;
@@ -40879,6 +40962,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.77",title:"Butterfly Knife · Violet",date:"2026-12-29",items:["Equip Knife in Melee. Press V for a quick flip, I to inspect or the active slot again to replay the full flip.","Switch between Violet, Tactical Base and Original in Settings → Graphics & FPS. Attacks interrupt flourishes."]},
         {v:"5.76",title:"AK17 · Glacial Rift",date:"2026-12-28",items:["Select Glacial Rift in Gunsmith → AK17 → Skin. Frosted ceramic, titanium, sapphire shards and a glowing ice magazine.","Cold vapor follows the receiver, handguard, factory stock and magazine. Aim down the sights to clear the vapor."]},
         {v:"5.75",title:"AK17 · Ancient Core",date:"2026-12-28",items:["Two-sided inspect and magazine-specific reloads with tracked support hand and moving bolt.","Three reactive finishes in Gunsmith. Preview the charge stages, inspect the rifle or run the range.","Thermal haze, spent magazines and a local crystal finisher every third AK17 elimination. Optional effects scale with quality."]},
         {v:"5.65.1",title:"AK17 Optics",date:"2026-12-28",items:["Rebuilt iron sights, Micro Red Dot, Holographic and Prism. Each optic has its own aperture and reticle.","Use the wheel while aiming to switch Hybrid Flip between 1× and 4× or adjust High-Power from 6× to 10×."]},
@@ -41531,6 +41615,7 @@ void main(){
             <tr><td><kbd>R</kbd></td><td>Reload</td></tr>
             <tr><td><kbd>1</kbd>–<kbd>6</kbd> · wheel</td><td>Switch weapon</td></tr>
             <tr><td><kbd>Q</kbd></td><td>Previous weapon</td></tr>
+            <tr><td><kbd>V</kbd> / <kbd>I</kbd></td><td>Butterfly Knife · quick flip / inspect. Press the active knife slot again for the full flip.</td></tr>
             <tr><td><kbd>E</kbd></td><td>Use · plant / defuse bomb</td></tr>
             <tr><td><kbd>B</kbd></td><td>Quick select weapon</td></tr>
             <tr><td><kbd>T</kbd></td><td>Loadout (weapon tab)</td></tr>
@@ -41550,6 +41635,7 @@ void main(){
             <li><b>✛ FIRE</b> — drag on it to aim while shooting.</li>
             <li><b>🎯</b> aim/scope · <b>⤒</b> jump · <b>⤓</b> crouch · <b>↻</b> reload · <b>⇄</b> next weapon · <b>💣 💨</b> grenades.</li>
             <li>Top bar: ⏸ pause · 📋 scoreboard · 💬 chat · 🔫 loadout · 🌀 gyro on/off · 🗺 big map · 🔦 flashlight / laser.</li></ul>
+            <p>Butterfly Knife · tap ↻ to flip and tap again during the flip to inspect.</p>
             <h4>Gyro aiming</h4><p>Settings → <b>Gyroscope</b>. On iPhone, tap <b>Allow gyro</b> first (needs HTTPS). If the direction feels wrong, use <i>Sensor axes</i>, <i>Swap</i> or <i>Invert</i>.</p>
             <h4>Custom layout</h4><p>Settings → Touch / Mobile → <b>Edit button layout</b>: drag, resize or hide each button.</p>`,
         },
@@ -43347,10 +43433,10 @@ void main(){
       {
         // v4.7: while aiming, the scope tube walls are hidden — you look through the rings and the glass
         const _dv = drawViewModel;
-        drawViewModel = function (b, a, dt) {
+        drawViewModel = function (b, a, dt, aspect577) {
           G.vmAds = (a.adsK || 0) > 0.55;
           try {
-            return _dv(b, a, dt);
+            return _dv(b, a, dt, aspect577);
           } finally {
             G.vmAds = false;
           }
@@ -43620,8 +43706,8 @@ void main(){
         };
         // attachment model on the weapon in hand
         const _dvm = drawViewModel;
-        drawViewModel = function (b, a, dt) {
-          _dvm(b, a, dt);
+        drawViewModel = function (b, a, dt, aspect577) {
+          if (_dvm(b, a, dt, aspect577)===true) return true;
           if(Arms555.mod(a))return;
           const t = TAC.of(a),
             w = WEAPONS[a.cur];
@@ -45163,7 +45249,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.76-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.77-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45223,7 +45309,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.76]', type, e);
+            console.warn('[AnimalStrike v5.77]', type, e);
             lastWarn = performance.now();
           }
         }
@@ -45279,7 +45365,7 @@ void main(){
           return `${Link518.summary()}\nWeather     ${env.weather||"-"} · ${env.time||"-"} · ${env.detail||"-"} · ${env.particles||0} FX\n${auto.enabled ? "Auto " + auto.target + " fps · L" + auto.step : "Manual"} · scale ${Math.round(auto.scale * 100)}% · p95 ${auto.p95Ms} ms\nModels      ${models ? models.loaded + " ready / " + (models.queued + models.inFlight) + " pending / " + models.failed + " failed" : "—"}\nFrame gap   ${Math.round(gap)} ms (peak ${Math.round(peakGap)})\nCPU work    ${work.toFixed(1)} ms (peak ${peakWork.toFixed(1)})\nSpikes      ${spikes} | freezes ${freezes}\nAudio       ${audio()} | cache ${sh.cached}/9\nShot calls  local ${sh.local} / other ${sh.other}\nShort taps  ${sh.shortTaps} | errors ${sh.errors}\nRoom        ${sh.role} | ping ${sh.pingMs ?? '-'} ms\nSnap peak   ${sh.maxGapMs} ms | deferred ${sh.deferred}\nJS heap     ${lastMem === null ? 'unavailable' : lastMem + ' MB'}\nRecent      ${events.length ? events[events.length - 1].type + ' ' + events[events.length - 1].durationMs + 'ms' : 'none'}`;
         }
         function report() {
-          return { schema: 'animalstrike-diagnostics-5.76', generatedAt: new Date().toISOString(),
+          return { schema: 'animalstrike-diagnostics-5.77', generatedAt: new Date().toISOString(),
             note: 'Shot calls are requests, not proof of audibility. Counts reset at match start. Frame gaps can include scheduling, GC and GPU waits.',
             current: snapshot(), benchmark:safe(()=>Bench522.last,[]), cullingBenchmark:safe(()=>Cull539.state.last,[]), networkEvents: Link518.action.slice(), autoChanges: Perf517.history.slice(), peakGapMs: Math.round(peakGap), peakWorkMs: Math.round(peakWork),
             frameSpikes: spikes, freezes, events: events.slice() };

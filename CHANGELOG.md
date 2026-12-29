@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.77 — Butterfly Knife (2026-12-29)
+
+- Select Butterfly Violet, Tactical Base or Original knife in the Melee tab. The choice persists locally.
+- Play the closed-to-open Equip on switch, V for a quick spin, the active slot for a full Flip and I for the longer Inspect. Touch players can use the reload button.
+- Add animated first-person gloves, an open third-person model, and two blade and handle trails in WebGL 2 and WebGPU. Keep the original on Classic and during loading.
+- Allow attacks to cancel cosmetic movements. Keep knife stats, hit timing and multiplayer messages unchanged. See PANDUAN-v5.77.md.
+
 ## v5.76 — AK17 Glacial Rift (2026-12-28)
 
 - Add an optional level-one Frost Edition finish with ceramic panels, cold titanium, raised sapphire facets, illuminated vents and a translucent ice magazine. Preserve AK17 attachments, statistics and the separate AK-47.

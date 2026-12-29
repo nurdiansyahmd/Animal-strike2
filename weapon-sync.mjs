@@ -211,6 +211,31 @@ export function makeWeaponRuntime(T,finish){
    drop(p,k){return akRuntime?.drop(p,k);},
    hold(...args){if(!akRuntime){this.prime();return false;}return akRuntime.hold(...args)}
  };
+ // v5.77. Resolve the animation and the GLB once. A failed transfer never
+ // removes the procedural knife or blocks the other weapon loaders.
+ let rig577, pending577, retry577=0;
+ function fail577(e){
+  rig577?.begin();rig577=null;retry577=Date.now()+30000;
+  console.warn("[Balisong] Using original Knife",e);
+ }
+ const knife577={
+  prime(){
+   if(rig577||pending577||Date.now()<retry577)return pending577;
+   pending577=Promise.all([import("./src/render/balisong577.mjs?v=577"),
+     import("./vendor/feedworks/GLTFLoader.js")]).then(async ([mod,{GLTFLoader}])=>{
+       const c=await mod.loadBalisong(T,new GLTFLoader(),assetURL("Balisong577.glb")+"?v=577");
+       rig577=mod.mount577(T,vm,world,c,prepareMaterials);
+       retry577=0;
+     }).catch(fail577).finally(()=>{pending577=null});
+   return pending577;
+  },
+  view(a,options){
+   if(!rig577){this.prime();return false}
+   try{return rig577.viewHold(a,options)}catch(e){fail577(e);return false}
+  },
+  world(base){return rig577?.worldHold(base)||false},
+  info(){return rig577?.info()||{ready:false,state:pending577?"Loading":retry577?"Fallback":"Idle"}}
+ };
  let config={items:{}}, loaderPromise=null, pending=false, primedId=null;
  const cache=new Map(), used=[0,0], pool=[[],[]], queue=[];
  let current=null, completed=0, failed=0;
@@ -264,6 +289,7 @@ export function makeWeaponRuntime(T,finish){
   return null;
  }
  function prime(id){
+  if(id==="knife")return knife577.prime();
   primedId=id;
   if(id==="ak17mk2")return ak565.prime();
   const entry=config.items[id];
@@ -274,9 +300,9 @@ export function makeWeaponRuntime(T,finish){
   if(primedId)prime(primedId);
  }).catch(err=>console.warn('[Models] Default visuals retained:',err));
  return {
-  prime,ak565,
-  stats(){return {ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
-  begin(){akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
+  prime,ak565,knife577,
+  stats(){return {balisong:knife577.info(),ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
+  begin(){rig577?.begin();akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
   hold(base,id,isPOV,ads){
    if(!Object.hasOwn(config.items,id))return false;
    const e=config.items[id], pose=isPOV?e.poses.pov:e.poses.world;
@@ -320,14 +346,14 @@ export function makeWeaponRuntime(T,finish){
   },
   // The native path reads the exact same pooled clones and ADS poses as WebGL.
   visitMeshes(pov,visit){
-   if(!used[pov?1:0]&&!akRuntime?.active(+pov))return;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov))return;
    const scene=pov?vm:world;
    scene.updateMatrixWorld(true);
    scene.traverseVisible(o=>{if(o.isMesh) visit(o);});
   },
   draw(renderer,camera,pov){
    lastRenderer=renderer;
-   if(!used[pov?1:0]&&!akRuntime?.active(+pov))return;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov))return;
    ensureEnv(renderer);
    const old=renderer.autoClear,oldSort=renderer.sortObjects;
    renderer.autoClear=false;

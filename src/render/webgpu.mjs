@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=576";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=577";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -408,6 +408,18 @@ function build(device, context, canvas, format, samples, p, src) {
         item = geo;
         meshes.set(g, item);
       }
+      // Animated ribbons carry a small dynamic stream. Reuse its GPU allocation.
+      if (node.material?.userData?.trail577 && item.frame577!==g.attributes.position.version) {
+        const pos=g.attributes.position, tint=g.attributes.color;
+        const dst=item.stream577??=new Float32Array(pos.count*8);
+        for(let i=0,j=0;i<pos.count;i++,j+=8){
+          dst[j]=pos.getX(i);dst[j+1]=pos.getY(i);dst[j+2]=pos.getZ(i);
+          dst[j+3]=tint.getX(i);dst[j+4]=tint.getY(i);dst[j+5]=tint.getZ(i);
+          dst[j+6]=tint.getW(i);
+        }
+        queue.writeBuffer(item.vertex,0,dst);
+        item.frame577=pos.version;
+      }
       function add(m, first, count) {
         if (!m || !m.visible || !count) return;
         if (weaponCount * 20 >= stream.length) {
@@ -422,7 +434,11 @@ function build(device, context, canvas, format, samples, p, src) {
         const pupil = pov && !m.transparent && m.userData?.pupil?.value;
         // Positive alpha tags above one share the GLB pipeline without extra bindings.
         const vapor = m.userData?.vapor576 && m.uniforms;
-        if (vapor) {
+        if (m.userData?.trail577) {
+          stream.set([1,1,m.opacity,7],off+16);
+        } else if(m.userData?.edge577) {
+          stream.set([1,1,1,6],off+16);
+        } else if (vapor) {
           stream.set([vapor.clock.value, vapor.strength.value, vapor.charge.value, 5], off + 16);
         } else {
           const alpha = pupil ? -pupil : m.userData?.unlit575 ? 2 :
