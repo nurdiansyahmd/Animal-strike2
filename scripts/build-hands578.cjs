@@ -272,6 +272,22 @@ for (let j = 0; j < pixels.data.length; j += 4) {
 }
 ctx.putImageData(pixels, 0, 0);
 const atlas = canvas.toBuffer("image/jpeg", 94);
+// Alternate hue for the Fox forearms, fingertips and cuff. Leave the
+// original JPEG in Emberclaw578.glb unchanged.
+ctx.globalCompositeOperation = "multiply";
+ctx.fillStyle = "#ff8b49";
+ctx.fillRect(1024, 0, 512, 512);
+ctx.fillRect(512, 512, 512, 512);
+ctx.globalCompositeOperation = "source-atop";
+ctx.fillStyle = "rgba(35,169,166,.9)";
+ctx.fillRect(1536, 512, 512, 512);
+ctx.fillRect(1536, 1024, 512, 512);
+for (const x of [64, 180, 373, 470]) ctx.fillRect(1024 + x - 4, 512 + 43, 8, 459);
+for (const y of [142, 166]) {
+  ctx.fillStyle = y === 142 ? "#16716e" : "#54c9b8";
+  ctx.fillRect(1024, 512 + y, 512, y === 142 ? 16 : 6);
+}
+fs.writeFileSync(path.join(__dirname, "../Assets/models/arms/Fox579.jpg"), canvas.toBuffer("image/jpeg", 91));
 const add = (a, b) => a.map((v, j) => v + b[j]),
   mul = (a, s) => a.map((v) => v * s),
   sub = (a, b) => add(a, mul(b, -1));

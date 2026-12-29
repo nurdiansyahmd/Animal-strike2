@@ -32,6 +32,45 @@ export function createHands(T, view, asset, prepare) {
     };
     mat.customProgramCacheKey = () => "Emberclaw578";
   }
+  // Keep the normal glove texture until the optional Fox atlas is decoded.
+  // Re-check the owner on completion in case the player has switched animals.
+  const standard = palm.material.map;
+  const materials = new Set([digits.material, palm.material, fur.material]);
+  let foxAtlas,
+    isFox = false,
+    pending = false,
+    retry = 0;
+  function assign(map) {
+    for (const material of materials) {
+      material.map = map;
+      material.needsUpdate = true;
+    }
+  }
+  function setFox(enabled) {
+    if (isFox !== enabled) {
+      isFox = enabled;
+      assign(isFox && foxAtlas ? foxAtlas : standard);
+    }
+    if (!enabled || pending || foxAtlas || Date.now() < retry) return;
+    pending = true;
+    const url = new URL("../../Assets/models/arms/Fox579.jpg", import.meta.url);
+    new T.TextureLoader()
+      .loadAsync(url.href)
+      .then((map) => {
+        map.flipY = false;
+        map.colorSpace = standard.colorSpace;
+        map.anisotropy = standard.anisotropy;
+        map.needsUpdate = true;
+        foxAtlas = map;
+        if (isFox) assign(map);
+      })
+      .catch(() => {
+        retry = Date.now() + 30000;
+      })
+      .finally(() => {
+        pending = false;
+      });
+  }
   const original = digits.geometry;
   if (!original.morphTargetsRelative) throw Error("Expected relative finger poses");
   // Resolve glTF shape keys once. Both renderers then use identical positions
@@ -222,6 +261,7 @@ export function createHands(T, view, asset, prepare) {
     }
   }
   return {
+    setFox,
     weapon,
     knife,
     inspect,

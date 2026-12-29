@@ -3,6 +3,12 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v5.79 — Fox (2026-12-29)
+
+- Try 16 animations in Inspect 3D. Fox remains selectable from level 12 with the existing movement rules and hitboxes.
+- Use a 33-joint rig for Fox with weapon grips, a six-joint tail and two levels of detail in WebGL 2 and WebGPU.
+- Match Emberclaw gloves to Fox with copper fur and teal accents. Classic and ghost rendering retain the original character.
+
 ## v5.78 — Emberclaw FPS gloves (2026-12-29)
 
 - Equip fingerless gloves with a silver pelt, raised knuckle guards, stitched cuffs and amber claw marks in first person.

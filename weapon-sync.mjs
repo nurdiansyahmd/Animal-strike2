@@ -1,3 +1,4 @@
+import {foxRuntime579} from './src/render/fox579.mjs?v=579';
 export const ROOT='/Assets/models/weapons/';
 export const CONFIG_URL='/Assets/config/weapons.json';
 export const API_URL='/api/weapons';   // endpoint database (dipakai game + editor)
@@ -148,7 +149,7 @@ export async function loadAllConfigs(){
  return {version:1,items};
 }
 export function makeWeaponRuntime(T,finish){
- const world=new T.Scene(), vm=new T.Scene();
+ const world=new T.Scene(), vm=new T.Scene(),fox579=foxRuntime579(T,world);
  // Lampu per scene. Three.js r155+ tidak lagi mengalikan lampu dengan π,
  // jadi intensitas di bawah memakai skala π agar 1.0 = terang penuh seperti shader game.
  const PI=Math.PI, rig=[];
@@ -220,7 +221,7 @@ export function makeWeaponRuntime(T,finish){
  function prime578(){
    if(hands578||loading578||Date.now()<retry578)return;
    loading578=true;
-   Promise.all([import("./src/render/hands578.mjs?v=578"),import("./vendor/feedworks/GLTFLoader.js")])
+   Promise.all([import("./src/render/hands578.mjs?v=579"),import("./vendor/feedworks/GLTFLoader.js")])
     .then(async ([mod,{GLTFLoader}])=>{
       const gltf=await new GLTFLoader().loadAsync("/Assets/models/arms/Emberclaw578.glb");
       hands578=mod.createHands(T,vm,gltf,prepareMaterials);
@@ -229,6 +230,7 @@ export function makeWeaponRuntime(T,finish){
  const gloves578={
    ready(){return !!hands578},
    prime:prime578,
+   setFox(on){hands578?.setFox(on)},
    hold(...args){
     if(!hands578){prime578();return false}
     try{hands578.weapon(...args);return true}catch(e){fail578(e);return false}
@@ -327,9 +329,9 @@ export function makeWeaponRuntime(T,finish){
   if(primedId)prime(primedId);
  }).catch(err=>console.warn('[Models] Default visuals retained:',err));
  return {
-  prime,ak565,knife577,gloves578,
-  stats(){return {hands578:hands578?.active()?"active":hands578?"ready":loading578?"loading":"fallback",balisong:knife577.info(),ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
-  begin(){hands578?.begin();rig577?.begin();akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
+  prime,ak565,knife577,gloves578,fox579,
+  stats(){return {fox579:fox579.state(),hands578:hands578?.active()?"active":hands578?"ready":loading578?"loading":"fallback",balisong:knife577.info(),ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
+  begin(){fox579.begin();hands578?.begin();rig577?.begin();akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
   hold(base,id,isPOV,ads){
    if(!Object.hasOwn(config.items,id))return false;
    const e=config.items[id], pose=isPOV?e.poses.pov:e.poses.world;
@@ -373,14 +375,14 @@ export function makeWeaponRuntime(T,finish){
   },
   // The native path reads the exact same pooled clones and ADS poses as WebGL.
   visitMeshes(pov,visit){
-   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov)&&!(pov&&hands578?.active()))return;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov)&&!(pov&&hands578?.active())&&!(!pov&&fox579.active()))return;
    const scene=pov?vm:world;
    scene.updateMatrixWorld(true);
    scene.traverseVisible(o=>{if(o.isMesh) visit(o);});
   },
   draw(renderer,camera,pov){
    lastRenderer=renderer;
-   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov)&&!(pov&&hands578?.active()))return;
+   if(!used[pov?1:0]&&!akRuntime?.active(+pov)&&!rig577?.active(pov)&&!(pov&&hands578?.active())&&!(!pov&&fox579.active()))return;
    ensureEnv(renderer);
    const old=renderer.autoClear,oldSort=renderer.sortObjects;
    renderer.autoClear=false;

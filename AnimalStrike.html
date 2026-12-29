@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.78 · Emberclaw</title>
+    <title>Animal Strike · v5.79 · Fox</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4414,6 +4414,9 @@
       #castDialog523 #castPick523{background:#76dcff;color:#07162a}
       #castDialog523 button:disabled{opacity:.63;cursor:default}
       #castDialog523 strong{font-size:20px;margin-right:auto;padding:0 4px}
+      #foxControls579:not([hidden]){display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 8px 0;font:600 13px system-ui;color:#ffc184}
+      #foxClip579{color:#f0f6ff;background:#1a2e46;border:1px solid #567899;border-radius:6px;padding:7px 12px;min-width:144px}
+      #foxStatus579{font-size:11px;color:#9ccbe3}
       #castDialog523 p{font:12px system-ui;color:#a4c5dc;text-align:center;margin:2px 0}
       #riseLabel{position:absolute;left:16px;top:209px;width:190px;text-align:center;color:#fff2cb;
         text-shadow:0 1px 4px #142331;font:800 14px system-ui;letter-spacing:1px;background:#112033bd;padding:4px 0;border-radius:5px;pointer-events:none}
@@ -4446,6 +4449,15 @@
       </div>
       <div id="castStage523"></div>
       <p>Drag to rotate · Preview all 10 animals</p>
+      <label id="foxControls579" hidden>Animation
+        <select id="foxClip579" aria-label="Fox animation">
+          <option>Idle</option><option>Walk</option><option>Run</option><option>Backpedal</option>
+          <option value="StrafeLeft">Strafe left</option><option value="StrafeRight">Strafe right</option>
+          <option>Crouch</option><option value="CrouchWalk">Crouch walk</option>
+          <option>Jump</option><option>Aim</option><option>Shoot</option><option>Reload</option>
+          <option>Slash</option><option>Throw</option><option>Hit</option><option>Down</option>
+        </select><span id="foxStatus579" role="status"></span>
+      </label>
       <div class="castLine523"><button id="castHat523"></button><button id="castZoom523"></button><button id="castPick523"></button></div>
     </dialog>
     <script src="./src/render/character-meshes.js?v=523"></script>
@@ -6420,7 +6432,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null, wantKnife577=false;
-        import("./weapon-sync.mjs?v=578")
+        import("./weapon-sync.mjs?v=579")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if(S.gloves578!==false)syncedWeapons.gloves578.prime();
@@ -7792,7 +7804,7 @@ void main(){
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=578").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=579").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -8008,6 +8020,7 @@ void main(){
             }
             primeId = id; syncedWeapons?.prime(id);
           },
+          fox579(){return syncedWeapons?.fox579},
           gloves578(){return syncedWeapons?.gloves578},
           knifeInfo577(){return syncedWeapons?.knife577.info()},
           knifeView577(a,opts){return syncedWeapons?.knife577.view(a,opts)},
@@ -8550,7 +8563,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.78"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "5.79"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -22511,15 +22524,64 @@ void main(){
           armor = a.zombie ? skin : a.eqs?.v.col || plate;
           shoe = a.zombie ? hoof : a.eqs?.s.col || hoof;
           pants = a.zombie ? dark : [0.165 + team[0] * 0.094, 0.187 + team[1] * 0.095, 0.222 + team[2] * 0.101];
-          clock = dead || !S.animate519 ? 0 : view ? view.t : G.time;
+          clock = view?.mode && kind==="fox" ? view.t : dead || !S.animate519 ? 0 : view ? view.t : G.time;
           beat = Math.sin(clock * 2.46 + a.id);
           ears =
             Math.sin(clock * 3.58 + a.id) * 0.352 +
             Math.pow(Math.max(0, Math.sin(clock * 1.237)), 18) * Math.sin(clock * 21.1);
           body = view ? view.body : _B;
         }
+        let galleryRifle579=null;
+        function fox579(b,a,pose,view){
+          const api=Renderer.fox579?.();
+          if(!api||a.ghost||(!view&&b!==Renderer.layers.dynamic))return false;
+          const w=WEAPONS[a.cur],armed=!view&&!!w&&a.alive&&!a.zombie;
+          const f=api.draw(body,a,{time:clock,stage:view?.stage,mode:view?.mode,pose,
+             armed,melee:armed&&w.type==="melee",thrown:armed&&w.type==="throw",lh:w?.lh,
+             animate:S.animate519,lod});
+          if(!f)return false;
+          if(view&&f.armed){
+            galleryRifle579??=Arms555.build("ak17",{},1).parts;
+            base=f.gun.elements;
+            if(view.mode==="Slash"){
+              box(ink,0,0,.018,.045,.046,.16);
+              box(steel,0,0,-.16,.015,.051,.2);
+              fang(pale,0,0,-.284,.014,.052,.079,-1.57);
+            }else if(view.mode==="Throw"){
+              if(view.t%1.15<.69)ball(plate,0,0,0,.112,.135,.112);
+            }else{
+              for(const part of galleryRifle579){
+                const {x,y,z,p,r,yaw,w,d,l,col,shape,joint}=part;
+                const down=joint==="mag"?Math.sin(Math.PI*f.reload)**2*.17:0;
+                put(shape==="box"?"snug":shape,col,x,y-down,z,w,d,l,p,r,yaw);
+              }
+              if(f.kick>.1)ball([1,.69,.23],0,.036,-.78,.09,.09,.24*f.kick,0,0,0,1);
+            }
+          }else if(armed){
+            _G.set(f.gun.elements);
+            if(!Arms555.draw(b,_G,a,false)&&!Renderer.holdWeaponVisual?.(b,_G,a.cur,0))
+              drawWeaponParts(b,_G,a.cur,undefined,a.eq?.skin);
+            if(!S.vfx533&&a.flashT>0&&!meleeLike(w))part(b,_G,0,0,0,0,0,.03,-.95,.16,.16,.2,[1,.85,.4],1);
+          }
+          // Headgear follows the new head bone, scaled for Fox's narrower face.
+          if(a.eq?.acc&&a.eq.acc!=="none"||(!view&&a.helmet)){
+            mTRS(temp,0,.094,-.015,0,0,0,.62,.62,.61);
+            mMul(head,f.head.elements,temp);base=head;cap();
+          }
+          if(!view&&a.alive&&!a.zombie){
+            base=f.chest.elements;
+            // Team badges on both sides of the harness.
+            for(const sign of sides){
+              tab(team,sign*.13,.104,-.135,.068,.059,.029,-.19,sign*.24);
+              tab(team,sign*.095,.047,.141,.126,.109,.046,.1,0,sign*.2);
+            }
+          }
+          markers();
+          return true;
+        }
         function draw(b, a, pose, sw, view) {
           init(b, a, view ? 2 : selectDetail(a), view);
+          if(kind==="fox"&&fox579(b,a,pose,view))return;
           base = body;
           if (lod >= 0) tail();
           if (pose) Motion519.legs(b, a, pose, skin, hoof, shoe, leg);
@@ -22761,7 +22823,12 @@ void main(){
           cr * bs,
           bs,
         );
-        if (a.alive)
+        if(a.alive&&a.animal==="fox"&&b.shape&&S.charModel!=="classic"&&Renderer.fox579?.()?.state()==="ready"){
+          if(a.onGround){
+            mTRS(_L,a.x,a.y+.009,a.z,yaw,0,0,.67*bs,.006,.45*bs);
+            b.shape("cyl",_L,...W.theme.floor.map(v=>.05+.45*v),0);
+          }
+        }else if (a.alive)
           b.box(
             a.x,
             a.y + 0.012,
@@ -23250,6 +23317,7 @@ void main(){
       function drawViewModel(b, a, dt, aspect577=16/9) {
         const gloves=S.gloves578 && Renderer.gloves578?.();
         if(gloves&&!gloves.ready())gloves.prime();
+        else if(gloves)gloves.setFox?.(a.animal==="fox");
         let lower578=0,resume578=false;
         if(inspectHands578){
           const h=inspectHands578,t=G.time-h.start;
@@ -34530,6 +34598,7 @@ void main(){
           gear = true,
           modal = null;
         const body = new Float32Array(16);
+        let foxMode579=null,foxTime579=0;
         const hero = { id: 2, alive: true, team: "CT", pitch: 0, yaw: 0 };
         function create(T) {
           stage = new T.Scene();
@@ -34580,7 +34649,7 @@ void main(){
            }`,
           });
           meshes = {};
-          for (const [k, g] of Object.entries({ ...characterMeshes523(T), sphere: new T.SphereGeometry(0.5, 16, 12) })) {
+          for (const [k, g] of Object.entries({ ...characterMeshes523(T), cyl:new T.CylinderGeometry(.5,.5,1,12), sphere: new T.SphereGeometry(0.5, 16, 12) })) {
             g.setAttribute("materialID", new T.InstancedBufferAttribute(new Float32Array(256), 1));
             const m = (meshes[k] = new T.InstancedMesh(g, mat, 256));
             m.frustumCulled = false;
@@ -34612,8 +34681,10 @@ void main(){
           }
           const zoom = inspect && closeUp,
             accessory = (!inspect || gear) && EQ.acc !== "none";
-          const half = zoom ? Math.max(0.556, (0.518 * h) / w) : Math.max(accessory ? 1.355 : 1.135, (0.7 * h) / w);
-          const center = zoom ? 1.645 : accessory ? 1.189 : 1.017;
+          const foxWide=k==="fox"&&inspect&&$("foxClip579").value!=="Idle";
+          const half = zoom ? Math.max(0.556, (0.518 * h) / w) : Math.max(foxWide?1.30:accessory?1.355:1.135, ((foxWide?1.04:.7)*h)/w);
+          const down579=foxWide&&$("foxClip579").value==="Down";
+          const center = zoom ? (down579?.93:1.645) : down579?.91:accessory?1.189:1.017;
           cam.left = (-half * w) / h;
           cam.right = -cam.left;
           cam.top = half;
@@ -34628,7 +34699,19 @@ void main(){
           hero.eqs = eqResolve(EQ);
           mTRS(body, 0, 0, 0, yaw, 0, 0, 1, S.animate519 ? 1 + 0.0048 * Math.sin(t * 2.53) : 1, 1);
           for (const m of Object.values(meshes)) m.count = 0;
-          Cast523.draw(batch, hero, null, 0, { body, t });
+          const fox=Renderer.fox579?.();
+          fox?.clearPreview();
+          const mode=inspect&&k==="fox"?$("foxClip579").value:"Idle";
+          if(inspect&&k==="fox"){
+            if(foxMode579!==mode){foxTime579=t;foxMode579=mode}
+            t-=foxTime579;
+          }else foxMode579=null;
+          Cast523.draw(batch, hero, null, 0, { body, t, stage, mode });
+          if(inspect&&k==="fox"){
+            const state=fox?.state();
+            const text=state==="ready"?"":state==="fallback"?"Classic":"Loading…";
+            if($("foxStatus579").textContent!==text)$("foxStatus579").textContent=text;
+          }
           for (const m of Object.values(meshes)) {
             m.visible = m.count > 0;
             if (!m.visible) continue;
@@ -34665,6 +34748,9 @@ void main(){
           const k = ANIMAL_KEYS[index],
             ok = Locker.animalOk(k);
           $("castName523").textContent = ANIMALS[k].name;
+          $("foxControls579").hidden=k!=="fox";
+          $("castHat523").hidden=k==="fox"&&EQ.acc==="none";
+          if(k==="fox")Renderer.fox579?.()?.prime();
           $("castPick523").textContent = ok ? (k === G.animal ? "Selected" : "Select") : "Level " + ANIMAL_LV[k];
           $("castPick523").disabled = !ok || k === G.animal;
           $("castZoom523").textContent = closeUp ? "Full body" : "Close-up";
@@ -34678,6 +34764,8 @@ void main(){
           yaw = -0.42;
           closeUp = false;
           gear = true;
+          foxMode579=null;
+          $("foxClip579").value="Idle";
           update();
           modal.showModal();
           modal.onkeydown = (e) => e.stopPropagation();
@@ -41016,6 +41104,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"5.79",title:"Fox · Character update",date:"2026-12-29",items:["Try all 16 Fox animations in Inspect 3D, even below level 12.","Select Fox at level 12 for a rigged character with animated ears, a swaying tail and weapon grips. Detailed mode adjusts mesh density with distance.","Emberclaw gloves now use copper fur and teal trim when playing as Fox."]},
         {v:"5.78",title:"Emberclaw · FPS gloves",date:"2026-12-29",items:["Press H in a match to inspect your gloves. Fire, aim or switch weapons to return to play.","Toggle Emberclaw in Settings → Graphics & FPS on Three.js or WebGPU."]},
         {v:"5.77",title:"Butterfly Knife · Violet",date:"2026-12-29",items:["Equip Knife in Melee. Press V for a quick flip, I to inspect or the active slot again to replay the full flip.","Switch between Violet, Tactical Base and Original in Settings → Graphics & FPS. Attacks interrupt flourishes."]},
         {v:"5.76",title:"AK17 · Glacial Rift",date:"2026-12-28",items:["Select Glacial Rift in Gunsmith → AK17 → Skin. Frosted ceramic, titanium, sapphire shards and a glowing ice magazine.","Cold vapor follows the receiver, handguard, factory stock and magazine. Aim down the sights to clear the vapor."]},
@@ -45304,7 +45393,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.78-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v5.79-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45364,7 +45453,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.78]', type, e);
+            console.warn('[AnimalStrike v5.79]', type, e);
             lastWarn = performance.now();
           }
         }

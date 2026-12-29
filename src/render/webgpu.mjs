@@ -1,6 +1,6 @@
 // Experimental Animal Strike v5.21 renderer. Three.js supplies the cameras,
 // instanced draw lists, GLB loading and poses. All passes here run on WebGPU.
-import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=577";
+import { sceneShader, postShader, breezeShader } from "./webgpu-shaders.mjs?v=579";
 
 const depthFormat = "depth24plus";
 const blend = {
@@ -52,6 +52,10 @@ async function pipelines(device, format, samples) {
   const map = layout({ texture: {} }, { sampler: {} });
   const lens = layout(uniform, { texture: {} }, { sampler: {} });
   const joints=layout({buffer:{type:"uniform"},visibility:GPUShaderStage.VERTEX});
+  const foxFormat={arrayStride:64,attributes:[...vertexData.attributes,
+    {shaderLocation:2,offset:24,format:"float32x2"},
+    {shaderLocation:3,offset:32,format:"float32x4"},
+    {shaderLocation:4,offset:48,format:"float32x4"}]};
   const spikeFormat={arrayStride:48,attributes:[...vertexData.attributes,
     {shaderLocation:2,offset:24,format:"float32x2"},{shaderLocation:3,offset:32,format:"float32x4"}]};
   const stack = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
@@ -98,6 +102,7 @@ async function pipelines(device, format, samples) {
     mask: create("Ghost depth", view, "mainVS", "mainFS", geometry, { mask: true }),
     glass: create("Glass and ghosts", view, "mainVS", "mainFS", geometry, { alpha: true }),
     shadow: create("Sun", stack(depth), "shadowVS", "shadowFS", geometry, { shadow: true }),
+    fox: create("Fox",stack(main,map,joints),"foxVS","weaponFS",[foxFormat]),
     spike: create("Spike",stack(main,map,joints),"spikeVS","spikeFS",[spikeFormat],{twoSided:true}),
     glb: create("Weapon", weapon, "weaponVS", "weaponFS", model, { twoSided: true }),
     window: create("Weapon glass", weapon, "weaponVS", "weaponFS", model, { twoSided: true, alpha: true }),
@@ -395,10 +400,49 @@ function build(device, context, canvas, format, samples, p, src) {
   let stream = new Float32Array(20 * 128),
     gpuStream,
     weaponCount = 0;
+  // Use the same bone transforms as Three.js. A shared immutable vertex
+  // buffer per LOD and a small joint palette per visible character.
+  const foxDraws=[],foxSlots=[];
+  function stageFox(node){
+    const g=node.geometry;
+    let geo=meshes.get(g);
+    if(!geo){
+      const attrs=g.attributes;
+      const data=new Float32Array(attrs.position.count*16);
+      let offset=0;
+      for(const a of [attrs.position,attrs.normal,attrs.uv,attrs.skinIndex,attrs.skinWeight]){
+        for(let i=0;i<a.count;i++)for(let j=0;j<a.itemSize;j++)data[i*16+offset+j]=a.getComponent(i,j);
+        offset+=a.itemSize;
+      }
+      geo=mesh(data,g.index.array);
+      meshes.set(g,geo);
+    }
+    let slot=foxSlots[foxDraws.length];
+    if(!slot){
+      const palette=buf(256*64,GPUBufferUsage.UNIFORM,"Fox bones");
+      slot={palette,bind:group(p.joints,resource(palette)),tint:new Float32Array([1,1,1,1])};
+      foxSlots.push(slot);
+    }
+    node.skeleton.update();
+    queue.writeBuffer(slot.palette,0,node.skeleton.boneMatrices,0,node.skeleton.bones.length*16);
+    node.material.color.toArray(slot.tint);
+    queue.writeBuffer(slot.palette,255*64,slot.tint);
+    slot.geo=geo;slot.texture=imageGroup(node.material.map);foxDraws.push(slot);
+  }
+  function drawFox(pass){
+    if(!foxDraws.length)return;
+    pass.setPipeline(p.fox);
+    for(const slot of foxDraws){
+      pass.setBindGroup(1,slot.texture);pass.setBindGroup(2,slot.bind);
+      put(pass,slot.geo,slot.geo.count);objects++;
+    }
+  }
   function weapons(runtime, pov) {
+    if(!pov)foxDraws.length=0;
     const lists = weaponSets[+pov];
     lists.solid.length = lists.glass.length = lists.vapor.length = 0;
     runtime?.visitMeshes?.(pov, (node) => {
+      if(node.userData?.fox579){stageFox(node);return}
       const g = node.geometry;
       if (!g?.attributes?.position) return;
       let item = meshes.get(g);
@@ -615,6 +659,7 @@ function build(device, context, canvas, format, samples, p, src) {
     triangles++;
     draw(pass, world, p.solid);
     drawSpike(pass, f.spike);
+    drawFox(pass);
     drawWeapons(pass, false);
     draw(pass, spirit, p.mask);
     draw(pass, spirit, p.glass);

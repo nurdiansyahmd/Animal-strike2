@@ -186,7 +186,7 @@ const GZIP = new Set([
 const akAsset = path.join(ROOT,"Assets","models","weapons","AK17.glb");
 const spikeAsset = path.join(ROOT,"Assets","models","objectives","Spike_Plant.glb");
 const hotCode = new Set([HTML,spikeAsset,akAsset, ...["vendor/three.core.js", "vendor/three.module.js",
-  "vendor/feedworks/GLTFLoader.js", "src/render/combat554.js", "src/weapon575.js", "src/render/relic575.mjs", "src/render/glacial576.mjs", "src/render/balisong577.mjs", "src/render/hands578.mjs", "src/render/ak565.mjs", "src/render/culling539.js", "src/maps/icerush.js", "src/maps/mirage.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
+  "vendor/feedworks/GLTFLoader.js", "src/render/combat554.js", "src/weapon575.js", "src/render/relic575.mjs", "src/render/glacial576.mjs", "src/render/balisong577.mjs", "src/render/hands578.mjs", "src/render/fox579.mjs", "src/render/fox-motion579.mjs", "src/render/ak565.mjs", "src/render/culling539.js", "src/maps/icerush.js", "src/maps/mirage.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
 const zipped = new Map();
 function codeGzip(file, etag) {
   const prior = zipped.get(file);
@@ -1062,7 +1062,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.78."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.79."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });

@@ -1112,6 +1112,16 @@ struct WeaponOut {
   @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f,
   @location(2) color: vec4f, @location(3) uv: vec2f
 }
+// Joint palette uses the same binding layout as the spike with a separate buffer.
+@vertex fn foxVS(@location(0) point:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f,
+                  @location(3) ids:vec4f,@location(4) weights:vec4f) -> WeaponOut {
+  let j=vec4u(ids);
+  let m=spikePose[j.x]*weights.x + spikePose[j.y]*weights.y +
+        spikePose[j.z]*weights.z + spikePose[j.w]*weights.w;
+  let pos=m*vec4f(point,1.);
+  let normal=normalize((m*vec4f(n,0.)).xyz);
+  return WeaponOut(clipZ(u.vp*pos),pos.xyz,normal,spikePose[255][0],uv);
+}
 @vertex fn weaponVS(v: Vertex,@location(7) uv: vec2f) -> WeaponOut {
   let p=model(v)*vec4f(v.p,1.0);
   // The Balisong uses tag 7 for its trail and 6 for the energized blade.
