@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v6.4 · Training Ground</title>
+    <title>Animal Strike · v6.5 · FPS Camera</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4476,6 +4476,7 @@
     <script src="./src/weapon575.js?v=576"></script>
     <script src="./src/render/advanced559.js?v=559"></script>
     <script src="./src/render/combat554.js?v=575"></script>
+    <script src="./src/camera65.js?v=650"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
 
@@ -6433,7 +6434,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null, wantKnife577=false;
-        import("./weapon-sync.mjs?v=640")
+        import("./weapon-sync.mjs?v=650")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if(S.gloves578!==false)syncedWeapons.gloves578.prime();
@@ -8564,7 +8565,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "6.4"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "6.5"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -18508,16 +18509,17 @@ void main(){
           G.kickR = rand(-1, 1);
         }
         a.low = false;
-        const yaw = a.yaw + a.punchY,
-          pitch = a.pitch + a.punchP,
+        const lensShot65=PlayerCamera65.shot(a);
+        const yaw = lensShot65?.yaw??(a.yaw + a.punchY),
+          pitch = lensShot65?.pitch??(a.pitch + a.punchP),
           spread = curSpread(a);
         let end = null;
-        if (w.type === "rocket") fireRocket(a, yaw, pitch, spread);
-        else if (w.laser) end = laserShot(a, yaw, pitch, spread, w);
+        if (w.type === "rocket") fireRocket(a, yaw, pitch, spread,lensShot65?.origin);
+        else if (w.laser) end = laserShot(a, yaw, pitch, spread, w,lensShot65?.origin);
         else {
           const n = (S2 && S2.pellets) || w.pellets || 1;
           for (let i = 0; i < n; i++) {
-            const e = fireBullet(a, w, yaw, pitch, spread, i === 0, n > 1);
+            const e = fireBullet(a, w, yaw, pitch, spread, i === 0, n > 1,lensShot65?.origin);
             if (i === 0) end = e;
           }
         }
@@ -18786,14 +18788,14 @@ void main(){
         return { end: [x, y, z], stop: true };
       }
       // fires one bullet / pellet; returns the visual end point (for remote tracers)
-      function fireBullet(a, w, yaw, pitch, spread, first, pellet) {
+      function fireBullet(a, w, yaw, pitch, spread, first, pellet,lensOrigin) {
         const [dx, dy, dz] = spreadDir(yaw, pitch, spread);
         const S2 = w.st,
           M = wmod(a, w),
           RANGE = w.range * M.range,
-          ox = a.x,
-          oy = eyeY(a) + (a.isPlayer && S.stairs525 && a.onGround ? a.stair525||0 : 0),
-          oz = a.z,
+          ox = lensOrigin?.[0]??a.x,
+          oy = lensOrigin?.[1]??(eyeY(a) + (a.isPlayer && S.stairs525 && a.onGround ? a.stair525||0 : 0)),
+          oz = lensOrigin?.[2]??a.z,
           m = muzzlePos(a);
         const B = {
           origin:Net.client?[r3(ox),r3(oy),r3(oz)]:null,
@@ -18890,11 +18892,11 @@ void main(){
         }
       }
       // v2.8 special weapon: piercing laser beam (hits every enemy on the line up to the first wall)
-      function laserShot(a, yaw, pitch, spread, w) {
+      function laserShot(a, yaw, pitch, spread, w,lensOrigin) {
         const [dx, dy, dz] = spreadDir(yaw, pitch, spread);
-        const ox = a.x,
-          oy = eyeY(a) + (a.isPlayer && S.stairs525 && a.onGround ? a.stair525||0 : 0),
-          oz = a.z;
+        const ox = lensOrigin?.[0]??a.x,
+          oy = lensOrigin?.[1]??(eyeY(a) + (a.isPlayer && S.stairs525 && a.onGround ? a.stair525||0 : 0)),
+          oz = lensOrigin?.[2]??a.z;
         const tw = rayWorld(ox, oy, oz, dx, dy, dz, w.range);
         for (const t of G.actors) {
           if (t === a || !t.alive || t.team === a.team) continue;
@@ -18986,12 +18988,12 @@ void main(){
         else if (a.isPlayer)
           Net.relay("host", { k: "fire", w: a.cur, e, alt: alt ? 1 : 0 });
       }
-      function fireRocket(a, yaw, pitch, spread) {
+      function fireRocket(a, yaw, pitch, spread,lensOrigin) {
         const d = spreadDir(yaw, pitch, spread),
           m = muzzlePos(a);
-        const ox = a.isPlayer ? a.x + d[0] * 0.5 : m[0],
-          oy = a.isPlayer ? eyeY(a) - 0.05 + d[1] * 0.5 : m[1],
-          oz = a.isPlayer ? a.z + d[2] * 0.5 : m[2];
+        const ox = lensOrigin?.[0]??(a.isPlayer ? a.x + d[0] * 0.5 : m[0]),
+          oy = lensOrigin?.[1]??(a.isPlayer ? eyeY(a) - 0.05 + d[1] * 0.5 : m[1]),
+          oz = lensOrigin?.[2]??(a.isPlayer ? a.z + d[2] * 0.5 : m[2]);
         if (Net.client) {
           if (a.isPlayer)
             Net.relay("host", {
@@ -26877,6 +26879,161 @@ void main(){
       }
 
       /* ---------------- Rendering ---------------- */
+      // Camera profiles are opt in. Public settings are authoritative online.
+      // The offline override is kept apart from match data and account settings.
+      const PlayerCamera65 = (() => {
+        const api = globalThis.ASCamera65,
+          body = new Float32Array(16),
+          pivot = new Float32Array(16),
+          head = new Float32Array(16);
+        let profiles = {},
+          owner = null,
+          prior = null,
+          spawn,
+          filter = {},
+          last = null;
+        const local = new Map();
+        function reload(name) {
+          if (!api) return;
+          local.set(name, api.readLocal(name));
+        }
+        addEventListener("storage", (e) => {
+          if (!e.key) local.clear();
+          else if (e.key.startsWith("as65:camera:")) reload(e.key.slice("as65:camera:".length));
+        });
+        addEventListener("pageshow", () => local.clear());
+        function install(table) {
+          profiles = {};
+          if (!api) return;
+          for (const [name, data] of Object.entries(table || {})) {
+            const v = api.profile(data);
+            if (v) profiles[name] = v;
+          }
+        }
+        function current(a) {
+          if (!api || !a?.alive || G.state !== "play") return null;
+          const name = a.animal;
+          if (!Net.online) {
+            if (!local.has(name)) reload(name);
+            if (local.get(name)) return local.get(name);
+          }
+          return profiles[name] || null;
+        }
+        function attachment(a, c, s, cr) {
+          if (c.mount.mode === "Manual") return null;
+          const fox = a.animal === "fox",
+            eye = c.mount.mode === "Auto Eye";
+          const w = WEAPONS[a.cur],
+            ang = a.pitch || 0;
+          // Evaluate the local avatar because the FPS renderer skips drawing it.
+          mTRS(body, 0, 0, 0, 0, 0, 0, 1, 1, 1);
+          const pose = Motion519.prepare(a, body, 1, 1 - 0.18 * cr);
+          let matrix;
+          if (fox) {
+            matrix = Renderer.fox579?.()?.cameraHead?.(a, {
+              time: G.time,
+              pose,
+              armed: !!w && !a.zombie,
+              melee: w?.type === "melee",
+              thrown: w?.type === "throw",
+              lh: w?.lh,
+              animate: S.animate519,
+              cameraOnly: true,
+            });
+          }
+          if (!matrix) {
+            const baseY = fox ? 1.541 : 1.5;
+            mTRS(pivot, 0, baseY, fox ? -0.017 : 0, 0, ang * 0.5, 0, 1, 1, 1);
+            mMul(head, pose?.head || body, pivot);
+            matrix = head;
+          }
+          const [up, z] = eye ? api.eyeOffset(a.animal) : [0, 0];
+          const p = [0, 1, 2].map((i) => (matrix[12 + i] + matrix[4 + i] * up + matrix[8 + i] * z) * s[i]);
+          if (!fox || matrix === head) p[1] *= 1 - 0.18 * cr;
+          const r = [
+            Math.asin(clamp(-matrix[9], -1, 1)),
+            Math.atan2(matrix[8], matrix[10]),
+            Math.atan2(matrix[1], matrix[5]),
+          ];
+          return { p, r };
+        }
+        function update(a, view) {
+          const c = current(a);
+          if (!c) {
+            last = owner = null;
+            return view;
+          }
+          if (a !== owner || prior !== c || spawn !== a.spawnSeq) {
+            owner = a;
+            prior = c;
+            spawn = a.spawnSeq;
+            filter = {};
+          }
+          let [x, y, z, yaw, pitch, roll] = view;
+          const cr = clamp((EYE - a.eyeH) / (EYE - EYE_CROUCH), 0, 1),
+            s = (!Net.online && c.localScale) || published64[a.animal] || [1, 1, 1];
+          const anchor = attachment(a, c, s, cr);
+          const m = a.motion519 || {},
+            land = Math.sin(Math.min(1, (G.landDip || 0) / 0.12) * Math.PI);
+          const lens = api.solve(
+            filter,
+            c,
+            c.camera,
+            anchor,
+            {
+              heightScale: s[1],
+              crouch: cr,
+              nativeDrop: a.animal === "fox" ? 0.291 : 0.3,
+              effects: S.camBob,
+              land: Math.max(land, m.impact || 0),
+              side: m.side || 0,
+              forward: m.forward || 0,
+              phase: m.stride ?? G.cbPh,
+              aim: a.adsK || 0,
+              air: m.air || 0,
+            },
+            G.frameDt || 0.016,
+          );
+          const shift = api.yawVector(lens.p, a.yaw);
+          const start = [x, a.y + a.eyeH + Feel525.eye(a) + (a.adjust528?.y || 0), z];
+          let end = [x + shift[0], start[1] - a.eyeH + shift[1], z + shift[2]];
+          // Restrict an internet match to the immediate area around the existing eye.
+          if (Net.online) {
+            const len = Math.hypot(...end.map((n, i) => n - start[i]));
+            if (len > 0.23) end = end.map((n, i) => start[i] + ((n - start[i]) * 0.23) / len);
+          }
+          if (c.mount.collision || Net.online)
+            end = api.confine(start, end, (o, d, len) => rayWorld(...o, ...d, len), c.mount.pad);
+          yaw += lens.r[1];
+          pitch = clamp(pitch + lens.r[0], -1.55, 1.55);
+          roll += lens.r[2] - (G.cbRoll || 0);
+          last = {
+            profile: c,
+            delta: [end[0] - a.x, end[1] - a.y, end[2] - a.z],
+            dyaw: lens.r[1],
+            dpitch: lens.r[0],
+          };
+          return [...end, yaw, pitch, roll];
+        }
+        function shot(a) {
+          if (
+            !last ||
+            owner !== a ||
+            a !== G.player ||
+            !a.isPlayer ||
+            a.spawnSeq !== spawn ||
+            last.profile !== current(a)
+          )
+            return null;
+          return {
+            origin: last.delta.map((delta, i) => delta + [a.x, a.y, a.z][i]),
+            yaw: a.yaw + (a.punchY || 0) + last.dyaw,
+            pitch: clamp(a.pitch + (a.punchP || 0) + last.dpitch, -1.55, 1.55),
+          };
+        }
+        return { current, install, update, shot };
+      })();
+
       function cameraSetup() {
         const P = G.player;
         let x,
@@ -26983,6 +27140,7 @@ void main(){
           yaw += rand(-1, 1) * FX.shake * 0.02;
           pitch += rand(-1, 1) * FX.shake * 0.02;
         }
+        [x,y,z,yaw,pitch,roll]=PlayerCamera65.update(P,[x,y,z,yaw,pitch,roll]);
         G.camPos = [x, y, z];
         G.camYaw = yaw;
         G.camPitch = pitch;
@@ -28506,7 +28664,8 @@ void main(){
           ),
           asp = vp.aspect,
           th = Env522.begin(dt,W.theme || THEMES.dust);
-        G.baseVFov =
+        const cameraProfile65=PlayerCamera65.current(G.player);
+        G.baseVFov = cameraProfile65?cameraProfile65.fov*Math.PI/180:
           2 * Math.atan(Math.tan((S.fov * Math.PI) / 360) / Math.max(asp, 1.0));
         let cam;
         if (G.state === "menu") {
@@ -28618,7 +28777,7 @@ void main(){
           flash: FX.flash * 0.6,
           brightness: S.brightness || 1,
           viewmodel: vmOn
-            ? { vfov: knifeVM577 ? 2*Math.atan(10.125/44*Math.max(1,(16/9)/asp)) : (68 * Math.PI) / 180, lightDir: [0.35, 0.75, 0.55] }
+            ? { vfov: knifeVM577 ? 2*Math.atan(10.125/44*Math.max(1,(16/9)/asp)) : ((cameraProfile65?.weaponFov??68) * Math.PI) / 180, lightDir: [0.35, 0.75, 0.55] }
             : null,
           // Fase 3 extras (ignored by the Classic renderer)
           quality: {
@@ -41107,6 +41266,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"6.5",title:"Per-character FPS cameras",date:"2026-12-30",items:["Position a live camera in Character Studio with Auto Eye, Head Bone or Manual. Fine-tune the view while the character moves.","Apply a camera locally to offline games or publish a built-in character camera as an admin."]},
         {v:"6.4",title:"Training Ground & Character Studio",date:"2026-12-30",items:["Open Training Ground from the lobby. Compare the roster, try the range and test dynamic props.","Developer and admin tools include synced cameras, rigging, animation, physics and saved presets."]},
         {v:"5.79",title:"Fox · Character update",date:"2026-12-29",items:["Try all 16 Fox animations in Inspect 3D, even below level 12.","Select Fox at level 12 for a rigged character with animated ears, a swaying tail and weapon grips. Detailed mode adjusts mesh density with distance.","Emberclaw gloves now use copper fur and teal trim when playing as Fox."]},
         {v:"5.78",title:"Emberclaw · FPS gloves",date:"2026-12-29",items:["Press H in a match to inspect your gloves. Fire, aim or switch weapons to return to play.","Toggle Emberclaw in Settings → Graphics & FPS on Three.js or WebGPU."]},
@@ -45262,6 +45422,7 @@ void main(){
       }
       /* =================== BOOT =================== */
       (async function boot() {
+        if(location.protocol.startsWith("http"))fetch("/api/studio/cameras",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(PlayerCamera65.install).catch(()=>{});
         if(location.protocol.startsWith("http"))fetch("/api/studio/published",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(data=>{published64=data||{}}).catch(()=>{});
         // URL overrides are temporary. A bad or stale preference must never block boot.
         const override = new URLSearchParams(location.search).get("renderer")?.toLowerCase();
@@ -45398,7 +45559,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v6.4-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v6.5-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45458,7 +45619,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v6.4]', type, e);
+            console.warn('[AnimalStrike v6.5]', type, e);
             lastWarn = performance.now();
           }
         }

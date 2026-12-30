@@ -1,4 +1,4 @@
-import {foxRuntime579} from './src/render/fox579.mjs?v=640';
+import {foxRuntime579} from './src/render/fox579.mjs?v=650';
 export const ROOT='/Assets/models/weapons/';
 export const CONFIG_URL='/Assets/config/weapons.json';
 export const API_URL='/api/weapons';   // endpoint database (dipakai game + editor)

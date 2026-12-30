@@ -2,6 +2,7 @@
 const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto");
+const camera65 = require("../src/camera65.js");
 const names = ["cow", "chicken", "pig", "horse", "sheep", "monkey", "cat", "fox", "panda", "crocodile"];
 const validName = (x) => typeof x === "string" && /^[a-zA-Z0-9 _.-]{1,48}$/.test(x);
 module.exports = ({ cloud, readBody, apiJson }) => {
@@ -78,7 +79,7 @@ module.exports = ({ cloud, readBody, apiJson }) => {
     try {
       const name = u.slice("/api/studio/".length),
         get = req.method === "GET";
-      if (name === "published" && get) {
+      if ((name === "published" || name === "cameras") && get) {
         if (
           !cloud.studioPool &&
           !ready &&
@@ -87,7 +88,10 @@ module.exports = ({ cloud, readBody, apiJson }) => {
         )
           return send(200, {});
         const d = await store();
-        return send(200, JSON.parse((await d.get("@scale"))?.payload || "{}"));
+        return send(
+          200,
+          JSON.parse((await d.get(name === "cameras" ? "@cameras" : "@scale"))?.payload || "{}"),
+        );
       }
       const auth = req.headers.authorization || "",
         dev = Buffer.from(auth.startsWith("Studio ") ? auth.slice(7) : "");
@@ -128,6 +132,18 @@ module.exports = ({ cloud, readBody, apiJson }) => {
           await d.put(k, JSON.stringify(v), editor, Date.now());
           return send(200, { ok: true });
         }
+      }
+      if (name === "camera" && req.method === "PUT") {
+        const { character, profile } = await readBody(req);
+        const config = camera65.profile(profile);
+        if (!names.includes(character) || (profile !== null && !config))
+          return send(400, { error: "Invalid camera. Check character, offsets and camera limits." });
+        const d = await store();
+        const all = JSON.parse((await d.get("@cameras"))?.payload || "{}");
+        if (config) all[character] = config;
+        else delete all[character];
+        await d.put("@cameras", JSON.stringify(all), editor, Date.now());
+        return send(200, all);
       }
       if (name === "publish" && req.method === "PUT") {
         const { character, scale } = await readBody(req);

@@ -237,6 +237,11 @@ export async function physics(scene) {
     fall,
     restore,
     walls,
+    castLens(o, dir, max) {
+      const ray = new R.Ray(v(...o), v(...dir));
+      const hit = w.castRay(ray, max, true);
+      return hit?.timeOfImpact ?? max;
+    },
     get puppet() {
       return puppet?.actor;
     },

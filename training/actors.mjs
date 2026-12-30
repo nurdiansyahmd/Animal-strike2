@@ -1,3 +1,4 @@
+import { camera65, bindCamera } from "./camera.mjs";
 import { rigidPose } from "./roster.mjs";
 import * as T from "three";
 import { v, group, gun, parts, rad, shadow } from "./art.mjs";
@@ -11,6 +12,7 @@ export const defaults = () => ({
   gun: trx(),
   arms: trx(),
   camera: trx(),
+  mount: camera65.defaults(),
   offsets: Object.create(null),
   keys: Object.create(null),
   mapping: Object.create(null),
@@ -83,6 +85,7 @@ export function config(c = {}) {
     return Object.fromEntries(Object.entries(b).map(([k, n]) => [k, validate(a?.[k], n)]));
   }
   const d = validate(c, defaults());
+  d.mount = camera65.mount(c.mount);
   for (const k of ["keys", "offsets", "mapping"]) d[k] = Object.create(null);
   for (let [k, v] of Object.entries(c.offsets || {})) if (k.length < 128) d.offsets[k] = validate(v, trx());
   for (let [k, v] of Object.entries(c.mapping || {})) if (typeof v === "string") d.mapping[k] = v;
@@ -143,6 +146,7 @@ export function bindInfo(a) {
   });
   a.rest = rest;
   a.bones = bones;
+  bindCamera(a);
   a.springs = Object.create(null);
   a.previous = null;
 }

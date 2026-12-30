@@ -103,6 +103,7 @@ export async function loadFox579(T, loader) {
         };
       }
       solve.pose(m);
+      if(o.cameraOnly)return solve.head;
       skin.geometry = lod > 0 ? source.geometry : low;
       const c = skin.material.color;
       if (preview) c.setRGB(0.92, 0.93, 0.96);
@@ -124,6 +125,7 @@ export async function loadFox579(T, loader) {
 
 export function foxRuntime579(T, world) {
   const pool = [];
+  let lensRig=null;
   let used = 0,
     studio = null,
     asset = null,
@@ -133,6 +135,7 @@ export function foxRuntime579(T, world) {
     console.warn("[Fox] Using built-in character", e);
     retry = Date.now() + 30000;
     asset = null;
+    lensRig=null;
     if (studio) studio.root.visible = false;
   }
   function prime() {
@@ -152,6 +155,11 @@ export function foxRuntime579(T, world) {
     begin() {
       for (let i = 0; i < used; i++) pool[i].root.visible = false;
       used = 0;
+    },
+    cameraHead(a,o){
+      if(!asset){prime();return null}
+      lensRig??=asset.instance(new T.Group());
+      return lensRig.update(null,a,o).elements;
     },
     clearPreview() {
       if (studio) studio.root.visible = false;

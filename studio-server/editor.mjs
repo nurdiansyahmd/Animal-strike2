@@ -1,3 +1,4 @@
+import { camera65 } from "/training/camera.mjs";
 import * as T from "three";
 import { TransformControls } from "/training/lib/add.mjs";
 import { v, group, rad } from "/training/art.mjs";
@@ -221,6 +222,10 @@ export function init(g, rig) {
   }
   function write(t, key = autokey) {
     t = { p: [...t.p], r: [...t.r], s: [...t.s] };
+    if (target === "@camera") {
+      t.s = [1, 1, 1];
+      t.p = t.p.map((v) => clamp(v, -10, 10));
+    }
     if (marker()) {
       marker().p = t.p;
       if (mirror && /[LR]$/.test(target)) {
@@ -257,6 +262,10 @@ export function init(g, rig) {
   function select(k) {
     target = k;
     g.playing = false;
+    if (k === "@camera" && mode === "scale") {
+      mode = "translate";
+      gizmo.setMode(mode);
+    }
     if (showWeight) rig.colors(get(), get().bones[k], true);
     ui();
   }
@@ -281,6 +290,16 @@ export function init(g, rig) {
   }
   function switchTab(t) {
     clearMode();
+    if (tab === "Camera" && t !== "Camera") {
+      showRig = priorRig;
+      plate.hidden = true;
+      lensHelper.visible = false;
+      if (target === "@camera" && t !== "Animation") target = "@object";
+    }
+    if (tab !== "Camera" && t === "Camera") {
+      priorRig = showRig;
+      showRig = false;
+    }
     tab = t;
     if (tab === "Rig") {
       g.playing = false;
@@ -295,7 +314,15 @@ export function init(g, rig) {
     }
     if (tab === "Hitbox") g.showBoxes = true;
     if (tab === "Model") target = "@object";
-    if (tab === "Camera") target = "@camera";
+    if (tab === "Camera") {
+      target = "@camera";
+      g.playing = false;
+      g.layout = "Split";
+      mode = "translate";
+      gizmo.setMode(mode);
+      get().lensState = {};
+      get().transition = 0;
+    }
     if (tab === "Animation" && !target.startsWith("@") && !get().bones[target]) target = "@object";
     if (["Rig", "Physics", "Hitbox", "Materials"].includes(tab) && g.layout === "FPS") g.layout = "TPP";
     g.layout === "TPP" && tab === "Camera" && (g.layout = "Split");
@@ -304,6 +331,7 @@ export function init(g, rig) {
     ui();
   }
   function leave(test = false) {
+    plate.hidden = true;
     recentActor = get();
     returnState = { clip: g.clip, time: g.time, playing: g.playing };
 
@@ -352,8 +380,98 @@ export function init(g, rig) {
     selected = new T.MeshBasicMaterial({ color: 0xff9438, depthTest: false, transparent: true }),
     normal = new T.MeshBasicMaterial({ color: 0x68ffde, depthTest: false, transparent: true });
   const dots = [];
+  // TPP-only overlay. The near symbol is selectable, the far rectangle
+  // shows the actual vertical field of view and the live FPS pane's aspect.
+  const lensHelper = group(),
+    lensBody = new T.Mesh(
+      new T.BoxGeometry(0.042, 0.029, 0.038),
+      new T.MeshBasicMaterial({ color: 0xffac42, depthTest: false, depthWrite: false }),
+    );
+  lensBody.position.z = 0.019;
+  lensBody.renderOrder = 35;
+  const glass = new T.Mesh(new T.CylinderGeometry(0.018, 0.012, 0.026, 16), lensBody.material);
+  glass.rotation.x = -Math.PI / 2;
+  glass.position.z = -0.013;
+  glass.renderOrder = 35;
+  const cage = new T.BufferGeometry();
+  const attr = new T.BufferAttribute(new Float32Array(12 * 6), 3);
+  cage.setAttribute("position", attr);
+  const cone = new T.LineSegments(
+    cage,
+    new T.LineBasicMaterial({
+      color: 0xffbc54,
+      transparent: true,
+      opacity: 0.88,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  cone.renderOrder = 34;
+  cone.frustumCulled = false;
+  lensHelper.add(lensBody, glass, cone);
+  overlay.add(lensHelper);
+  const plate = document.createElement("output");
+  plate.id = "lensHeight";
+  plate.hidden = true;
+  el.append(plate);
+  let showLens = true,
+    priorRig = false;
+  function displayLens() {
+    const yes = g.edit && (tab === "Camera" || target === "@camera") && g.lens;
+    lensHelper.visible = !!yes && showLens;
+    plate.hidden = !yes;
+    if (!yes) return;
+    const l = g.lens;
+    const size = l.height.toFixed(3) + " m",
+      msg = l.clipped ? "Wall limit" : l.source;
+    plate.textContent = "FPS   •   " + size;
+    plate.classList.toggle("limited", l.clipped);
+    const text = $("lensValue"),
+      status = $("lensSource");
+    if (text && status) {
+      text.textContent = size;
+      status.textContent = msg;
+    }
+    if (!lensHelper.visible) return;
+    const camera = g.fps;
+    lensHelper.position.copy(camera.position);
+    lensHelper.quaternion.copy(camera.quaternion);
+    const depth = 0.32,
+      h = depth * Math.tan((camera.fov * rad) / 2),
+      w = h * camera.aspect;
+    const corners = [
+      [-w, h, -depth],
+      [w, h, -depth],
+      [w, -h, -depth],
+      [-w, -h, -depth],
+    ];
+    let i = 0;
+    const line = (a, b) => {
+      attr.setXYZ(i++, ...a);
+      attr.setXYZ(i++, ...b);
+    };
+    for (let k = 0; k < 4; k++) {
+      line([0, 0, 0], corners[k]);
+      line(corners[k], corners[(k + 1) % 4]);
+    }
+    line([0, 0, 0], [0, 0, -depth * 1.25]);
+    line([-w * 0.21, h, -depth], [0, h * 1.15, -depth]);
+    line([0, h * 1.15, -depth], [w * 0.21, h, -depth]);
+    line([-0.023, 0, -depth], [0.023, 0, -depth]);
+    attr.needsUpdate = true;
+  }
+  function focusLens() {
+    const c = C();
+    c.yaw = -78;
+    c.distance = 1.24;
+    c.tilt = 5;
+    c.target = clamp(g.lens?.height || c.eye, 0.12, 3);
+    ui();
+  }
+
   function update(m, dt) {
     if (!g.edit || g.baking) return;
+    displayLens();
     const a = get(),
       c = C(),
       p = marker(),
@@ -403,7 +521,14 @@ export function init(g, rig) {
       ghost.position.fromArray(c.collider).applyMatrix4(a.object.matrixWorld);
       ghost.scale.setScalar(c.collider[3] * a.object.scale.y);
     }
-    const node = target === "@object" ? a.object : target === "@gun" ? a.socket : a.bones[target];
+    const node =
+      target === "@camera"
+        ? g.fps
+        : target === "@object"
+          ? a.object
+          : target === "@gun"
+            ? a.socket
+            : a.bones[target];
     const ok =
       (p || node) &&
       !showWeight &&
@@ -411,10 +536,14 @@ export function init(g, rig) {
       !g.playing &&
       !["Materials", "Hitbox", "Physics"].includes(tab);
     if (ok && !gizmo.dragging) {
+      gizmo.setSpace(target === "@camera" && mode === "translate" ? "world" : "local");
       const t = getTransform();
       apply(proxy, t);
       proxy.updateMatrix();
-      if (p) basis.matrix.copy(a.object.matrixWorld);
+      if (target === "@camera" && g.lens) {
+        basis.matrix.makeRotationFromQuaternion(a.root.quaternion);
+        basis.matrix.setPosition(g.lens.base);
+      } else if (p) basis.matrix.copy(a.object.matrixWorld);
       else if (target === "@object") basis.matrix.copy(a.root.matrixWorld);
       else {
         basis.matrix.multiplyMatrices(node.matrixWorld, proxy.matrix.clone().invert());
@@ -462,9 +591,29 @@ export function init(g, rig) {
       new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - (2 * (e.clientY - r.top)) / r.height),
       tp,
     );
+    if (lensHelper.visible && !place && !brush && ray.intersectObjects([lensBody, glass], false).length) {
+      select("@camera");
+      return;
+    }
     if (brush || place) {
       const hit = ray.intersectObject(get().model, true).find((h) => h.object.isMesh);
       if (!hit) return;
+      if (place === "lens") {
+        push();
+        place = null;
+        target = "@camera";
+        const t = copy(getTransform());
+        t.p = hit.point
+          .clone()
+          .sub(g.lens.base)
+          .applyQuaternion(get().root.quaternion.clone().invert())
+          .toArray();
+        write(t);
+        touched();
+        ui();
+        note("Lens positioned at surface");
+        return;
+      }
       if (place) {
         const pt = get().object.worldToLocal(hit.point).toArray();
         if (place === "start") pointA = pt;
@@ -490,6 +639,7 @@ export function init(g, rig) {
         false,
       )[0];
       if (joint) select(joint.object.userData.name);
+      else if (tab === "Camera") select("@camera");
       else if (ray.intersectObject(get().model, true).length && !boneMarker) select("@object");
     }
   }
@@ -558,7 +708,7 @@ export function init(g, rig) {
       ["r", "Rotation · °", -360, 360, 1],
       ["s", "Scale", 0.01, 5, 0.01],
     ]
-      .filter(([k]) => !marker() || k === "p")
+      .filter(([k]) => (!marker() || k === "p") && (target !== "@camera" || k !== "s"))
       .map(
         ([key, name, min, max, step]) =>
           `<div class="row"><b>${name}</b>${
@@ -997,50 +1147,191 @@ export function init(g, rig) {
         ik() +
         exportControls()
       );
-    if (tab === "Camera")
+    if (tab === "Camera") {
+      const x = c.mount,
+        local = camera65.readLocal(a.name),
+        online = g.cameraProfiles[a.name];
+      const changeAnchor = () => {
+        a.lensState = {};
+        touched();
+        ui();
+      };
+      const isLens = target === "@camera";
+      const chooseLens = () => {
+        target = "@camera";
+        g.playing = false;
+        g.selecting = true;
+        mode = "translate";
+        gizmo.setMode(mode);
+        ui();
+      };
+      const resetOffset = () => {
+        push();
+        target = "@camera";
+        write(trx(), false);
+        touched();
+        ui();
+      };
+      const loadLens = (settings) => {
+        const profile = camera65.profile(settings);
+        if (!profile) return note("Camera values outside gameplay limits");
+        push();
+        target = "@camera";
+        g.playing = false;
+        Object.assign(c, profile);
+        // If this clip is already animated, keep its other keys intact.
+        write(profile.camera, false);
+        changeAnchor();
+      };
+      const takeProfile = () => {
+        const next = camera65.profile({ ...c, camera: values(c, clip(), "@camera", g.time * 30) });
+        if (!next) throw Error("Game limits · offset ±0.60 m, rotation ±45° per axis.");
+        return next;
+      };
+      const publish = async (clear = false) => {
+        const profile = clear ? null : takeProfile();
+        if (
+          !confirm(
+            (clear ? "Remove the published camera" : "Publish the current FPS camera") +
+              " for " +
+              a.name +
+              " on this server? Players will see the change after reloading.",
+          )
+        )
+          return;
+        g.cameraProfiles = await api("camera", { character: a.name, profile });
+        note(clear ? "Server camera removed" : "Camera published · reload the game");
+        ui();
+      };
       return (
         section(
-          "Dual viewport",
-          sel("Layout", ["Split", "FPS", "TPP"], g.layout, (s) => {
-            g.layout = s;
-            ui();
+          "FPS camera",
+          '<div class="lensCard"><strong id="lensValue">—</strong><small id="lensSource"></small></div>',
+          sel("Anchor", camera65.modes, x.mode, (s) => {
+            x.mode = s;
+            x.bone = "Head";
+            changeAnchor();
           }),
-          num("FPS share %", g.ratio, 25, 75, 1, (n) => {
-            g.ratio = n;
-            g.layoutFn();
-          }),
-          prop(c, "fov", "FPS FOV", 35, 110, 0.5),
-          prop(c, "weaponFov", "Weapon FOV", 35, 110, 0.5),
-          prop(c, "eye", "Eye level", 0.6, 3, 0.005),
-        ) +
-        section(
-          "TPP orbit",
-          prop(c, "tpp", "TPP FOV", 20, 90, 0.5),
-          prop(c, "distance", "Distance", 0.3, 20, 0.05),
-          prop(c, "yaw", "Yaw °", -360, 360, 1),
-          prop(c, "tilt", "Pitch °", -45, 82, 1),
-          prop(c, "target", "Look height", 0, 3, 0.005),
+          x.mode === "Head Bone" && a.imported
+            ? sel("Bone", Array.from(new Set(["Head", ...bones])), x.bone, (k) => {
+                x.bone = k;
+                changeAnchor();
+              })
+            : "",
+          x.mode === "Manual" ||
+            !bones.length ||
+            (!a.jointNames?.head && !a.bones[c.mapping.Head] && !(a.jointNames?.left && a.jointNames?.right))
+            ? prop(c, "eye", "Eye level · m", 0.6, 3, 0.005)
+            : "",
           row(
-            button("Front", () => {
-              c.yaw = 0;
-              ui();
+            button("Frame head", focusLens),
+            button("Pick on face", () => {
+              chooseLens();
+              place = "lens";
+              note("Click the bridge of the nose in TPP · Esc cancels");
             }),
-            button("Side", () => {
-              c.yaw = -90;
-              ui();
-            }),
-            button("Rear", () => {
-              c.yaw = 180;
-              ui();
-            }),
-            button("Fit", () => {
+          ),
+          row(
+            button("Reset offset", resetOffset),
+            button("Full body", () => {
               g.focus();
               ui();
             }),
           ),
+          check("Show camera cone", showLens, (v) => (showLens = v)),
+          check("Show bones", showRig, (v) => (showRig = v)),
         ) +
-        tr()
+        (isLens
+          ? section("Offset · actor axes", transform(), small("−Z moves forward. Shift for finer control."))
+          : section(title, transform(), button("Select FPS camera", chooseLens))) +
+        section(
+          "Lens",
+          prop(c, "fov", "FPS FOV · °", 35, 110, 0.5),
+          prop(c, "weaponFov", "Weapon FOV · °", 35, 110, 0.5),
+        ) +
+        detail(
+          "Motion & collision",
+          prop(x, "smooth", "Smoothing · ms", 0, 400, 1) +
+            (x.mode !== "Manual" ? prop(x, "follow", "Head rotation", 0, 1, 0.01) : "") +
+            prop(x, "drop", "Crouch drop · m", 0, 0.8, 0.005) +
+            prop(x, "bob", "Head bob · m", 0, 0.08, 0.001) +
+            prop(x, "sway", "Sway · m", 0, 0.08, 0.001) +
+            prop(x, "impact", "Landing dip · m", 0, 0.15, 0.002) +
+            toggle(x, "collision", "Camera collision") +
+            prop(x, "pad", "Clearance · m", 0.025, 0.22, 0.005),
+        ) +
+        section(
+          "Game camera",
+          a.imported
+            ? small("Imported characters use Test Play and presets.")
+            : small(
+                "Uses the current frame. Apply locally affects offline games in this browser. Publish updates the server profile after reload.",
+              ),
+          !a.imported
+            ? row(
+                button(
+                  "Apply locally",
+                  () => {
+                    localStorage.setItem(
+                      camera65.key(a.name),
+                      JSON.stringify({ ...takeProfile(), localScale: c.object.s }),
+                    );
+                    note("Applied to offline games · " + a.name);
+                    ui();
+                  },
+                  "accent",
+                ),
+                button("Publish", () => publish()),
+              )
+            : "",
+          !a.imported && local
+            ? row(
+                button("Load local", () => loadLens(local)),
+                button("Clear local", () => {
+                  localStorage.removeItem(camera65.key(a.name));
+                  note("Local override cleared");
+                  ui();
+                }),
+              )
+            : "",
+          !a.imported && online
+            ? row(
+                button("Load server", () => loadLens(online)),
+                button("Unpublish", () => publish(true)),
+              )
+            : "",
+          button("Reset camera", () => loadLens(defaults())),
+        ) +
+        detail(
+          "Viewports",
+          sel("Layout", ["Split", "FPS", "TPP"], g.layout, (s) => {
+            g.layout = s;
+            ui();
+          }) +
+            num("FPS share %", g.ratio, 25, 75, 1, (n) => {
+              g.ratio = n;
+              g.layoutFn();
+            }) +
+            prop(c, "tpp", "TPP FOV", 20, 90, 0.5) +
+            prop(c, "distance", "Distance", 0.3, 20, 0.05) +
+            prop(c, "yaw", "Yaw °", -360, 360, 1) +
+            prop(c, "tilt", "Pitch °", -45, 82, 1) +
+            prop(c, "target", "Look height", 0, 3, 0.005) +
+            row(
+              ...[
+                ["Front", 0],
+                ["Side", -90],
+                ["Rear", 180],
+              ].map(([name, y]) =>
+                button(name, () => {
+                  c.yaw = y;
+                  ui();
+                }),
+              ),
+            ),
+        )
       );
+    }
     if (tab === "Physics") {
       const s = c[chainType],
         chart = `<svg viewBox="0 0 200 62" style="width:100%;background:#111b24"><polyline id="curve" fill="none" stroke="#52ddc2" stroke-width="2" points="${s.curve.map((x, i) => 6 + i * 62 + "," + (58 - x * 35)).join(" ")}"/></svg>`;
@@ -1380,7 +1671,7 @@ export function init(g, rig) {
       section(
         "Transform",
         row(
-          ...["Move", "Rotate", "Scale"].map((s, i) =>
+          ...(target === "@camera" ? ["Move", "Rotate"] : ["Move", "Rotate", "Scale"]).map((s, i) =>
             button(
               ["G", "R", "S"][i] + " " + s,
               () => changeMode(["translate", "rotate", "scale"][i]),
@@ -1393,6 +1684,11 @@ export function init(g, rig) {
             button(
               n,
               () => {
+                if (k === "@camera" && tab !== "Animation") {
+                  switchTab("Camera");
+                  $("right").scrollTop = 0;
+                  return;
+                }
                 boneMarker = false;
                 select(k);
               },
@@ -1601,23 +1897,35 @@ export function init(g, rig) {
       amount = o.input && Number.isFinite(+o.input) ? +o.input : o.step,
       t = copy(o.base),
       k = o.key;
-    for (const i of o.axis === null ? (k === "s" ? [0, 1, 2] : [k === "p" ? 0 : 1]) : [o.axis]) {
-      if (k === "s") t.s[i] = clamp(o.base.s[i] * (o.input ? amount : 1 + amount), 0.01, 5);
-      else t[k][i] += amount;
-    }
+    const plane = target === "@camera" && k === "p" && o.axis === null && !o.input;
+    if (plane) {
+      // Unconstrained G follows screen pixels in the TPP orbit plane.
+      const pt = g.fps.position.clone().applyMatrix4(tp.matrixWorldInverse);
+      const step = (2 * Math.max(0.05, -pt.z) * Math.tan((tp.fov * rad) / 2)) / Math.max(1, el.clientHeight);
+      const world = v(o.dx, -o.dy, 0).multiplyScalar(step).applyQuaternion(tp.quaternion);
+      const delta = world.applyQuaternion(get().root.quaternion.clone().invert()).toArray();
+      t.p = t.p.map((n, i) => n + (o.snap ? Math.round(delta[i] * 20) / 20 : delta[i]));
+    } else
+      for (const i of o.axis === null ? (k === "s" ? [0, 1, 2] : [k === "p" ? 0 : 1]) : [o.axis]) {
+        if (k === "s") t.s[i] = clamp(o.base.s[i] * (o.input ? amount : 1 + amount), 0.01, 5);
+        else t[k][i] += amount;
+      }
     write(t);
     syncInputs();
     $("hint").textContent =
       "Transform  /  " +
       k.toUpperCase() +
       "   " +
-      ("XYZ"[o.axis] || "") +
+      (plane ? "TPP" : "XYZ"[o.axis] || "") +
       "  " +
-      (o.input || fmt(amount)) +
+      (plane ? t.p.map(fmt).join(" · ") : o.input || fmt(amount)) +
       "      Enter to apply · Esc to cancel";
   }
   window.addEventListener("mousemove", (e) => {
     if (!change) return;
+    change.dx += e.movementX * sens(e);
+    change.dy += e.movementY * sens(e);
+    change.snap = e.ctrlKey;
     change.step += (e.movementX - e.movementY) * (change.key === "r" ? 0.5 : 0.005) * sens(e);
     if (e.ctrlKey) {
       const ds = change.key === "r" ? 5 : 0.05;
@@ -1675,6 +1983,7 @@ export function init(g, rig) {
     if (["g", "r", "s"].includes(key)) {
       e.preventDefault();
       const k = { g: "p", r: "r", s: "s" }[key];
+      if (target === "@camera" && k === "s") return note("Use FPS FOV to change the field of view");
       if (marker() && k !== "p") return note("Use G to position a marker");
       if (e.altKey) {
         push();
@@ -1686,11 +1995,22 @@ export function init(g, rig) {
         return;
       }
       changeMode({ g: "translate", r: "rotate", s: "scale" }[key]);
-      change = { base: copy(getTransform()), prev: snapshot(), step: 0, key: k, input: "", axis: null };
+      change = {
+        base: copy(getTransform()),
+        prev: snapshot(),
+        step: 0,
+        dx: 0,
+        dy: 0,
+        snap: false,
+        key: k,
+        input: "",
+        axis: null,
+      };
       modal();
     }
     if (key === "i") keyframe();
     if (key === "delete") keyframe(true);
+    if (key === "f" && target === "@camera") return focusLens();
     if (key === "f") {
       g.focus();
       ui();

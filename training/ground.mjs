@@ -1,3 +1,4 @@
+import { camera65, driveCamera } from "./camera.mjs";
 import * as T from "three";
 import { GLTFLoader } from "/vendor/feedworks/GLTFLoader.js";
 import { createHands } from "/src/render/hands578.mjs";
@@ -97,6 +98,7 @@ const keys = new Set(),
   signs = group(),
   fxLayer = group();
 scene.add(boardLayer, hitLayer, signs, fxLayer);
+let landTime = 0;
 let yaw = 0,
   pitch = 0,
   vert = 0,
@@ -142,6 +144,7 @@ function duration() {
   return g.clip.startsWith("File / ") ? g.a.fileAction?.getClip().duration || 1 : clips579[g.clip] || 1;
 }
 function setClip(clip, play = true) {
+  g.a.lensState = {};
   blend(g.a);
   g.clip = clip;
   g.playing = play;
@@ -212,6 +215,7 @@ function sample() {
     m.air = vert !== 0 ? 0.85 : 0;
     m.crouch = keys.has("KeyC") || keys.has("ControlLeft") ? 1 : 0;
     m.phase = cycle;
+    m.land = Math.sin((Math.PI * landTime) / 0.245);
     m.pitch = pitch;
     m.aim = aim ? 1 : 0;
     m.kick = kick;
@@ -234,10 +238,8 @@ function act(dt = 0) {
   g.impulse = 0;
   const ct = values(c, g.clip, "@camera", frame);
   const point = a.root.position;
-  fps.position.copy(point);
-  fps.position.y += c.eye * c.object.s[1] - (m.crouch || 0) * 0.31 + (m.lift || 0) + c.object.p[1];
-  fps.rotation.set(mode() ? (m.pitch || 0) * 0.45 : pitch, mode() ? 0 : yaw, 0, "YXZ");
-  apply(fps, ct, true);
+  if (!g.baking && (mode() || g.page === "Range" || g.page === "Dynamics"))
+    driveCamera(g, a, ct, m, dt, mode() ? (m.pitch || 0) * 0.45 : pitch, mode() ? 0 : yaw, dyn.castLens);
   fps.fov = c.fov - (aim ? 15 : 0);
   vc.fov = c.weaponFov - (aim ? 12 : 0);
   const base = weaponData()[aim ? "ads" : "hip"]?.base || weaponData().hip.base;
@@ -524,7 +526,7 @@ function setPage(page) {
   g.showBoxes = false;
   dyn.restore();
   g.a.root.position.copy(station);
-  yaw = pitch = vert = 0;
+  yaw = pitch = vert = landTime = 0;
   station.set(page === "Dynamics" ? 18 : 0, 0, page === "Dynamics" ? 0 : 2);
   if (page === "Dynamics") yaw = Math.PI;
   for (let [i, a] of g.actors.entries()) {
@@ -678,18 +680,19 @@ function move(dt) {
   }
   p.x = clamp(p.x, -13, 26);
   p.z = clamp(p.z, -105, 11);
+  landTime = Math.max(0, landTime - dt);
   if (keys.has("Space") && p.y <= 0) vert = 4.3;
   if (p.y > 0 || vert) {
     vert -= 11.5 * dt;
     p.y += dt * vert;
     if (p.y <= 0) {
+      landTime = 0.245;
       p.y = 0;
       vert = 0;
     }
   }
   cycle += dt * 11 * spawn.length();
   g.a.root.rotation.y = yaw;
-  if (trigger) shoot();
 }
 
 async function api(path, body) {
@@ -885,7 +888,8 @@ function tick(t) {
       }
     }
   }
-  act(g.playing ? dt : 0);
+  act(!mode() || g.playing ? dt : 0);
+  if (trigger && !mode()) shoot();
   targetTick(dt);
   dyn.tick(!mode() || g.playing ? dt : 0);
   draw();
@@ -894,7 +898,7 @@ function tick(t) {
   n++;
   if (t - measured > 650) {
     $("metrics").textContent =
-      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.4`;
+      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.5`;
     n = 0;
     measured = t;
   }
@@ -916,17 +920,19 @@ async function init() {
   key.position.set(-2, 6, 2);
   vm.add(key);
   const read = (p) => fetch(p).then((r) => r.json());
-  let fox, gloves, published;
-  [pv, armory, dyn, fox, gloves, published] = await Promise.all([
+  let fox, gloves, published, profiles;
+  [pv, armory, dyn, fox, gloves, published, profiles] = await Promise.all([
     read("/editor/preview-data.json"),
     read("armory.json"),
     physics(scene),
     load.loadAsync("/Assets/models/characters/Fox579.glb"),
     load.loadAsync("/Assets/models/arms/Emberclaw578.glb"),
     read("/api/studio/published").catch(() => ({})),
+    read("/api/studio/cameras").catch(() => ({})),
   ]);
   g.importLabel = label("IMPORT", 5.2, 0.19, -3.9, 1.63, 51, "#102f30", "#ffb25c");
   signs.add(g.importLabel);
+  g.cameraProfiles = profiles;
   g.pv = pv;
   g.dyn = dyn;
   hands = createHands(T, vm, gloves, () => {});
@@ -937,6 +943,7 @@ async function init() {
         : legacyBody(pv.bodies[pv.weapons.ak17.world[name].body].map((j) => pv.bodyParts[j]));
     const a = actor(name, model);
     a.c.object.s = published[name] || [1, 1, 1];
+    Object.assign(a.c, camera65.profile(profiles[name]) || {});
     a.baseScale = [...a.c.object.s];
     scene.add(a.root);
     g.actors.push(a);

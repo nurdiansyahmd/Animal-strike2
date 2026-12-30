@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v6.5 — Per-character FPS cameras (2026-12-30)
+
+- Calibrate Auto Eye, Head Bone or Manual in a split FPS and TPP view. Pick a point on the face or use the keyboard and transform gizmo.
+- Adjust world and weapon FOV, crouch, sway, landing, smoothing and obstacle clearance. Preview animation tracks and try the camera in Test Play.
+- Apply a profile offline or publish a built-in character camera as a developer or admin. Online play limits camera displacement and keeps existing hitboxes.
+- See PANDUAN-v6.5.md for installation, calibration and publishing.
+
 ## v6.4 — Training Ground and Character Studio (2026-12-30)
 
 - Open Training Ground from the lobby. Play as a guest, try the range, compare character sizes with the 1.80 m reference, inspect poses or test dynamic props.

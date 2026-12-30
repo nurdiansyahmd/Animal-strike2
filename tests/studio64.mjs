@@ -1,3 +1,4 @@
+import lens65 from "../src/camera65.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -78,6 +79,29 @@ try {
   await query(api + "publish", 200, true, scale);
   assert.deepEqual(await query(api + "published", 200), { fox: scale.scale });
   assert.equal((await query(api + "presets", 200, true)).length, 1);
+  const profile = {
+    mount: lens65.defaults(),
+    eye: 1.62,
+    fov: 71,
+    weaponFov: 65,
+    camera: { p: [0, 0.05, 0], r: [0, 2, 0], s: [1, 1, 1] },
+  };
+  const saved = { character: "fox", profile };
+  assert.deepEqual(await query(api + "cameras", 200), {});
+  await query(api + "camera", 403, false, saved);
+  for (const invalid of [
+    { ...saved, character: "other.fbx" },
+    { ...saved, profile: { ...profile, eye: 50 } },
+    { ...saved, profile: {} },
+    { character: "fox" },
+  ])
+    await query(api + "camera", 400, true, invalid);
+  await query(api + "camera", 200, true, { ...saved, profile: { ...profile, private: "not public" } });
+  assert.deepEqual(await query(api + "cameras", 200), { fox: profile });
+  assert.equal((await query(api + "presets", 200, true)).length, 1);
+  await query(api + "camera", 200, true, { character: "fox", profile: null });
+  assert.deepEqual(await query(api + "cameras", 200), {});
+  assert.deepEqual(await query(api + "published", 200), { fox: scale.scale });
   const handler = createRequire(import.meta.url)("../studio-server/api.cjs")({
     cloud: { adminFromJwt: async (t) => (t === "valid-test-token" ? "admin@example.invalid" : null) },
     apiJson: (res, s, d) => ({ s, d }),
@@ -96,7 +120,7 @@ try {
   );
   assert.equal(check.toString(), await readFile("studio-server/editor.mjs", "utf8"));
   console.log(
-    "Studio 6.4 OK · public range, protected modules, admin adapter, local storage, shared scale, preset validation",
+    "Studio 6.5 OK · public range, protected modules, admin adapter, local storage, shared scale and camera, preset validation",
   );
 } finally {
   if (server.exitCode === null) {

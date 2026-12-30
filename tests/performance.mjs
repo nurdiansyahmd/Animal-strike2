@@ -8,7 +8,7 @@ const between=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i+a.length);if(i<
 
 const down=between('canvas.addEventListener("mousedown", (e) => {','window.addEventListener("mouseup", (e) => {');
 const up=html.slice(html.indexOf('window.addEventListener("mouseup", (e) => {')).split('\n        });')[0]+'\n        });';
-const pieces=[...["nav547","wire548","perf549"].map(n=>fs.readFileSync(new URL("../src/"+n+".js",import.meta.url),"utf8")),down,up,
+const pieces=[...["nav547","wire548","perf549","camera65"].map(n=>fs.readFileSync(new URL("../src/"+n+".js",import.meta.url),"utf8")),down,up,
 between('const Link518 = {','// End of the v5.18 link controller.'),
 between('const PART_Q = {','const VIEW_D = {'),
 between('function visualPool(list)', 'function burst(x, y, z,'),
@@ -17,6 +17,7 @@ between('function updateFx(dt) {','function spotEnemies(dt) {'),
 'globalThis.tc={ptr:new Map(),'+between("down(a) {\n          const P = G.player;","release() {\n          G.input.fire")+'};',
 
 between('const holdFire =','// damage at distance'),
+between("const PlayerCamera65 =", "function cameraSetup()"),
 between('function canFire(a)', 'function rayVsActor('),
 between('function emitFire(', 'function fireRocket('),
 between('function netEv(e)', 'function announce('),
@@ -48,7 +49,7 @@ const G={state:'play',mode:'tdm',time:0,actors:[],player:player(),keys:{},input:
 G.actors=[G.player];
 const inputs={},capture=(k,fn)=>inputs[k]=fn;
 // The sandbox below stubs drawing, browser audio, and networking. Tests verify calls and timing only.
-const box={canvas:{addEventListener:capture},Chat:{open:false},WTab:{open:false},isLocked:()=>true,isRoundMode:()=>false,console,window:{AudioContext:Context,addEventListener:capture},performance:{now:()=>now},document:{hidden:false,addEventListener:capture},
+const box={addEventListener:noop,canvas:{addEventListener:capture},Chat:{open:false},WTab:{open:false},isLocked:()=>true,isRoundMode:()=>false,console,window:{AudioContext:Context,addEventListener:capture},performance:{now:()=>now},document:{hidden:false,addEventListener:capture},
  G, S:{volume:.6,fpsCap:0,resScale:1,autoPerf:true,autoTarget:60,particles:'high',shadows:'high',bloom:'high'}, WEAPONS:{test:weapon},WKEYS:['test'],ANIMAL_KEYS:[],TEAMS:[],W:{items:[]},FX:{parts:[],tracers:[],flash:0,shake:0,rockets:[],nades:[],areas:[],shots:[],beams:[]}, aflags:()=>0,
  Bot520:noopGroup,Diag5161:noopGroup,UI:noopGroup,Music:noopGroup,TC:noopGroup,PH:noopGroup,PerfHint:noopGroup,BigMap:noopGroup,Skills:noopGroup,Mode:noopGroup,ZD:{snap:()=>null,update:noop},r2:v=>v||0,r3:v=>v||0,
  clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t,rand:(a,b)=>(a+b)*.5,

@@ -630,3 +630,43 @@ select:focus {
     grid-template-columns: 0 minmax(0, 1fr) 220px;
   }
 }
+
+#lensHeight {
+  position: absolute;
+  bottom: 13px;
+  left: 12px;
+  color: #ffd39b;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #111c27e8;
+  pointer-events: none;
+}
+#lensHeight.limited {
+  color: #ff9977;
+}
+.lensCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border: 1px solid #37575c;
+  border-radius: 6px;
+  background: #13242b;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+.lensCard strong {
+  color: var(--mint);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lensCard small {
+  color: #b5cdc9;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
