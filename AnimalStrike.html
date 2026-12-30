@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v6.5 · FPS Camera</title>
+    <title>Animal Strike · v6.5.1 · Character scale</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4401,6 +4401,8 @@
       .pb-card{align-self:center}
       .pb-anim{display:grid;grid-template-columns:repeat(5,1fr)}
       .pb-hero.live523 span{display:none}
+      .live523[data-size651]::after{content:attr(data-size651);position:absolute;z-index:2;top:8px;left:8px;
+        padding:4px 8px;border-radius:5px;background:#081527de;color:#9affdf;font:600 11px system-ui;pointer-events:none}
       .pb-hero .pb-btn{position:absolute;bottom:6px;right:0;z-index:3;height:27px;padding:0 9px;font-size:11px}
       .pb-hero canvas,#castStage523 canvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;cursor:grab;touch-action:none}
       .pb-hero canvas:active,#castStage523 canvas:active{cursor:grabbing}
@@ -4476,7 +4478,7 @@
     <script src="./src/weapon575.js?v=576"></script>
     <script src="./src/render/advanced559.js?v=559"></script>
     <script src="./src/render/combat554.js?v=575"></script>
-    <script src="./src/camera65.js?v=650"></script>
+    <script src="./src/camera65.js?v=651"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
 
@@ -8565,7 +8567,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "6.5"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "6.5.1"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -20888,7 +20890,8 @@ void main(){
           return point(out,(p.x+q.x)/2+fx*lift,(p.y+q.y)/2+fy*lift,(p.z+q.z)/2+fz*lift);
         }
         function legs(b,a,m,skin,hoof,shoe,rounded=false) {
-          const bs=(a.boss?1.8:1)*(rounded&&a.alive&&!a.ghost?published64[a.animal]?.[1]||1:1),chick=a.animal==="chicken";
+          const dims=a.alive&&!a.ghost&&published64[a.animal];
+          const bs=(a.boss?1.8:1)*(dims?dims[1]:1),chick=a.animal==="chicken";
           const w=(chick ? .074:.168)*bs, height=(chick ? .055:.12)*bs;
           const sy=Math.sin(a.yaw),cy=Math.cos(a.yaw);
           for(let i=0;i<2;i++) {
@@ -20904,11 +20907,12 @@ void main(){
               const stride=Math.cos(phase)*run*.255*bs;
               const tuck=(.138+.092*side)*m.air;
               transform(hip,_B,offset/bs,chick ? .72:.76,0);
+              const sideOffset=dims?offset*dims[0]/dims[1]:offset;
               const swing=.175*active*run;
-              const z=tuck*.64-.035;
-              point(ankle,a.x+cy*offset+m.dx*stride+sy*z,
+              const z=(tuck*.64-.035)*(dims?dims[2]:1);
+              point(ankle,a.x+cy*sideOffset+m.dx*stride+sy*z,
                 a.y+height*.5+(swing+tuck)*bs+(S.footIK519?m.feet[i].lift:0),
-                a.z-sy*offset+m.dz*stride+cy*z);
+                a.z-sy*sideOffset+m.dz*stride+cy*z);
               solve(hip,ankle,sy,cy,(chick ? .353:.375)*bs,knee);
               angle=.17*active*run-.3*m.air;
             }
@@ -22798,7 +22802,27 @@ void main(){
         drawActorBody(b, a);
         drawCodePlate(b, a);
       }
-      let published64={};
+      let published64={},scaleRequest651=0;
+      const defaultSize651=[1,1,1];
+      function installSizes651(table){
+        if (!table || typeof table!=="object" || Array.isArray(table))return;
+        const next=Object.create(null);
+        for (const name of ANIMAL_KEYS) {
+          if (globalThis.ASCamera65?.validScale(table[name])) next[name]=table[name].slice();
+        }
+        scaleRequest651++;
+        published64=next;
+      }
+      async function refreshSizes651(){
+        if(!location.protocol.startsWith("http")||typeof fetch!=="function")return;
+        const ticket=++scaleRequest651;
+        try{
+          const r=await fetch("/api/studio/published",{cache:"no-store"});
+          if(!r.ok)return;
+          const table=await r.json();
+          if(ticket===scaleRequest651)installSizes651(table);
+        }catch{} // Keep the last verified scales during a temporary outage.
+      }
       function drawActorBody(b, a) {
         if (!a.alive && a.deadT > (isRoundMode() ? 999 : 4)) return;
         const A = ANIMALS[a.animal];
@@ -22814,7 +22838,7 @@ void main(){
         }
         const cr = lerp(1, 0.82, a.crK == null ? (a.crouch ? 1 : 0) : a.crK), // v5.17 smooth crouch
           bs = a.boss ? 1.8 : 1;
-        const visual64=a.alive&&!a.ghost&&S.charModel!=="classic"&&b.shape&&published64[a.animal];
+        const visual64=a.alive&&!a.ghost&&published64[a.animal];
         const fl = gfFlinchK(a); // v5.10 hit reaction
         mTRS(
           _B,
@@ -22830,7 +22854,7 @@ void main(){
         );
         if(a.alive&&a.animal==="fox"&&b.shape&&S.charModel!=="classic"&&Renderer.fox579?.()?.state()==="ready"){
           if(a.onGround){
-            mTRS(_L,a.x,a.y+.009,a.z,yaw,0,0,.67*bs,.006,.45*bs);
+            mTRS(_L,a.x,a.y+.009,a.z,yaw,0,0,.67*bs*(visual64?visual64[0]:1),.006,.45*bs*(visual64?visual64[2]:1));
             b.shape("cyl",_L,...W.theme.floor.map(v=>.05+.45*v),0);
           }
         }else if (a.alive)
@@ -22838,9 +22862,9 @@ void main(){
             a.x,
             a.y + 0.012,
             a.z,
-            0.8,
+            0.8*(visual64?visual64[0]:1),
             0.01,
-            0.8,
+            0.8*(visual64?visual64[2]:1),
             [0.05, 0.05, 0.05].map((v, i) => v + W.theme.floor[i] * 0.45),
             0,
           );
@@ -26090,6 +26114,7 @@ void main(){
         return b;
       }
       function startMatch() {
+        refreshSizes651();
         if(LOADOUT.primary==="ak17mk2")Renderer.primeVisual?.(LOADOUT.primary);
         if(LOADOUT.melee==="knife"&&knifeEnabled577())Renderer.primeVisual?.("knife");
         if (!mapModeOk(G.mapIdx, G.mode)) G.mapIdx = randomModeMap(G.mode);
@@ -32982,6 +33007,7 @@ void main(){
 
         /* ---------- server messages ---------- */
         onMsg(m) {
+          if(m.t==="scale651")return installSizes651(m.scales);
           if(m.t==="saved556")return Smith556.ack(m);
           if (Link518.control(m)) return;
           if (m.t === "cloud" || m.t === "cloudErr") return Cloud.onMsg(m); // v5.8
@@ -34835,6 +34861,7 @@ void main(){
             canvas = r.domElement;
           if (canvas.parentNode !== host) {
             canvas.parentNode?.classList.remove("live523");
+            canvas.parentNode?.removeAttribute("data-size651");
             host.appendChild(canvas);
           }
           if (w !== canvas.clientWidth || h !== canvas.clientHeight || canvas.dataset.view !== w + "x" + h) {
@@ -34844,14 +34871,26 @@ void main(){
           const zoom = inspect && closeUp,
             accessory = (!inspect || gear) && EQ.acc !== "none";
           const foxWide=k==="fox"&&inspect&&$("foxClip579").value!=="Idle";
-          const half = zoom ? Math.max(0.556, (0.518 * h) / w) : Math.max(foxWide?1.30:accessory?1.355:1.135, ((foxWide?1.04:.7)*h)/w);
+          const size=published64[k]||defaultSize651;
+          const [sx,sy,sz]=size;
+          const label=size.every(n=>n===1)?"":size.every(n=>n===sx)?(+sx.toPrecision(6))+"×":"XYZ  "+size.map(n=>+n.toPrecision(6)).join(" / ");
+          if(label!== (host.dataset.size651||"")){
+            if(label)host.dataset.size651=label;
+            else delete host.dataset.size651;
+          }
+          // Keep smaller models at the same camera distance. Fit oversized characters
+          // and show the actual multiplier even when the preview needs to zoom out.
+          const depth=Math.max(1,sx,sy,sz);
+          const naturalHalf = zoom ? Math.max(0.556, (0.518 * h) / w) : Math.max(foxWide?1.30:accessory?1.355:1.135, ((foxWide?1.04:.7)*h)/w);
           const down579=foxWide&&$("foxClip579").value==="Down";
-          const center = zoom ? (down579?.93:1.645) : down579?.91:accessory?1.189:1.017;
+          const center = (zoom ? (down579?.93:1.645) : down579?.91:accessory?1.189:1.017) * (zoom?sy:Math.max(1,sy));
+          const half = zoom?naturalHalf*depth:Math.max(naturalHalf,naturalHalf*sy*.965,(foxWide?1.04:.7)*Math.max(sx,sz)*h/w);
+          cam.far=12*depth;
           cam.left = (-half * w) / h;
           cam.right = -cam.left;
           cam.top = half;
           cam.bottom = -half;
-          cam.position.set(0, center + 0.36, -4);
+          cam.position.set(0, center + 0.36*depth, -4*depth);
           cam.lookAt(0, center, 0);
           cam.updateProjectionMatrix();
           hero.team = Net.room?.players?.find((p) => p.id === Net.myId)?.team || "CT";
@@ -34859,7 +34898,7 @@ void main(){
           hero.helmet = !inspect || gear;
           hero.eq = hero.helmet ? EQ : null;
           hero.eqs = eqResolve(EQ);
-          mTRS(body, 0, 0, 0, yaw, 0, 0, 1, S.animate519 ? 1 + 0.0048 * Math.sin(t * 2.53) : 1, 1);
+          mTRS(body, 0, 0, 0, yaw, 0, 0, sx, sy*(S.animate519 ? 1 + 0.0048 * Math.sin(t * 2.53) : 1), sz);
           for (const m of Object.values(meshes)) m.count = 0;
           const fox=Renderer.fox579?.();
           fox?.clearPreview();
@@ -41266,6 +41305,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"6.5.1",title:"Publish character size",date:"2026-12-30",items:["Publish the visible XYZ scale from Model or Presets and verify it against the server.","See character scale in the lobby, Inspect 3D and live matches. Hitboxes are unchanged."]},
         {v:"6.5",title:"Per-character FPS cameras",date:"2026-12-30",items:["Position a live camera in Character Studio with Auto Eye, Head Bone or Manual. Fine-tune the view while the character moves.","Apply a camera locally to offline games or publish a built-in character camera as an admin."]},
         {v:"6.4",title:"Training Ground & Character Studio",date:"2026-12-30",items:["Open Training Ground from the lobby. Compare the roster, try the range and test dynamic props.","Developer and admin tools include synced cameras, rigging, animation, physics and saved presets."]},
         {v:"5.79",title:"Fox · Character update",date:"2026-12-29",items:["Try all 16 Fox animations in Inspect 3D, even below level 12.","Select Fox at level 12 for a rigged character with animated ears, a swaying tail and weapon grips. Detailed mode adjusts mesh density with distance.","Emberclaw gloves now use copper fur and teal trim when playing as Fox."]},
@@ -45423,7 +45463,10 @@ void main(){
       /* =================== BOOT =================== */
       (async function boot() {
         if(location.protocol.startsWith("http"))fetch("/api/studio/cameras",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(PlayerCamera65.install).catch(()=>{});
-        if(location.protocol.startsWith("http"))fetch("/api/studio/published",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(data=>{published64=data||{}}).catch(()=>{});
+        refreshSizes651();
+        addEventListener("pageshow",e=>{if(e.persisted)refreshSizes651()});
+        addEventListener("focus",refreshSizes651);
+        addEventListener("storage",e=>{if(e.key==="as651:scale")refreshSizes651()});
         // URL overrides are temporary. A bad or stale preference must never block boot.
         const override = new URLSearchParams(location.search).get("renderer")?.toLowerCase();
         const supported = ["webgpu", "auto", "classic", "three"];
@@ -45559,7 +45602,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v6.5-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v6.5.1-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45619,7 +45662,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v6.5]', type, e);
+            console.warn('[AnimalStrike v6.5.1]', type, e);
             lastWarn = performance.now();
           }
         }

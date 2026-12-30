@@ -85,17 +85,25 @@
       camera: { p: t.p.slice(), r: t.r.slice(), s: [1, 1, 1] },
     };
   }
+  // The model and inverse normal matrix must remain representable on the GPU.
+  // No gameplay size interval. Negative, singular and overflowing scales are invalid.
+  const validScale = (s) =>
+    Array.isArray(s) &&
+    s.length === 3 &&
+    [0, 1, 2].every((i) => {
+      const n = s[i];
+      return (
+        Number.isFinite(n) &&
+        n > 0 &&
+        Number.isFinite(Math.fround(n * 4)) &&
+        Number.isFinite(Math.fround(1 / n))
+      );
+    });
   function readLocal(name) {
     try {
       const data = JSON.parse(host.localStorage.getItem(key(name)));
       const saved = profile(data);
-      if (
-        saved &&
-        Array.isArray(data.localScale) &&
-        data.localScale.length === 3 &&
-        data.localScale.every((n) => Number.isFinite(n) && n >= 0.01 && n <= 5)
-      )
-        saved.localScale = data.localScale;
+      if (saved && validScale(data.localScale)) saved.localScale = data.localScale;
       return saved;
     } catch {
       return null;
@@ -146,7 +154,19 @@
       s = Math.sin(yaw);
     return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]];
   }
-  const api = { mount, defaults, modes, profile, key, readLocal, solve, eyeOffset, confine, yawVector };
+  const api = {
+    validScale,
+    mount,
+    defaults,
+    modes,
+    profile,
+    key,
+    readLocal,
+    solve,
+    eyeOffset,
+    confine,
+    yawVector,
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else host.ASCamera65 = api;
 })(globalThis);

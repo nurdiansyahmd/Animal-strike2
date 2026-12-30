@@ -8,7 +8,8 @@ const core = readFileSync(new URL("../vendor/three.core.js", import.meta.url));
 const T = await import("data:text/javascript;base64," + core.toString("base64"));
 
 const meshes = vm.runInNewContext(
-  readFileSync(new URL("../src/render/character-meshes.js", import.meta.url), "utf8") + "\ncharacterMeshes523(T)",
+  readFileSync(new URL("../src/render/character-meshes.js", import.meta.url), "utf8") +
+    "\ncharacterMeshes523(T)",
   { T },
 );
 const tris = { sphere: 352, cyl: 56 };
@@ -107,6 +108,20 @@ run(
       ];
       const ref = JSON.stringify(shots()),
         speed = actorSpeed(a);
+      a.animal = "cat";
+      Motion519.tick(a, STEP);
+      for (const model of ["smooth", "classic"]) {
+        installSizes651({});
+        sample(model, 2);
+        const unit = Math.hypot(_B[4], _B[5], _B[6]);
+        Net.onMsg({ t: "scale651", scales: { cat: [1.75, 1.75, 1.75], fox: [0, 0, 0] } });
+        assert.equal(published64.fox, undefined);
+        sample(model, 2);
+        assert(Math.abs(Math.hypot(_B[4], _B[5], _B[6]) / unit - 1.75) < 0.0001);
+        assert.equal(JSON.stringify(shots()), ref);
+        assert.equal(actorSpeed(a), speed);
+      }
+      installSizes651({});
       for (const k of ANIMAL_KEYS) {
         a.animal = k;
         setEq(a, DEF_EQ);
@@ -150,7 +165,9 @@ run(
           sample("smooth", 3);
           parts = [];
           Cast523.hands(capture, a, WEAPONS[key]);
-          assert(parts.length >= 13 && parts.every(([k]) => ["dot", "orb", "snug", "pad", "limb"].includes(k)));
+          assert(
+            parts.length >= 13 && parts.every(([k]) => ["dot", "orb", "snug", "pad", "limb"].includes(k)),
+          );
         }
         a.cur = "ak17";
       }

@@ -191,8 +191,14 @@ function focus() {
   const c = state();
   c.yaw = -42;
   c.tilt = 8;
-  c.distance = 3.8;
-  c.target = 1.05;
+  // Fit framing to the actual transform without changing the model or its keys.
+  const t = values(c, g.clip, "@object", g.time * 30);
+  const [x, y, z] = t.s;
+  const aspect = Math.max(0.25, tp.aspect || 1);
+  const halfView = Math.tan((c.tpp * rad) / 2);
+  const width = (0.86 * Math.max(x, z)) / aspect;
+  c.distance = Math.max(0.06, Math.max(1.2 * y, width) / halfView + 0.62 * Math.max(x, z));
+  c.target = t.p[1] + 1.05 * y;
 }
 function sample() {
   const c = state(),
@@ -283,6 +289,7 @@ function act(dt = 0) {
       .add(v(Math.sin(y) * Math.cos(t), Math.sin(t), -Math.cos(y) * Math.cos(t)).multiplyScalar(d));
     tp.lookAt(target);
   }
+  tp.far = Math.max(240, c.distance * 4);
   g.distance = c.distance;
   g.studioTick?.(m, dt);
 }
@@ -823,8 +830,8 @@ function bind() {
       [x, y, pan, zoom] = orbit;
     orbit[0] = e.clientX;
     orbit[1] = e.clientY;
-    if (zoom) c.distance = clamp(c.distance + (e.clientY - y) * 0.016, 0.28, 20);
-    else if (pan) c.target = clamp(c.target + (e.clientY - y) * 0.004, -0.5, 3);
+    if (zoom) c.distance = Math.max(0.06, c.distance + (e.clientY - y) * 0.016);
+    else if (pan) c.target = c.target + (e.clientY - y) * 0.004;
     else {
       c.yaw += (e.clientX - x) * 0.4;
       c.tilt = clamp(c.tilt + (e.clientY - y) * 0.36, -30, 82);
@@ -838,7 +845,7 @@ function bind() {
   o.onwheel = (e) => {
     e.preventDefault();
     if (g.page === "Roster" && !mode()) return;
-    state().distance = clamp(state().distance * Math.exp(e.deltaY * 0.001), 0.3, 20);
+    state().distance = Math.max(0.06, state().distance * Math.exp(clamp(e.deltaY * 0.001, -1, 1)));
     g.refreshOrbit?.();
   };
   window.addEventListener("blur", () => {
@@ -898,7 +905,7 @@ function tick(t) {
   n++;
   if (t - measured > 650) {
     $("metrics").textContent =
-      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.5`;
+      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.5.1`;
     n = 0;
     measured = t;
   }
@@ -919,7 +926,11 @@ async function init() {
   const key = new T.DirectionalLight(0xfff1de, 2);
   key.position.set(-2, 6, 2);
   vm.add(key);
-  const read = (p) => fetch(p).then((r) => r.json());
+  const read = async (p) => {
+    const r = await fetch(p, p.startsWith("/api/") ? { cache: "no-store" } : {});
+    if (!r.ok) throw Error("Unable to load " + p);
+    return r.json();
+  };
   let fox, gloves, published, profiles;
   [pv, armory, dyn, fox, gloves, published, profiles] = await Promise.all([
     read("/editor/preview-data.json"),
@@ -927,7 +938,7 @@ async function init() {
     physics(scene),
     load.loadAsync("/Assets/models/characters/Fox579.glb"),
     load.loadAsync("/Assets/models/arms/Emberclaw578.glb"),
-    read("/api/studio/published").catch(() => ({})),
+    read("/api/studio/published").catch(() => null),
     read("/api/studio/cameras").catch(() => ({})),
   ]);
   g.importLabel = label("IMPORT", 5.2, 0.19, -3.9, 1.63, 51, "#102f30", "#ffb25c");
@@ -942,9 +953,9 @@ async function init() {
         ? fox.scene
         : legacyBody(pv.bodies[pv.weapons.ak17.world[name].body].map((j) => pv.bodyParts[j]));
     const a = actor(name, model);
-    a.c.object.s = published[name] || [1, 1, 1];
+    a.c.object.s = camera65.validScale(published?.[name]) ? published[name].slice() : [1, 1, 1];
     Object.assign(a.c, camera65.profile(profiles[name]) || {});
-    a.baseScale = [...a.c.object.s];
+    a.baseScale = published ? [...a.c.object.s] : null;
     scene.add(a.root);
     g.actors.push(a);
     if (name === "fox") {
@@ -965,6 +976,21 @@ async function init() {
       ),
     );
   }
+  window.addEventListener("storage", async (e) => {
+    if (e.key !== "as651:scale") return;
+    try {
+      const table = await read("/api/studio/published");
+      for (const a of g.actors) {
+        if (a.imported || !camera65.validScale(table[a.name]) || a.scaleStatus?.kind === "saving") continue;
+        const untouched = !a.baseScale || a.c.object.s.every((n, i) => n === a.baseScale[i]);
+        if (untouched && !g.edit && !g.playtest) a.c.object.s = table[a.name].slice();
+        a.baseScale = table[a.name].slice();
+        a.scaleStatus = null;
+      }
+    } catch {
+      note("Server scale unavailable. Keeping current values.");
+    }
+  });
   pv.weapons.ak17mk2 = { ...pv.weapons.ak17, name: "AK17 Mk2" };
   g.weaponList = Object.keys(pv.weapons);
   arm("ak17");

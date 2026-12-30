@@ -5,7 +5,8 @@ const fs = require("node:fs"),
 const camera65 = require("../src/camera65.js");
 const names = ["cow", "chicken", "pig", "horse", "sheep", "monkey", "cat", "fox", "panda", "crocodile"];
 const validName = (x) => typeof x === "string" && /^[a-zA-Z0-9 _.-]{1,48}$/.test(x);
-module.exports = ({ cloud, readBody, apiJson }) => {
+module.exports = ({ cloud, readBody, apiJson, onScale }) => {
+  let writes = Promise.resolve();
   let db, ready;
   const folder = process.env.STUDIO_DATA_DIR || path.join(__dirname, "data");
   async function store() {
@@ -147,18 +148,22 @@ module.exports = ({ cloud, readBody, apiJson }) => {
       }
       if (name === "publish" && req.method === "PUT") {
         const { character, scale } = await readBody(req);
-        if (
-          !names.includes(character) ||
-          !Array.isArray(scale) ||
-          scale.length !== 3 ||
-          !scale.every((n) => Number.isFinite(n) && n >= 0.75 && n <= 1.4)
-        )
-          return send(400, { error: "Roster only. Scale must be 0.75–1.40." });
-        const d = await store(),
-          all = JSON.parse((await d.get("@scale"))?.payload || "{}");
-        all[character] = scale;
-        await d.put("@scale", JSON.stringify(all), editor, Date.now());
-        return send(200, all);
+        if (!names.includes(character)) return send(400, { error: "Select a built-in character." });
+        if (!camera65.validScale(scale))
+          return send(400, { error: "Use three positive, finite scale values that can be rendered." });
+        // Serialize read/modify/write for simultaneous publications to the same server.
+        const save = writes.then(async () => {
+          const d = await store();
+          const all = JSON.parse((await d.get("@scale"))?.payload || "{}");
+          all[character] = scale;
+          await d.put("@scale", JSON.stringify(all), editor, Date.now());
+          const saved = JSON.parse((await d.get("@scale"))?.payload || "{}");
+          if (!scale.every((v, i) => saved[character]?.[i] === v)) throw Error("Scale verification failed");
+          onScale?.(saved);
+          return saved;
+        });
+        writes = save.catch(() => {});
+        return send(200, await save);
       }
       return send(404, { error: "Unknown route" });
     } catch (e) {

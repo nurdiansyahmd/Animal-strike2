@@ -86,6 +86,7 @@ export function config(c = {}) {
   }
   const d = validate(c, defaults());
   d.mount = camera65.mount(c.mount);
+  if (camera65.validScale(c.object?.s)) d.object.s = c.object.s.slice();
   for (const k of ["keys", "offsets", "mapping"]) d[k] = Object.create(null);
   for (let [k, v] of Object.entries(c.offsets || {})) if (k.length < 128) d.offsets[k] = validate(v, trx());
   for (let [k, v] of Object.entries(c.mapping || {})) if (typeof v === "string") d.mapping[k] = v;
@@ -95,7 +96,11 @@ export function config(c = {}) {
       Array.isArray(list)
         ? list
             .filter((t) => Number.isFinite(t?.frame) && t.frame >= 0)
-            .map((t) => ({ frame: t.frame, ...validate(t, trx()) }))
+            .map((t) => ({
+              frame: t.frame,
+              ...validate(t, trx()),
+              ...(k === "@object" && camera65.validScale(t.s) ? { s: t.s.slice() } : {}),
+            }))
             .sort((a, b) => a.frame - b.frame)
         : [],
     ]);

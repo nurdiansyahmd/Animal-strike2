@@ -222,6 +222,10 @@ export function init(g, rig) {
   }
   function write(t, key = autokey) {
     t = { p: [...t.p], r: [...t.r], s: [...t.s] };
+    if (target === "@object" && !camera65.validScale(t.s)) {
+      note("Scale must be positive on every axis.");
+      return;
+    }
     if (target === "@camera") {
       t.s = [1, 1, 1];
       t.p = t.p.map((v) => clamp(v, -10, 10));
@@ -314,6 +318,7 @@ export function init(g, rig) {
     }
     if (tab === "Hitbox") g.showBoxes = true;
     if (tab === "Model") target = "@object";
+    if (tab === "Presets") g.playing = false;
     if (tab === "Camera") {
       target = "@camera";
       g.playing = false;
@@ -465,13 +470,20 @@ export function init(g, rig) {
     c.yaw = -78;
     c.distance = 1.24;
     c.tilt = 5;
-    c.target = clamp(g.lens?.height || c.eye, 0.12, 3);
+    c.target = g.lens?.height || c.eye;
     ui();
   }
 
+  let lastMeasurement = 0;
   function update(m, dt) {
     if (!g.edit || g.baking) return;
     displayLens();
+    if (tab === "Model" && $("poseHeight") && performance.now() - lastMeasurement > 350) {
+      lastMeasurement = performance.now();
+      const height = new T.Box3().setFromObject(get().model, true).getSize(v()).y.toFixed(3);
+      if ($("poseHeight").textContent !== height) $("poseHeight").textContent = height;
+    }
+    if (tab === "Presets" || tab === "Model") displayScale();
     const a = get(),
       c = C(),
       p = marker(),
@@ -570,7 +582,9 @@ export function init(g, rig) {
       eu = new T.Euler().setFromQuaternion(proxy.quaternion, "YXZ");
     if (mode === "rotate") t.r = [eu.x / rad, eu.y / rad, eu.z / rad];
     if (mode === "translate") t.p = proxy.position.toArray();
-    if (mode === "scale") t.s = proxy.scale.toArray().map((n) => clamp(n, 0.02, 5));
+    if (mode === "scale")
+      t.s =
+        target === "@object" ? proxy.scale.toArray() : proxy.scale.toArray().map((n) => clamp(n, 0.02, 5));
     write(t);
     syncInputs();
   });
@@ -684,11 +698,13 @@ export function init(g, rig) {
   const detail = (title, contents, open = true) =>
     `<details ${open ? "open" : ""}><summary>${esc(title)}</summary>${contents}</details>`;
   const small = (s) => `<small>${esc(s)}</small>`;
-  const fmt = (x) => +x.toFixed(4);
+  const fmt = (x) => (Math.abs(x) < 0.0001 ? x : +x.toFixed(4));
   function num(name, x, min, max, step, fn, slide = true, code = "") {
     const k = id(fn);
+    const scale = target === "@object" && code.startsWith("s");
+    const bounds = scale ? 'data-scale="true"' : `min="${min}" max="${max}"`;
     return (
-      `<label><span class="drag" data-scrub="${k}">${esc(name)}</span><input type="number" data-code="${code}" data-n="${k}" value="${fmt(x)}" min="${min}" max="${max}" step="${step}"></label>` +
+      `<label><span class="drag" data-scrub="${k}">${esc(name)}</span><input type="number" data-code="${code}" data-n="${k}" value="${scale ? x : fmt(x)}" ${bounds} step="${step}"></label>` +
       (slide
         ? `<input aria-label="${esc(name)}" type="range" min="${min}" max="${max}" step="any" value="${x}" data-slide="${k}">`
         : "")
@@ -741,7 +757,13 @@ export function init(g, rig) {
                 (val) => {
                   let tr = copy(getTransform());
                   if (key === "s" && link)
-                    tr.s = tr.s.map((y) => clamp((y * val) / Math.max(0.001, tr.s[j]), 0.01, 5));
+                    tr.s = tr.s.map((y, i) =>
+                      target === "@object"
+                        ? i === j
+                          ? val
+                          : (y / tr.s[j]) * val
+                        : clamp((y * val) / Math.max(0.001, tr.s[j]), 0.01, 5),
+                    );
                   else tr[key][j] = val;
                   write(tr);
                   syncInputs();
@@ -764,10 +786,15 @@ export function init(g, rig) {
   }
   function syncNumber(n, x) {
     const key = n.dataset.n,
-      val = clamp(+x, +n.min, +n.max);
+      val = n.dataset.scale ? +x : clamp(+x, +n.min, +n.max);
+    if (n.dataset.scale && !camera65.validScale([val, val, val])) {
+      n.value = getTransform().s[+n.dataset.code[1]];
+      note("Scale must be a positive number. Previous value kept.");
+      return;
+    }
     if (!Number.isFinite(val) || !handlers[key]) return;
     handlers[key](val);
-    n.value = fmt(val);
+    n.value = n.dataset.scale ? getTransform().s[+n.dataset.code[1]] : fmt(val);
     const r = document.querySelector('[data-slide="' + key + '"]');
     if (r) r.value = val;
     if (tab === "Hitbox") g.rebuildHit();
@@ -852,6 +879,103 @@ export function init(g, rig) {
     });
   }
 
+  const visibleScale = (a) => values(a.c, clip(), "@object", g.time * 30).s.slice();
+  const scaleText = (s) => s.map((n) => String(+n.toPrecision(6))).join("  ×  ");
+  function displayScale() {
+    const a = get(),
+      panel = $("scaleFeedback");
+    if (!panel || a.imported) return;
+    const current = visibleScale(a);
+    const status = a.scaleStatus || {};
+    const currentFrame = $("scaleFrame");
+    if (currentFrame) currentFrame.textContent = " · frame " + frame();
+    const server = a.baseScale;
+    const same = server && current.every((n, i) => n === server[i]);
+    const txt = (id, value) => {
+      const el = $(id);
+      if (el && el.textContent !== value) el.textContent = value;
+    };
+    txt("scaleCurrent", scaleText(current));
+    txt("scaleServer", server ? scaleText(server) : "Unavailable");
+    txt(
+      "scaleState",
+      status.kind === "saving" || status.kind === "error"
+        ? status.message
+        : same
+          ? status.kind === "ok"
+            ? "Published · verified"
+            : "Matches server"
+          : "Unpublished changes",
+    );
+    const tone = status.kind === "error" ? "error" : same && status.kind !== "saving" ? "ok" : "pending";
+    if (panel.dataset.tone !== tone) panel.dataset.tone = tone;
+    const button = panel.querySelector("button");
+    button.disabled = status.kind === "saving";
+    const caption = button.disabled ? "Publishing…" : "Publish to game";
+    if (button.textContent !== caption) button.textContent = caption;
+  }
+  async function publishScale(a) {
+    if (a.imported || a !== get() || a.scaleStatus?.kind === "saving") return;
+    const scale = visibleScale(a);
+    g.playing = false;
+    g.selecting = true;
+    a.scaleStatus = { kind: "saving", message: "Saving and checking server…" };
+    displayScale();
+    try {
+      if (!camera65.validScale(scale)) throw Error("Use positive numbers for X, Y and Z.");
+      await api("publish", { character: a.name, scale });
+      const table = await api("published");
+      const actual = table[a.name];
+      if (!camera65.validScale(actual) || !scale.every((n, i) => n === actual[i]))
+        throw Error("Could not verify this scale. Check server settings and try again.");
+      a.baseScale = actual.slice();
+      a.scaleStatus = { kind: "ok" };
+      try {
+        localStorage.setItem("as651:scale", JSON.stringify({ name: a.name, stamp: Date.now() }));
+      } catch {}
+      note("Published · " + a.name + " · " + scaleText(actual));
+    } catch (e) {
+      a.scaleStatus = {
+        kind: "error",
+        message: "Publish failed · " + (e.message || "Connection unavailable"),
+      };
+      note(a.scaleStatus.message);
+    } finally {
+      if (g.edit && get() === a) displayScale();
+    }
+  }
+  function scalePanel(a) {
+    if (a.imported)
+      return small(
+        "Imported models are available in Test Play and presets. Publish applies to built-in characters.",
+      );
+    const keyed = a.c.keys[clip()]?.["@object"]?.length;
+    return section(
+      "Publish scale",
+      '<div class="scaleFeedback" id="scaleFeedback"><small>' +
+        esc(a.name.toUpperCase()) +
+        " · X / Y / Z</small>" +
+        "<div>Current" +
+        (keyed ? '<span id="scaleFrame"></span>' : "") +
+        '</div><strong id="scaleCurrent"></strong>' +
+        '<div>Server</div><strong id="scaleServer"></strong>' +
+        '<div id="scaleState" role="status" aria-live="polite"></div>' +
+        button("Publish to game", () => publishScale(a), "accent wide") +
+        "</div>",
+      small(
+        "One click applies the current character scale to all players on this server. Camera settings, animation and hitboxes are separate.",
+      ),
+      small("Use positive values. Large changes can separate the visible body from its hitbox."),
+      button(
+        "Frame model · F",
+        () => {
+          g.focus();
+          ui();
+        },
+        "wide",
+      ),
+    );
+  }
   function animClips() {
     return [...Object.keys(clips579), ...get().clips.map((c) => "File / " + c.name)];
   }
@@ -884,18 +1008,21 @@ export function init(g, rig) {
         tr() +
         section(
           "Scale reference",
-          small(
-            "Current pose · " +
-              size.y.toFixed(3) +
-              " m high · " +
-              Math.round(numTri).toLocaleString("en") +
-              " tris",
-          ),
+          '<small>Current pose · <span id="poseHeight">' +
+            size.y.toFixed(3) +
+            "</span> m high · " +
+            Math.round(numTri).toLocaleString("en") +
+            " tris</small>",
           row(
             button("Fit 1.80 m", () => {
               push();
               const h = new T.Box3().setFromObject(a.model, true).getSize(v()).y;
-              if (h > 0.01) c.object.s = c.object.s.map((n) => clamp((n * 1.8) / h, 0.1, 5));
+              if (h > 0) {
+                target = "@object";
+                const t = copy(getTransform());
+                t.s = t.s.map((n) => (n * 1.8) / h);
+                write(t, false);
+              }
               touched();
               ui();
             }),
@@ -914,7 +1041,9 @@ export function init(g, rig) {
             }),
             button("Reset model", () => {
               push();
+              target = "@object";
               c.object = trx();
+              write(trx(), false);
               touched();
               ui();
             }),
@@ -933,8 +1062,8 @@ export function init(g, rig) {
               ui();
             }),
           ),
-          small("Published scale is visual only. Use Presets to apply it."),
-        )
+        ) +
+        scalePanel(a)
       );
     }
     if (tab === "Rig") {
@@ -1274,7 +1403,7 @@ export function init(g, rig) {
                   () => {
                     localStorage.setItem(
                       camera65.key(a.name),
-                      JSON.stringify({ ...takeProfile(), localScale: c.object.s }),
+                      JSON.stringify({ ...takeProfile(), localScale: visibleScale(a) }),
                     );
                     note("Applied to offline games · " + a.name);
                     ui();
@@ -1519,24 +1648,7 @@ export function init(g, rig) {
           ),
         ) +
         cacheUI(a) +
-        (a.imported
-          ? ""
-          : section(
-              "Publish scale",
-              small(
-                "Only static XYZ scale for built-in characters, 0.75–1.40. Applies to Detailed models after reload. Hitboxes stay unchanged.",
-              ),
-              row(
-                button("Publish to game", async () => {
-                  if (
-                    !confirm("Apply " + a.name + " visual scale on this server for all players after reload?")
-                  )
-                    return;
-                  await api("publish", { character: a.name, scale: c.object.s });
-                  note("Published · reload the game");
-                }),
-              ),
-            )) +
+        scalePanel(a) +
         exportControls()
       );
   }
@@ -1724,6 +1836,7 @@ export function init(g, rig) {
       }
     };
     $("right").innerHTML = inspect();
+    displayScale();
     $("right").scrollTop = top;
     g.selecting = !g.playing;
     g.layoutFn();
@@ -1907,8 +2020,10 @@ export function init(g, rig) {
       t.p = t.p.map((n, i) => n + (o.snap ? Math.round(delta[i] * 20) / 20 : delta[i]));
     } else
       for (const i of o.axis === null ? (k === "s" ? [0, 1, 2] : [k === "p" ? 0 : 1]) : [o.axis]) {
-        if (k === "s") t.s[i] = clamp(o.base.s[i] * (o.input ? amount : 1 + amount), 0.01, 5);
-        else t[k][i] += amount;
+        if (k === "s") {
+          const n = o.base.s[i] * (o.input ? amount : 1 + amount);
+          t.s[i] = target === "@object" ? n : clamp(n, 0.01, 5);
+        } else t[k][i] += amount;
       }
     write(t);
     syncInputs();

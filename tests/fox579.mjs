@@ -83,9 +83,13 @@ try {
   const a1 = A.update(base, a, options);
   const rest = a1.gun.clone(),
     head = a1.head.elements[13];
-  const lensHead=asset.instance(new T.Group()).update(null,a,{...options,cameraOnly:true});
+  const lensHead = asset.instance(new T.Group()).update(null, a, { ...options, cameraOnly: true });
   assert.ok(lensHead.elements.every(Number.isFinite));
-  assert.ok(Math.abs(lensHead.elements[13]-head)<1e-6);
+  assert.ok(Math.abs(lensHead.elements[13] - head) < 1e-6);
+  const testScale = asset
+    .instance(new T.Group())
+    .update(base, a, { ...options, visual64: [0.55, 1.75, 6.1] });
+  assert.ok(Math.abs(testScale.head.elements[13] - head * 1.75) < 1e-5);
   const b1 = B.update(base, { ...a, team: "T", crK: 1 }, { ...options, lod: 0 });
   assert.notEqual(A.skin.skeleton.bones[0], B.skin.skeleton.bones[0]);
   assert.equal(A.skin.skeleton.bones.length, 33);

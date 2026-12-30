@@ -670,3 +670,35 @@ select:focus {
   overflow-wrap: anywhere;
   text-align: right;
 }
+
+.scaleFeedback {
+  background: #14212e;
+  border: 1px solid #394d60;
+  padding: 11px;
+  border-radius: 8px;
+  color: #a2b6ca;
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.scaleFeedback strong {
+  color: #eff8ff;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.scaleFeedback #scaleState {
+  color: #ffd280;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.scaleFeedback[data-tone="ok"] #scaleState {
+  color: #68e3cb;
+}
+.scaleFeedback[data-tone="error"] #scaleState {
+  color: #ff9e9e;
+}
+.scaleFeedback button:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}

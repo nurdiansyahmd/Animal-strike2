@@ -69,13 +69,26 @@ try {
   assert.deepEqual(await query(api + "presets/Fox", 200, true), preset);
   assert.equal((await query(api + "presets", 200, true))[0].name, "Fox");
   for (const bad of [
-    [1, 1, 2],
+    [-1, 1, 2],
+    [1e100, 1, 1],
+    [1, 1e-99, 1],
+    [1, 1, null],
     [0, 1, 1],
     [1, 1],
     ["1", 1, 1],
   ])
     await query(api + "publish", 400, true, { ...scale, scale: bad });
   await query(api + "publish", 400, true, { ...scale, character: "other.fbx" });
+  assert.deepEqual(await query(api + "published", 200), {});
+  for (const values of [
+    [0.55, 0.55, 0.55],
+    [1.75, 1.75, 1.75],
+    [0.001, 6.1, 1.8],
+  ]) {
+    const saved = await query(api + "publish", 200, true, { character: "fox", scale: values });
+    assert.deepEqual(saved.fox, values);
+    assert.deepEqual(await query(api + "published", 200), saved);
+  }
   await query(api + "publish", 200, true, scale);
   assert.deepEqual(await query(api + "published", 200), { fox: scale.scale });
   assert.equal((await query(api + "presets", 200, true)).length, 1);
@@ -102,6 +115,13 @@ try {
   await query(api + "camera", 200, true, { character: "fox", profile: null });
   assert.deepEqual(await query(api + "cameras", 200), {});
   assert.deepEqual(await query(api + "published", 200), { fox: scale.scale });
+  const multi = { cat: [2, 1, 1], cow: [0.5, 2, 1], pig: [7, 1, 2] };
+  await Promise.all(
+    Object.entries(multi).map(([character, scale]) =>
+      query(api + "publish", 200, true, { character, scale }),
+    ),
+  );
+  assert.deepEqual(await query(api + "published", 200), { fox: scale.scale, ...multi });
   const handler = createRequire(import.meta.url)("../studio-server/api.cjs")({
     cloud: { adminFromJwt: async (t) => (t === "valid-test-token" ? "admin@example.invalid" : null) },
     apiJson: (res, s, d) => ({ s, d }),
@@ -120,7 +140,7 @@ try {
   );
   assert.equal(check.toString(), await readFile("studio-server/editor.mjs", "utf8"));
   console.log(
-    "Studio 6.5 OK · public range, protected modules, admin adapter, local storage, shared scale and camera, preset validation",
+    "Studio 6.5.1 OK · public range, protected modules, admin adapter, local storage, shared scale and camera, preset validation",
   );
 } finally {
   if (server.exitCode === null) {

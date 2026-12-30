@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v6.5.1 — Publish character size (2026-12-30)
+
+- Publish the visible character scale from Model or Presets. Show current and server XYZ, verify the saved values and report failures in the panel.
+- Accept positive, renderable scale values beyond the previous range. Press F to frame a resized character.
+- Show scale in the lobby and Inspect 3D. Update living Classic and Detailed models in matches on the same server. Keep gameplay hitboxes unchanged.
+- See PANDUAN-v6.5.1.md for installation and troubleshooting.
+
 ## v6.5 — Per-character FPS cameras (2026-12-30)
 
 - Calibrate Auto Eye, Head Bone or Manual in a split FPS and TPP view. Pick a point on the face or use the keyboard and transform gizmo.
