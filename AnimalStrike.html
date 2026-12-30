@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v5.79 · Fox</title>
+    <title>Animal Strike · v6.4 · Training Ground</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4614,6 +4614,7 @@
         <div class="pb-top">
           <div class="pb-brand">🐮 ANIMAL STRIKE<small>ONLINE</small></div>
           <div class="pb-crumb" id="oCrumb">Lobby</div>
+          <a class="pb-btn" id="training64" href="/training/index.html" style="background:#14635e;color:#fff;border-color:#48d1bd;text-decoration:none;display:flex;align-items:center;white-space:nowrap;padding:6px 12px">◎ Training Ground</a>
           <span id="oStatus" class="ostat">Not connected</span>
         </div>
         <div class="pb-body">
@@ -6432,7 +6433,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null, wantKnife577=false;
-        import("./weapon-sync.mjs?v=579")
+        import("./weapon-sync.mjs?v=640")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if(S.gloves578!==false)syncedWeapons.gloves578.prime();
@@ -8563,7 +8564,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "5.79"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "6.4"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -20885,7 +20886,7 @@ void main(){
           return point(out,(p.x+q.x)/2+fx*lift,(p.y+q.y)/2+fy*lift,(p.z+q.z)/2+fz*lift);
         }
         function legs(b,a,m,skin,hoof,shoe,rounded=false) {
-          const bs=a.boss?1.8:1,chick=a.animal==="chicken";
+          const bs=(a.boss?1.8:1)*(rounded&&a.alive&&!a.ghost?published64[a.animal]?.[1]||1:1),chick=a.animal==="chicken";
           const w=(chick ? .074:.168)*bs, height=(chick ? .055:.12)*bs;
           const sy=Math.sin(a.yaw),cy=Math.cos(a.yaw);
           for(let i=0;i<2;i++) {
@@ -22538,7 +22539,7 @@ void main(){
           const w=WEAPONS[a.cur],armed=!view&&!!w&&a.alive&&!a.zombie;
           const f=api.draw(body,a,{time:clock,stage:view?.stage,mode:view?.mode,pose,
              armed,melee:armed&&w.type==="melee",thrown:armed&&w.type==="throw",lh:w?.lh,
-             animate:S.animate519,lod});
+             animate:S.animate519,lod,visual64:!view&&a.alive&&published64.fox});
           if(!f)return false;
           if(view&&f.armed){
             galleryRifle579??=Arms555.build("ak17",{},1).parts;
@@ -22795,6 +22796,7 @@ void main(){
         drawActorBody(b, a);
         drawCodePlate(b, a);
       }
+      let published64={};
       function drawActorBody(b, a) {
         if (!a.alive && a.deadT > (isRoundMode() ? 999 : 4)) return;
         const A = ANIMALS[a.animal];
@@ -22810,6 +22812,7 @@ void main(){
         }
         const cr = lerp(1, 0.82, a.crK == null ? (a.crouch ? 1 : 0) : a.crK), // v5.17 smooth crouch
           bs = a.boss ? 1.8 : 1;
+        const visual64=a.alive&&!a.ghost&&S.charModel!=="classic"&&b.shape&&published64[a.animal];
         const fl = gfFlinchK(a); // v5.10 hit reaction
         mTRS(
           _B,
@@ -22819,9 +22822,9 @@ void main(){
           yaw,
           tilt + (fl ? fl[0] : 0),
           fl ? fl[1] : 0,
-          bs,
-          cr * bs,
-          bs,
+          bs*(visual64?visual64[0]:1),
+          cr*bs*(visual64?visual64[1]:1),
+          bs*(visual64?visual64[2]:1),
         );
         if(a.alive&&a.animal==="fox"&&b.shape&&S.charModel!=="classic"&&Renderer.fox579?.()?.state()==="ready"){
           if(a.onGround){
@@ -41104,6 +41107,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"6.4",title:"Training Ground & Character Studio",date:"2026-12-30",items:["Open Training Ground from the lobby. Compare the roster, try the range and test dynamic props.","Developer and admin tools include synced cameras, rigging, animation, physics and saved presets."]},
         {v:"5.79",title:"Fox · Character update",date:"2026-12-29",items:["Try all 16 Fox animations in Inspect 3D, even below level 12.","Select Fox at level 12 for a rigged character with animated ears, a swaying tail and weapon grips. Detailed mode adjusts mesh density with distance.","Emberclaw gloves now use copper fur and teal trim when playing as Fox."]},
         {v:"5.78",title:"Emberclaw · FPS gloves",date:"2026-12-29",items:["Press H in a match to inspect your gloves. Fire, aim or switch weapons to return to play.","Toggle Emberclaw in Settings → Graphics & FPS on Three.js or WebGPU."]},
         {v:"5.77",title:"Butterfly Knife · Violet",date:"2026-12-29",items:["Equip Knife in Melee. Press V for a quick flip, I to inspect or the active slot again to replay the full flip.","Switch between Violet, Tactical Base and Original in Settings → Graphics & FPS. Attacks interrupt flourishes."]},
@@ -45258,6 +45262,7 @@ void main(){
       }
       /* =================== BOOT =================== */
       (async function boot() {
+        if(location.protocol.startsWith("http"))fetch("/api/studio/published",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(data=>{published64=data||{}}).catch(()=>{});
         // URL overrides are temporary. A bad or stale preference must never block boot.
         const override = new URLSearchParams(location.search).get("renderer")?.toLowerCase();
         const supported = ["webgpu", "auto", "classic", "three"];
@@ -45393,7 +45398,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v5.79-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v6.4-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45453,7 +45458,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v5.79]', type, e);
+            console.warn('[AnimalStrike v6.4]', type, e);
             lastWarn = performance.now();
           }
         }

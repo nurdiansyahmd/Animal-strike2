@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v6.4 — Training Ground and Character Studio (2026-12-30)
+
+- Open Training Ground from the lobby. Play as a guest, try the range, compare character sizes with the 1.80 m reference, inspect poses or test dynamic props.
+- Enter Character Studio as a developer or admin to use FPS and TPP previews, FBX and GLB import, skeleton markers, skin weights, animation tracks, spring settings, IK and GLB export.
+- Save presets in the browser, as JSON or in SQLite or PostgreSQL. Publish built-in character visual scales separately. Match hitboxes are unchanged.
+- Run `npm run studio` for local authoring. See PANDUAN-v6.4.md.
+
 ## v5.79 — Fox (2026-12-29)
 
 - Try 16 animations in Inspect 3D. Fox remains selectable from level 12 with the existing movement rules and hitboxes.

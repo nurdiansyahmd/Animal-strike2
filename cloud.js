@@ -542,7 +542,7 @@ if (enabled) {
 }
 if (enabled) migrate().catch(() => {});
 if (enabled) wMigrate().catch(() => {});
-module.exports = { saveSmith556, listWeapons, saveWeapon, weaponHistory, restoreWeapon, deleteWeapon, adminFromJwt, cleanWeapon,
+module.exports = { studioPool:pool, saveSmith556, listWeapons, saveWeapon, weaponHistory, restoreWeapon, deleteWeapon, adminFromJwt, cleanWeapon,
   levelOf, skinOk, accOk, animalOk, cleanEqCode, SKIN_KEYS, ACC_KEYS,
   enabled, authEnabled, authConfig, status, authStatus, auth, profile, reset, setName, saveMatchRetry, health, clampStats, MODES, RESULTS, int,
   aiSave, aiFlush, aiStats, aiExport };

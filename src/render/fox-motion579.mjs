@@ -211,7 +211,7 @@ export function solver579(T, root) {
     const r = sin(reload * PI) ** 2,
       busy = armed && !zombie && !rag;
     const turn = (busy ? (melee ? -0.23 : -0.59) : 0) + 0.07 * stride * run + 0.26 * r + 0.5 * swing;
-    const lean = -0.12 * forward - 0.28 * crouch - 0.18 * land + 0.16 * hurt - 0.2 * zombie;
+    const lean = -(m.leanOffset||0) -0.12 * forward - 0.28 * crouch - 0.18 * land + 0.16 * hurt - 0.2 * zombie;
     const dip = 0.291 * crouch + 0.112 * land + (0.034 + 0.032 * bob) * run + 0.016 * air;
     hips.position.copy(bind.Pelvis);
     hips.position.x += 0.035 * run * stride + 0.008 * breath;
@@ -284,7 +284,7 @@ export function solver579(T, root) {
         sideStep = 0.285 * side * step;
       tip.set(
         s * (0.17 + 0.039 * crouch + 0.025 * air) + sideStep,
-        0.148 + rise + ground + toe * (0.14 + 0.058 * run) + air * (left ? 0.214 : 0.066),
+        0.148 + rise + ground + toe * (0.14 + 0.058 * run) * (m.strideHeight??1) + air * (left ? 0.214 : 0.066),
         0.032 - forward * push + 0.095 * abs(side) * s + (left ? -0.18 : 0.19) * air + s * 0.067 * crouch,
       );
       if (rag) {

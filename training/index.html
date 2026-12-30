@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Training Ground • Animal Strike
+  </title>
+  <link rel="stylesheet" href="studio.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.js" } }
+  </script>
+  <script src="/src/render/character-meshes.js"></script>
+  <body>
+    <canvas id="world"></canvas>
+    <div id="shell">
+      <header>
+        <a href="/" title="Back to lobby" class="logo"
+          ><svg viewBox="0 0 36 32" width="31">
+            <path fill="#ff903d" d="M0 0 13 7H23L36 0 30 17 18 30 6 17Z" />
+            <path fill="#131b22" d="m5 10 11 5 1 4-9-4zm26 0-11 5-1 4 9-4zM14 24h8l-4 5z" /></svg
+          >ANIMAL STRIKE</a
+        ><span id="title">Training Ground</span>
+        <nav id="tabs"></nav>
+        <div id="tools"></div>
+      </header>
+      <aside id="left"></aside>
+      <main id="views">
+        <div class="view" id="fps">
+          <b>◉ &nbsp; FPS <span> / First person</span></b
+          ><i id="reticle"></i>
+          <div id="hit"></div>
+        </div>
+        <div class="view" id="tpp"><b id="label">TPP / Orbit</b></div>
+        <button id="sync" title="Change camera layout">⛓ Live Sync</button>
+      </main>
+      <aside id="right"></aside>
+      <div id="rangeHUD">
+        <section id="deck"></section>
+        <div id="info"></div>
+      </div>
+      <div id="timeline"></div>
+      <footer><span id="hint">Starting range…</span><span id="metrics"></span></footer>
+    </div>
+    <dialog id="login">
+      <form id="auth">
+        <small>ANIMAL STRIKE &nbsp; / &nbsp; ACCESS</small>
+        <h2>Character Studio</h2>
+        <p>Use your signed-in admin account or the developer key configured on this server.</p>
+        <input id="secret" type="password" autocomplete="off" placeholder="Developer key" />
+        <p id="denied"></p>
+        <div class="row">
+          <button type="button" id="cancel">Cancel</button><button class="accent">Enter Studio</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="splash"><strong>ANIMAL STRIKE</strong><span id="progress">Preparing training ground…</span></div>
+    <output id="toast" hidden></output>
+    <script type="module" src="ground.mjs"></script>
+  </body>
+</html>

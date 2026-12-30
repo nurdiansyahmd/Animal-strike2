@@ -329,6 +329,7 @@ async function weaponApi(req, res, u) {
     return apiJson(res, code, { error: code === 500 ? "Kesalahan server." : e.message });
   }
 }
+const studioApi=require("./studio-server/api.cjs")({cloud,readBody,apiJson});
 const server = http.createServer((req, res) => {
   let u;
   try {
@@ -337,6 +338,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(400);
     return res.end("Bad request");
   }
+  if(u.startsWith("/api/studio/"))return studioApi(req,res,u);
   // v5.13 weapon API (harus sebelum cek GET/HEAD karena memakai PUT/DELETE/POST)
   if (u === "/api/weapons" || u.startsWith("/api/weapons/")) {
     weaponApi(req, res, u);
@@ -444,6 +446,7 @@ const server = http.createServer((req, res) => {
      )) ||
     path.isAbsolute(rel) ||
     parts.some((p) => p.startsWith(".") || p === "node_modules" || p === "tests" || p === "ai") ||
+    parts[0].toLowerCase()==="studio-server" ||
     BLOCKED.has(rel.toLowerCase()) ||
     !MIME[path.extname(file).toLowerCase()]
   ) {
@@ -1062,7 +1065,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v5.79."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v6.4."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
@@ -1370,7 +1373,15 @@ setInterval(() => {
   }
 }, 15000);
 
-server.listen(PORT, () => {
+const localStudio=process.env.AS_STUDIO_LOCAL==='1';
+server.listen(PORT, localStudio?'127.0.0.1':undefined, () => {
+  if(localStudio) {
+    console.log("  Animal Strike • Studio v6.4    http://127.0.0.1:"+PORT);
+    console.log("  Training Ground → Character Studio");
+    console.log("  Developer key (this session only)  "+process.env.STUDIO_KEY);
+    console.log("  Loopback only • Ctrl+C to stop");
+    return;
+  }
   const ips = [];
   // Some containers disallow interface enumeration. It only supplies optional LAN hints.
   let interfaces = {};

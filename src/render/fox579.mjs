@@ -57,7 +57,7 @@ export async function loadFox579(T, loader) {
       else {
         // The fox bends at its knees instead of accepting the box rig's vertical squash.
         pos.set(a.x, a.y, a.z);
-        scale.setScalar(size);
+        scale.setScalar(size);if(o.visual64)scale.fromArray(o.visual64).multiplyScalar(size);
         rot.setFromEuler(euler.set(0, a.yaw || 0, 0));
         root.matrix.compose(pos, rot, scale);
       }

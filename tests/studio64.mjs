@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import net from "node:net";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createRequire } from "node:module";
+const folder = await mkdtemp(join(tmpdir(), "as64-"));
+const sock = net.createServer().listen(0, "127.0.0.1");
+await once(sock, "listening");
+const PORT = String(sock.address().port);
+await new Promise((r) => sock.close(r));
+const key = randomBytes(32).toString("hex");
+const server = spawn(process.execPath, ["server.js"], {
+  env: {
+    ...process.env,
+    PORT,
+    STUDIO_DATA_DIR: folder,
+    STUDIO_KEY: key,
+    AS_STUDIO_LOCAL: "1",
+    DATABASE_URL: "",
+    SUPABASE_URL: "",
+    ADMIN_EMAILS: "",
+  },
+  stdio: "ignore",
+});
+const base = "http://127.0.0.1:" + PORT;
+async function query(path, status, authorized = false, data) {
+  const response = await fetch(base + path, {
+    headers: authorized ? { authorization: "Studio " + key, "content-type": "application/json" } : {},
+    method: data ? "PUT" : "GET",
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  const body = await response.text();
+  assert.equal(response.status, status, path + " " + body.slice(0, 80));
+  if (response.headers.get("content-type")?.includes("application/json")) return JSON.parse(body);
+  return body;
+}
+try {
+  for (let i = 0; i < 100; i++) {
+    if (
+      await fetch(base + "/status")
+        .then((r) => r.ok)
+        .catch(() => false)
+    )
+      break;
+    await sleep(50);
+  }
+  assert.match(await query("/", 200), /training\/index.html/);
+  assert.match(await query("/training/index.html", 200), /Training Ground/);
+  for (let path of ["editor.mjs", "rig.mjs", "data/store.json"]) await query("/studio-server/" + path, 404);
+  const api = "/api/studio/";
+  const preset = { version: 64, character: "fox", config: { eye: 1.57 } };
+  const scale = { character: "fox", scale: [1.02, 1.08, 1.02] };
+  for (let path of ["editor.mjs", "rig.mjs", "session", "presets", "presets/Fox"])
+    await query(api + path, 403);
+  await query(api + "presets/Fox", 403, false, preset);
+  await query(api + "publish", 403, false, scale);
+  assert.deepEqual(await query(api + "published", 200), {});
+  assert.equal((await query(api + "session", 200, true)).editor, "Developer");
+  for (let path of ["editor.mjs", "rig.mjs"]) assert.match(await query(api + path, 200, true), /export /);
+  await query(api + "presets/Fox", 404, true);
+  await query(api + "presets/Fox", 400, true, {});
+  await query(api + "presets/Fox", 200, true, preset);
+  assert.deepEqual(await query(api + "presets/Fox", 200, true), preset);
+  assert.equal((await query(api + "presets", 200, true))[0].name, "Fox");
+  for (const bad of [
+    [1, 1, 2],
+    [0, 1, 1],
+    [1, 1],
+    ["1", 1, 1],
+  ])
+    await query(api + "publish", 400, true, { ...scale, scale: bad });
+  await query(api + "publish", 400, true, { ...scale, character: "other.fbx" });
+  await query(api + "publish", 200, true, scale);
+  assert.deepEqual(await query(api + "published", 200), { fox: scale.scale });
+  assert.equal((await query(api + "presets", 200, true)).length, 1);
+  const handler = createRequire(import.meta.url)("../studio-server/api.cjs")({
+    cloud: { adminFromJwt: async (t) => (t === "valid-test-token" ? "admin@example.invalid" : null) },
+    apiJson: (res, s, d) => ({ s, d }),
+  });
+  const auth = (t) =>
+    handler(
+      { method: "GET", headers: { authorization: "Bearer " + t } },
+      { setHeader() {} },
+      api + "editor.mjs",
+    );
+  assert.equal((await auth("player")).s, 403);
+  const check = await handler(
+    { method: "GET", headers: { authorization: "Bearer valid-test-token" } },
+    { setHeader() {}, end: (v) => v },
+    api + "editor.mjs",
+  );
+  assert.equal(check.toString(), await readFile("studio-server/editor.mjs", "utf8"));
+  console.log(
+    "Studio 6.4 OK · public range, protected modules, admin adapter, local storage, shared scale, preset validation",
+  );
+} finally {
+  if (server.exitCode === null) {
+    const stopped = once(server, "exit");
+    server.kill();
+    await stopped;
+  }
+  await rm(folder, { force: true, recursive: true });
+}
