@@ -59,7 +59,13 @@ export function rangeFX(root) {
     },
     draw(g, cam, gunVM, vc) {
       root.visible = false;
-      if (g.noGun || g.baking || !["primary", "secondary"].includes(g.pv.weapons[g.weapon].type)) return;
+      if (
+        (g.edit && g.checkArms) ||
+        g.noGun ||
+        g.baking ||
+        !["primary", "secondary"].includes(g.pv.weapons[g.weapon].type)
+      )
+        return;
       const preview = g.edit && g.clip === "Shoot";
       const age = preview ? g.time - (g.time >= 0.49 ? 0.49 : 0.12) : life - left;
       if ((!preview && weaponId !== g.weapon) || age < 0 || age >= life) return;

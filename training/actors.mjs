@@ -1,3 +1,5 @@
+import "/src/fps66.js";
+const F66 = globalThis.ASFps66;
 import { camera65, bindCamera } from "./camera.mjs";
 import { rigidPose } from "./roster.mjs";
 import * as T from "three";
@@ -11,6 +13,8 @@ export const defaults = () => ({
   object: trx(),
   gun: trx(),
   arms: trx(),
+  fps66: F66.defaults(),
+  outfit66: "Standard",
   camera: trx(),
   mount: camera65.defaults(),
   offsets: Object.create(null),
@@ -85,6 +89,8 @@ export function config(c = {}) {
     return Object.fromEntries(Object.entries(b).map(([k, n]) => [k, validate(a?.[k], n)]));
   }
   const d = validate(c, defaults());
+  d.fps66 = F66.profile(c.fps66) || F66.defaults();
+  d.outfit66 = F66.skins.includes(c.outfit66) ? c.outfit66 : "Standard";
   d.mount = camera65.mount(c.mount);
   if (camera65.validScale(c.object?.s)) d.object.s = c.object.s.slice();
   for (const k of ["keys", "offsets", "mapping"]) d[k] = Object.create(null);
@@ -191,6 +197,8 @@ export function surface(a) {
   const c = a.c;
   for (const { mat, color } of a.materials) {
     mat.color.copy(color).multiply(new T.Color(c.tint));
+    const rgb = F66.styles[c.outfit66]?.tint;
+    if (rgb) mat.color.multiply(new T.Color().fromArray(rgb));
     mat.roughness = c.rough;
     mat.metalness = c.metal;
     mat.normalScale?.setScalar(c.normal);
@@ -329,11 +337,7 @@ export function animate(a, g, m, dt) {
         a.socket.visible &&
         ((!m.melee && !m.thrown) || sign > 0) &&
         !m.reload &&
-        (!a.solver ||
-          c.reach ||
-          c.hand < 1 ||
-          offset("@gun").p.some(Boolean) ||
-          offset("@gun").r.some(Boolean))
+        (!a.solver || c.reach || c.hand < 1 || offset("@gun").p.some(Boolean) || offset("@gun").r.some(Boolean))
       ) {
         const target = a.socket.localToWorld(
           sign > 0 ? v(0.041, -0.062, 0.1) : v(-0.05, -0.062, c.grip + 0.086 + c.reach),

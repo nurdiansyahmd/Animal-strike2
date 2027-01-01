@@ -702,3 +702,8 @@ select:focus {
   cursor: wait;
   opacity: 0.75;
 }
+
+#tabs{min-width:0;overflow-x:auto;justify-content:safe center}
+#tabs button{flex:none}
+@media(max-width:1450px){#tabs button{padding:7px 7px;font-size:12px}header{gap:7px;padding-inline:10px}}
+@media(max-width:1200px){.edit #title{display:none}.edit #tabs button{padding-inline:5px}}

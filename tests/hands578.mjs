@@ -74,6 +74,41 @@ try {
       assert.ok(left.matrixWorld.determinant() < 0 && right.matrixWorld.determinant() > 0);
     }
   }
+  const F = globalThis.ASFps66;
+  assert.equal(fingers.attributes.position.count % 5, 0);
+  const pelt = view.getObjectByName("Pelt"),
+    shape = new Set();
+  for (const name of F.animals) {
+    for (const outfit of F.skins) {
+      const profile = F.defaults();
+      profile.fx = "Off";
+      hands.dress(name, outfit, profile, 0.1);
+      hands.begin();
+      hands.weapon(null, identity, { tool: true });
+      verify(2);
+      hands.begin();
+      hands.weapon(null, identity, { pistol: true });
+      verify(2);
+      hands.begin();
+      hands.weapon(identity, identity, { lh: -0.33 });
+      verify(2);
+      shape.add(pelt.geometry.attributes.position.array.join(","));
+      assert.deepEqual(F.pose(profile, "rifle", 1).map(Math.abs), [0, 0, 0, 0, 0, 0]);
+      assert.equal(F.outfit({ outfits: F.unpack(F.pack({ [name]: outfit })) }, name), outfit);
+    }
+  }
+  assert(shape.size >= 8);
+  hands.begin();
+  hands.inspect(0.8, 16 / 9);
+  const open = fingers.attributes.position.array.slice();
+  hands.dress("fox", "Standard", { ...F.defaults(), index: 0.6 });
+  hands.inspect(0.8, 16 / 9);
+  const curled = fingers.attributes.position.array;
+  const size = curled.length / 5;
+  assert.notDeepEqual(open.slice(0, size), curled.slice(0, size));
+  assert.deepEqual(open.slice(size), curled.slice(size));
+  assert.equal(F.profile({ sample: "invalid" }), null);
+  console.log("FPS Arms 6.6 OK · 40 looks, individual fingers, dual grips, pose, ADS and equipment");
   const clip = await loadBalisong(T, { loadAsync: () => parse("weapons/Balisong577.glb") });
   const rig = mount577(T, view, world, clip, prepareMaterials);
   const actor = { spawnSeq: 1, equip577: 1 };
@@ -112,6 +147,14 @@ try {
     Object.assign(S,{autoPerf:false,bots:false,gloves578:true});
     startMatch();G.paused=G.freeze=false;
     const p=G.player;
+    for(const name of ANIMAL_KEYS){
+      const gear=cleanEq({...DEF_EQ,skin:"cobalt",outfits:{[name]:"Inferno"}});
+      const restored=eqFromCode(eqCode(gear));
+      assert.equal(restored.skin,"cobalt");
+      assert.equal(Arms66.outfit(restored,name),"Inferno");
+    }
+    assert.deepEqual(eqFromCode("00000000~00").outfits,{});
+    assert.deepEqual(cleanEq({outfits:{fox:"bad",unsafe:"Arctic"}}).outfits,{});
     p.switchT=0;
     let input,frame;
     const old=window.addEventListener;

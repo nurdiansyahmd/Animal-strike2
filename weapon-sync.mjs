@@ -1,4 +1,4 @@
-import {foxRuntime579} from './src/render/fox579.mjs?v=650';
+import {foxRuntime579} from './src/render/fox579.mjs?v=660';
 export const ROOT='/Assets/models/weapons/';
 export const CONFIG_URL='/Assets/config/weapons.json';
 export const API_URL='/api/weapons';   // endpoint database (dipakai game + editor)
@@ -221,7 +221,7 @@ export function makeWeaponRuntime(T,finish){
  function prime578(){
    if(hands578||loading578||Date.now()<retry578)return;
    loading578=true;
-   Promise.all([import("./src/render/hands578.mjs?v=579"),import("./vendor/feedworks/GLTFLoader.js")])
+   Promise.all([import("./src/render/hands578.mjs?v=660"),import("./vendor/feedworks/GLTFLoader.js")])
     .then(async ([mod,{GLTFLoader}])=>{
       const gltf=await new GLTFLoader().loadAsync("/Assets/models/arms/Emberclaw578.glb");
       hands578=mod.createHands(T,vm,gltf,prepareMaterials);
@@ -230,6 +230,7 @@ export function makeWeaponRuntime(T,finish){
  const gloves578={
    ready(){return !!hands578},
    prime:prime578,
+   dress(...args){try{hands578?.dress(...args)}catch(e){fail578(e)}},
    setFox(on){hands578?.setFox(on)},
    hold(...args){
     if(!hands578){prime578();return false}
@@ -250,7 +251,7 @@ export function makeWeaponRuntime(T,finish){
  const knife577={
   prime(){
    if(rig577||pending577||Date.now()<retry577)return pending577;
-   pending577=Promise.all([import("./src/render/balisong577.mjs?v=578"),
+   pending577=Promise.all([import("./src/render/balisong577.mjs?v=660"),
      import("./vendor/feedworks/GLTFLoader.js")]).then(async ([mod,{GLTFLoader}])=>{
        const c=await mod.loadBalisong(T,new GLTFLoader(),assetURL("Balisong577.glb")+"?v=577");
        rig577=mod.mount577(T,vm,world,c,prepareMaterials);

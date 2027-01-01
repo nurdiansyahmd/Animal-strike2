@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v6.5.2 · Weapon FX</title>
+    <title>Animal Strike · v6.6.0 · Character FPS Arms</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4478,6 +4478,7 @@
     <script src="./src/weapon575.js?v=576"></script>
     <script src="./src/render/advanced559.js?v=559"></script>
     <script src="./src/render/combat554.js?v=652-575"></script>
+    <script src="./src/fps66.js?v=660"></script>
     <script src="./src/camera65.js?v=651"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
@@ -4929,7 +4930,8 @@
         <div class="lk-tabs">
           <button data-lktab="skin">🔫 WEAPON SKINS</button
           ><button data-lktab="acc">🎩 ACCESSORIES</button
-          ><button data-lktab="animal">🐾 ANIMALS</button>
+          ><button data-lktab="animal">🐾 ANIMALS</button
+          ><button data-lktab="outfit">CHARACTER SKINS</button>
         </div>
         <div id="lkBody" class="lk-body"></div>
       </div>
@@ -6436,7 +6438,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null, wantKnife577=false;
-        import("./weapon-sync.mjs?v=652")
+        import("./weapon-sync.mjs?v=660")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if(S.gloves578!==false)syncedWeapons.gloves578.prime();
@@ -7808,7 +7810,7 @@ void main(){
                   reject(Error("WebGPU initialization timed out"));
                 }, 8000);
               });
-              const start = import("./src/render/webgpu.mjs?v=579").then(m => m.startWebGPU({
+              const start = import("./src/render/webgpu.mjs?v=660").then(m => m.startWebGPU({
                 aa: !!S.aa, auto, canvas, layers, shapes: shapeLayers, ghosts: ghostLayers, pigment:Arena533.levels(), shadowStat:Perf549.shadow,
                 cube: RendererGL.cubeData(), looks: LOOKS
               }, ac.signal, stopGPU));
@@ -8567,7 +8569,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "6.5.2"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "6.6.0"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -9000,6 +9002,7 @@ void main(){
       };
       // v5.7: animals unlocked by level (the original six and Crocodile are free)
       const ANIMAL_LV = { cat: 5, fox: 12, panda: 20 };
+      const Arms66=globalThis.ASFps66;
       const DEF_EQ = {
         helmet: "bucket",
         vest: "kevlar",
@@ -9025,6 +9028,7 @@ void main(){
         for (const k of WMOD_SLOTS)
           o[k] = e && WMODS[k][e[k]] ? e[k] : DEF_EQ[k];
         o.skin = e && WSKINS[e.skin] ? e.skin : "none"; // v5.7
+        o.outfits=Arms66.outfits(e?.outfits);
         o.acc = e && ACCS[e.acc] ? e.acc : "none";
         return o;
       }
@@ -9067,7 +9071,7 @@ void main(){
               ).join("") +
               "~" +
               Math.max(0, Object.keys(WSKINS).indexOf(e.skin)).toString(36) +
-              Math.max(0, Object.keys(ACCS).indexOf(e.acc)).toString(36) // v5.7 cosmetics
+              Math.max(0, Object.keys(ACCS).indexOf(e.acc)).toString(36) + Arms66.pack(e.outfits)
           : "";
       }
       function eqFromCode(c) {
@@ -9085,6 +9089,7 @@ void main(){
           });
         if (cos[1] && cos[1].length >= 2) {
           o.skin = Object.keys(WSKINS)[parseInt(cos[1][0], 36)];
+          o.outfits=Arms66.unpack(cos[1].slice(2));
           o.acc = Object.keys(ACCS)[parseInt(cos[1][1], 36)];
         }
         return cleanEq(o);
@@ -22625,13 +22630,14 @@ void main(){
           mid = lod >= 1;
           kind = a.animal;
           const A = ANIMALS[kind];
-          skin = A.skin;
+          const variant66=Arms66.outfit(a.eq,kind);
+          skin = Arms66.tint(A.skin,variant66);
           snout = A.snout;
           dark = A.dark;
           hoof = A.hoof;
           team = TEAM_COL[a.team] || TEAM_COL.T;
           coat = coatBy[kind] || FUR;
-          armor = a.zombie ? skin : a.eqs?.v.col || plate;
+          armor = a.zombie ? skin : Arms66.tint(a.eqs?.v.col || plate,variant66);
           shoe = a.zombie ? hoof : a.eqs?.s.col || hoof;
           pants = a.zombie ? dark : [0.165 + team[0] * 0.094, 0.187 + team[1] * 0.095, 0.222 + team[2] * 0.101];
           clock = view?.mode && kind==="fox" ? view.t : dead || !S.animate519 ? 0 : view ? view.t : G.time;
@@ -22646,7 +22652,7 @@ void main(){
           const api=Renderer.fox579?.();
           if(!api||a.ghost||(!view&&b!==Renderer.layers.dynamic))return false;
           const w=WEAPONS[a.cur],armed=!view&&!!w&&a.alive&&!a.zombie;
-          const f=api.draw(body,a,{time:clock,stage:view?.stage,mode:view?.mode,pose,
+          const f=api.draw(body,a,{outfitTint:Arms66.styles[Arms66.outfit(a.eq,a.animal)].tint,time:clock,stage:view?.stage,mode:view?.mode,pose,
              armed,melee:armed&&w.type==="melee",thrown:armed&&w.type==="throw",lh:w?.lh,
              animate:S.animate519,lod,visual64:!view&&a.alive&&published64.fox});
           if(!f)return false;
@@ -22977,7 +22983,7 @@ void main(){
               0.7
             : 0;
         const es = a.zombie ? null : a.eqs;
-        const skin = t(A.skin),
+        const skin = t(Arms66.tint(A.skin,Arms66.outfit(a.eq,a.animal))),
           team = t(TEAM_COL[a.team] || TEAM_COL.T),
           hoof = t(A.hoof),
           dark = t(A.dark),
@@ -23420,6 +23426,34 @@ void main(){
 
       // viewmodel (camera space)
       // First-person cosmetics live outside the replicated player snapshot.
+      // Character Studio profile is separate from the player-selected outfit.
+      const ArmProfiles66=(()=>{
+        let published={},seq=0;
+        const local=new Map(),fallback=Arms66.defaults();
+        async function refresh(){
+          if(!location.protocol.startsWith("http")||typeof fetch!=="function")return;
+          const ticket=++seq;
+          try{
+            const r=await fetch("/api/studio/arms",{cache:"no-store"});
+            if(!r.ok)return;
+            const table=await r.json(),next=Object.create(null);
+            for(const name of Arms66.animals)next[name]=Arms66.profile(table[name]);
+            if(ticket===seq)published=next;
+          }catch{}
+        }
+        addEventListener("storage",e=>{
+          if(!e.key||e.key.startsWith("as66:arms:"))local.clear();
+          if(e.key==="as66:published")refresh();
+        });
+        addEventListener("pageshow",()=>{local.clear();refresh()});
+        return {refresh,get(name){
+          if(!Net.online){
+            if(!local.has(name))local.set(name,Arms66.local(name));
+            if(local.get(name))return local.get(name);
+          }
+          return published[name]||fallback;
+        }}
+      })();
       let inspectHands578=null;
       function canInspect578(a){
         return S.gloves578 && a.alive && !a.zombie && !a.planting && !a.defusing &&
@@ -23429,7 +23463,8 @@ void main(){
       function drawViewModel(b, a, dt, aspect577=16/9) {
         const gloves=S.gloves578 && Renderer.gloves578?.();
         if(gloves&&!gloves.ready())gloves.prime();
-        else if(gloves)gloves.setFox?.(a.animal==="fox");
+        const arms66=ArmProfiles66.get(a.animal),outfit66=Arms66.outfit(a.eq,a.animal);
+        if(gloves?.ready?.())gloves.dress?.(a.animal,outfit66,arms66,G.time,S.vfx533!==false);
         let lower578=0,resume578=false;
         if(inspectHands578){
           const h=inspectHands578,t=G.time-h.start;
@@ -23487,8 +23522,8 @@ void main(){
         const ak = vm.ads;
         const bobK = (S.viewBob ? clamp(hs, 0, 1) : 0) * (1 - 0.8 * ak);
         if(a.cur==="knife"&&knifeEnabled577()&&Renderer.knifeView577(a,{
-          time:G.time,vm,bob:bobK,aspect:aspect577,mode:S.balisong577,gloves:!!gloves,lower578,resume578,
-          team:TEAM_COL[a.team]||TEAM_COL.CT,animal:ANIMALS[a.animal]?.skin,
+          time:G.time,vm,bob:bobK,aspect:aspect577,mode:S.balisong577,gloves:!!gloves,lower578,resume578,arms66,
+          team:TEAM_COL[a.team]||TEAM_COL.CT,animal:Arms66.tint(ANIMALS[a.animal].skin,outfit66),
           effects:S.vfx533!==false
         }))return true;
         let x = 0.17,
@@ -23606,6 +23641,11 @@ void main(){
           const f=Feel525.weapon(a,w,dt,ak);
           x+=f.x;y+=f.y;z+=f.z;pitch+=f.pitch;yaw+=f.yaw;roll+=f.roll;
         }
+        if(gloves){
+          const family=w.type==="melee"?(a.cur==="knife"?"knife":"other"):w.type==="throw"||w.shoulder?"other":w.cls==="pistol"?"pistol":"rifle";
+          const pose66=Arms66.pose(arms66,family,ak);
+          x+=pose66[0];y+=pose66[1];z+=pose66[2];yaw+=pose66[3];pitch+=pose66[4];roll+=pose66[5];
+        }
         y-=.49*lower578;
         if(!Arms555.pose(a,w,ak,dt,x,y,z,yaw,pitch,roll))mTRS(_B, x, y, z, yaw, pitch, roll, 1, 1, 1);
         let tip652;
@@ -23644,7 +23684,7 @@ void main(){
           const left=w.lh!=null||(rig&&a.reloadT>0);
           const support=left?(rig?Arms555.hand(a,w,-1):Feel525.grip(a,w,_B)):null;
           detailed578=gloves.hold(support,_B,{
-            lh:w.lh||0,grip:rig?Arms555.mod(a)?.under:null,
+            swing:a.swingT||0,lh:w.lh||0,grip:rig?Arms555.mod(a)?.under:null,
             reload:a.reloadT>0?clamp(1-a.reloadT/(a.reloadDur||1),0,1):0,kick:Math.min(1,(a.kick||0)*2),
             tool:w.type==="melee",thrown:w.type==="throw",pistol:w.cls==="pistol"
           });
@@ -26723,7 +26763,7 @@ void main(){
             e.preventDefault();
             if(inspectHands578){inspectHands578.start=G.time-2.9;return}
             const gloves=Renderer.gloves578?.();
-            if(!gloves||!S.gloves578){UI.toast("Enable Emberclaw in WebGL 2 or WebGPU",1.5);return}
+            if(!gloves||!S.gloves578){UI.toast("Enable Character FPS arms in WebGL 2 or WebGPU",1.5);return}
             if(!gloves.ready()){gloves.prime();UI.toast("Emberclaw · loading",1);return}
             if(canInspect578(P))inspectHands578={owner:P,weapon:P.cur,spawn:P.spawnSeq,start:G.time,move:P.move577,inspect:P.inspect555};
             return;
@@ -31728,7 +31768,7 @@ void main(){
                 "Dynamic lights: neon, fire, explosions (Three.js)",
                 "check",
               ],
-              ["gloves578","FPS gloves · Emberclaw (H to inspect)","check"],
+              ["gloves578","Character FPS arms · H to inspect","check"],
               [
                 "charModel",
                 "Character models (Three.js)",
@@ -34979,7 +35019,7 @@ void main(){
           hero.team = Net.room?.players?.find((p) => p.id === Net.myId)?.team || "CT";
           hero.animal = k;
           hero.helmet = !inspect || gear;
-          hero.eq = hero.helmet ? EQ : null;
+          hero.eq = hero.helmet ? EQ : {outfits:EQ.outfits,acc:"none"};
           hero.eqs = eqResolve(EQ);
           mTRS(body, 0, 0, 0, yaw, 0, 0, sx, sy*(S.animate519 ? 1 + 0.0048 * Math.sin(t * 2.53) : 1), sz);
           for (const m of Object.values(meshes)) m.count = 0;
@@ -41388,6 +41428,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"6.6.0",title:"Character FPS arms",date:"2027-01-01",items:["All ten animals have their own arm markings and proportions. Select Character Skins in the Locker. Press H to inspect.","Adjust the tactical grip and free hand in Character Studio → FPS Arms. Preview, save and publish profiles."]},
         {v:"6.5.2",title:"Weapon effects follow the barrel",date:"2027-01-01",items:["Align muzzle flashes, tracer starts, smoke and tactical beams with the weapon pose across character sizes and camera settings.","Check the same shot in FPS and TPP at the range."]},
         {v:"6.5.1",title:"Publish character size",date:"2026-12-30",items:["Publish the visible XYZ scale from Model or Presets and verify it against the server.","See character scale in the lobby, Inspect 3D and live matches. Hitboxes are unchanged."]},
         {v:"6.5",title:"Per-character FPS cameras",date:"2026-12-30",items:["Position a live camera in Character Studio with Auto Eye, Head Bone or Manual. Fine-tune the view while the character moves.","Apply a camera locally to offline games or publish a built-in character camera as an admin."]},
@@ -42462,6 +42503,14 @@ void main(){
                 `data-lkskin="${k}"`,
               );
             }
+          } else if(T==="outfit"){
+            const name=G.animal,selected=Arms66.outfit(EQ,name);
+            const coat=Arms66.coats[name];
+            h+=`<div class="lk-info">${ANIMALS[name].emoji} ${esc(ANIMALS[name].name)} · Body and FPS hands · Choose a different character under Animals. Weapon skins are independent.</div><div class="lk-grid">`;
+            for (const [k,v] of Object.entries(Arms66.styles)){
+              const sw=`<div class="sw"><span style="background:${coat[0]}"></span><span style="background:${v.cloth}"></span><span style="background:${v.accent||coat[3]}"></span></div>`;
+              h+=this.item("",selected===k,false,sw,k,st(1,selected===k),`data-lkoutfit="${k}"`);
+            }
           } else if (T === "acc") {
             h += `<div class="lk-info">Worn on your head · hats replace the look of your helmet (helmet protection stays the same).</div><div class="lk-grid">`;
             for (const [k, v] of Object.entries(ACCS))
@@ -42507,7 +42556,10 @@ void main(){
           Snd.play("click");
           if (el.classList.contains("lock"))
             return UI.toast("🔒 Locked — level up by playing matches", 2);
-          if (el.dataset.lkskin) ((EQ.skin = el.dataset.lkskin), this.apply());
+          if(Arms66.skins.includes(el.dataset.lkoutfit)&&this.animalOk(G.animal)){
+            EQ.outfits=Arms66.outfits({...EQ.outfits,[G.animal]:el.dataset.lkoutfit});
+            this.apply();OnlineUI.renderChar();
+          }else if (el.dataset.lkskin) ((EQ.skin = el.dataset.lkskin), this.apply());
           else if (el.dataset.lkacc)
             ((EQ.acc = el.dataset.lkacc), this.apply());
           else if (el.dataset.lkanimal) OnlineUI.setAnimal(el.dataset.lkanimal);
@@ -45526,6 +45578,7 @@ void main(){
       }
       /* =================== BOOT =================== */
       (async function boot() {
+        ArmProfiles66.refresh();
         if(location.protocol.startsWith("http"))fetch("/api/studio/cameras",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(PlayerCamera65.install).catch(()=>{});
         refreshSizes651();
         addEventListener("pageshow",e=>{if(e.persisted)refreshSizes651()});
@@ -45666,7 +45719,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v6.5.2-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v6.6.0-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45726,7 +45779,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v6.5.2]', type, e);
+            console.warn('[AnimalStrike v6.6.0]', type, e);
             lastWarn = performance.now();
           }
         }

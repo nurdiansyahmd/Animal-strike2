@@ -119,7 +119,9 @@ function cleanEqCode(ec, lv) {
   let s = parseInt(p[1][0], 36), a = parseInt(p[1][1], 36);
   if (!(s >= 0 && s < SKIN_KEYS.length) || SKIN_LV[s] > lv) s = 0;
   if (!(a >= 0 && a < ACC_KEYS.length) || ACC_LV[a] > lv) a = 0;
-  return p[0] + '~' + s.toString(36) + a.toString(36);
+  // Optional trailing outfit ids in the fixed ten-character order. No premium item ids.
+  const outfits = p[1].slice(2);
+  return p[0] + '~' + s.toString(36) + a.toString(36) + (/^[0-3]{0,10}$/.test(outfits) ? outfits : '');
 }
 // BOT / offline: XP grows with real (server-measured) play time — a 1-minute "match" can't give 200 XP
 const offlineCap = secs => Math.min(OFFLINE_MATCH_MAX_XP, Math.round(20 + (secs / 60) * 25));

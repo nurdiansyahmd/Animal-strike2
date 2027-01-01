@@ -390,6 +390,10 @@ function build(device, context, canvas, format, samples, p, src) {
         queue.copyExternalImageToTexture({ source: image, flipY: !!map.flipY }, { texture: tex }, size);
       else queue.writeTexture({ texture: tex }, new Uint8Array([255, 255, 255, 255]), {}, size);
       textures.set(image, group(p.map, tex.createView(), wrap));
+      if(map?.isCanvasTexture){
+        const clean=()=>{map.removeEventListener("dispose",clean);textures.delete(image);tex.destroy()};
+        map.addEventListener("dispose",clean);
+      }
     }
     return textures.get(image);
   }
@@ -452,7 +456,7 @@ function build(device, context, canvas, format, samples, p, src) {
         item = geo;
         meshes.set(g, item);
       }
-      // Only finger meshes change shape. Keep the same GPU buffer and index list.
+      // Finger poses, forearm profiles and wrist effects share the dynamic upload path.
       if(g.userData?.flex578 && item.flexVersion!==g.attributes.position.version){
         item.flexStream=interleave(g,true,item.flexStream);
         queue.writeBuffer(item.vertex,0,item.flexStream);

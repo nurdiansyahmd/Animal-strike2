@@ -186,7 +186,7 @@ const GZIP = new Set([
 const akAsset = path.join(ROOT,"Assets","models","weapons","AK17.glb");
 const spikeAsset = path.join(ROOT,"Assets","models","objectives","Spike_Plant.glb");
 const hotCode = new Set([HTML,spikeAsset,akAsset, ...["vendor/three.core.js", "vendor/three.module.js",
-  "vendor/feedworks/GLTFLoader.js", "src/render/combat554.js", "src/weapon575.js", "src/render/relic575.mjs", "src/render/glacial576.mjs", "src/render/balisong577.mjs", "src/render/hands578.mjs", "src/render/fox579.mjs", "src/render/fox-motion579.mjs", "src/render/ak565.mjs", "src/render/culling539.js", "src/maps/icerush.js", "src/maps/mirage.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
+  "src/fps66.js", "src/render/coat66.mjs","vendor/feedworks/GLTFLoader.js", "src/render/combat554.js", "src/weapon575.js", "src/render/relic575.mjs", "src/render/glacial576.mjs", "src/render/balisong577.mjs", "src/render/hands578.mjs", "src/render/fox579.mjs", "src/render/fox-motion579.mjs", "src/render/ak565.mjs", "src/render/culling539.js", "src/maps/icerush.js", "src/maps/mirage.js", "src/perf549.js", "src/nav547.js", "src/wire548.js", "weapon-sync.mjs"].map(name => path.join(ROOT, name))]);
 const zipped = new Map();
 function codeGzip(file, etag) {
   const prior = zipped.get(file);
@@ -838,6 +838,7 @@ function cleanRelay(c, d) {
   if (d.k === "eq" && d.eq && typeof d.eq === "object") {
     const lv = lvOf(c),
       e = Object.assign({}, d.eq);
+    e.outfits = require("./src/fps66.js").outfits(e.outfits);
     if (e.skin !== undefined && !cloud.skinOk(e.skin, lv)) {
       if (e.skin !== "none") acLog(c, "locked skin " + e.skin);
       e.skin = "none";
@@ -1071,7 +1072,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v6.5.2."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v6.6.0."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
@@ -1382,7 +1383,7 @@ setInterval(() => {
 const localStudio=process.env.AS_STUDIO_LOCAL==='1';
 server.listen(PORT, localStudio?'127.0.0.1':undefined, () => {
   if(localStudio) {
-    console.log("  Animal Strike • Studio v6.5.2    http://127.0.0.1:"+PORT);
+    console.log("  Animal Strike • Studio v6.6.0    http://127.0.0.1:"+PORT);
     console.log("  Training Ground → Character Studio");
     console.log("  Developer key (this session only)  "+process.env.STUDIO_KEY);
     console.log("  Loopback only • Ctrl+C to stop");

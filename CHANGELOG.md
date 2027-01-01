@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v6.6.0 — Character FPS arms (2027-01-01)
+
+- Give all ten animals distinct arm markings, fingertip colors and forearm contours on a shared animated glove rig. Select a separate outfit for each animal in Locker → Character Skins.
+- Move the support arm under the rifle, support pistols with both hands and open the free hand when a knife is equipped. Preserve the existing Butterfly Knife clips and ADS alignment.
+- Use Character Studio → FPS Arms for position, elbow, wrist, finger, material and wrist effects. Sample a rigged forearm from FBX or GLB. Try local settings, publish one profile or apply a common profile to the roster.
+- See PANDUAN-v6.6.0.md for installation, controls and transfer limits.
+
 ## v6.5.2 — Weapon effects follow the barrel (2027-01-01)
 
 - Align the first visible tracer segment with the animated muzzle in FPS and third person. Account for separate world and weapon fields of view, recoil, crouch, and character scale.

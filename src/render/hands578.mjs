@@ -1,3 +1,4 @@
+import { wardrobe, wristEffect } from "./coat66.mjs";
 // Local-only FPS gloves. Coordinates are in metres. In the right glove's
 // reference frame +Y points to the fingers and +Z out of the back of the hand.
 const sat = (x) => Math.max(0, Math.min(1, x));
@@ -32,44 +33,46 @@ export function createHands(T, view, asset, prepare) {
     };
     mat.customProgramCacheKey = () => "Emberclaw578";
   }
-  // Keep the normal glove texture until the optional Fox atlas is decoded.
-  // Re-check the owner on completion in case the player has switched animals.
-  const standard = palm.material.map;
+  const api = globalThis.ASFps66;
   const materials = new Set([digits.material, palm.material, fur.material]);
-  let foxAtlas,
-    isFox = false,
-    pending = false,
-    retry = 0;
-  function assign(map) {
-    for (const material of materials) {
-      material.map = map;
-      material.needsUpdate = true;
+  const skin = wardrobe(T, palm.material.map, materials, fur);
+  fur.geometry.userData.flex578 = true;
+  let tuning = api.defaults(),
+    clock = 0,
+    fx = "Off",
+    enabled = false,
+    shapeKey = "",
+    fingers66 = [],
+    version = 0;
+  const standard = api.defaults();
+  function dress(name, style = "Standard", profile = standard, at = 0, effects = true) {
+    enabled = true;
+    tuning = profile;
+    clock = at;
+    const key = [
+      profile.curl,
+      profile.index,
+      profile.middle,
+      profile.ring,
+      profile.little,
+      profile.thumb,
+    ].join();
+    if (key !== shapeKey) {
+      shapeKey = key;
+      version++;
+      fingers66 = [profile.index, profile.middle, profile.ring, profile.little, profile.thumb].map((x) =>
+        Math.min(1, Math.max(-1, x + profile.curl)),
+      );
     }
+    skin.apply(name, style, profile);
+    fx = !effects
+      ? "Off"
+      : profile.fx !== "Auto"
+        ? profile.fx
+        : { Arctic: "Frost", Inferno: "Embers", Jade: "Glow" }[style] || "Off";
   }
-  function setFox(enabled) {
-    if (isFox !== enabled) {
-      isFox = enabled;
-      assign(isFox && foxAtlas ? foxAtlas : standard);
-    }
-    if (!enabled || pending || foxAtlas || Date.now() < retry) return;
-    pending = true;
-    const url = new URL("../../Assets/models/arms/Fox579.jpg", import.meta.url);
-    new T.TextureLoader()
-      .loadAsync(url.href)
-      .then((map) => {
-        map.flipY = false;
-        map.colorSpace = standard.colorSpace;
-        map.anisotropy = standard.anisotropy;
-        map.needsUpdate = true;
-        foxAtlas = map;
-        if (isFox) assign(map);
-      })
-      .catch(() => {
-        retry = Date.now() + 30000;
-      })
-      .finally(() => {
-        pending = false;
-      });
+  function setFox(on) {
+    dress(on ? "fox" : "cow");
   }
   const original = digits.geometry;
   if (!original.morphTargetsRelative) throw Error("Expected relative finger poses");
@@ -115,12 +118,15 @@ export function createHands(T, view, asset, prepare) {
     hand.matrixAutoUpdate = false;
     hand.add(glove, fingers);
     group.add(hand, arm);
+    const trace = wristEffect(T, group);
+    let lastVersion = -1;
     let lastA = -1,
       lastB = -1,
       lastMix = -1;
     function flex(a, b, t) {
       t = a === b ? 0 : Math.round(sat(t) * 240) / 240;
-      if (lastA === a && lastB === b && lastMix === t) return;
+      if (lastA === a && lastB === b && lastMix === t && lastVersion === version) return;
+      lastVersion = version;
       lastA = a;
       lastB = b;
       lastMix = t;
@@ -134,12 +140,24 @@ export function createHands(T, view, asset, prepare) {
         if (!t) arr.set(A);
         else if (t === 1) arr.set(B);
         else for (let i = 0; i < arr.length; i++) arr[i] = A[i] + (B[i] - A[i]) * t;
+        // The asset stores index, middle, ring, little and thumb in five equal lofts.
+        const size = arr.length / 5;
+        if (enabled && Number.isInteger(size))
+          for (let j = 0; j < 5; j++) {
+            const mix = fingers66[j];
+            if (!mix) continue;
+            const target = poses[mix > 0 ? CLOSED : SPREAD][k];
+            for (let i = j * size; i < (j + 1) * size; i++) arr[i] += (target[i] - arr[i]) * Math.abs(mix);
+          }
         attribute.needsUpdate = true;
       }
     }
     function place(matrix, end, a, b = a, t = 0) {
       group.visible = hand.visible = arm.visible = true;
       hand.matrix.copy(matrix);
+      const twist = side < 0 ? tuning.wrist : tuning.right;
+      if (twist) hand.matrix.multiply(turn.makeRotationY((twist * Math.PI) / 180));
+      matrix = hand.matrix;
       hand.matrixWorldNeedsUpdate = true;
       flex(a, b, t);
       // Keep the cuff attached as the hand rolls. Re-aim the sleeve without
@@ -147,19 +165,52 @@ export function createHands(T, view, asset, prepare) {
       wrist.set(0, -0.059, 0).applyMatrix4(matrix);
       arm.position.copy(wrist);
       axis.set(0, 1, 0).transformDirection(matrix);
+      // The grip is the IK target. Choose an elbow on the intersection of
+      // two spheres. The pole controls which way the arm bends. When the
+      // weapon is too far forward, keep contact and extend the hidden upper arm.
+      if (enabled && tuning.pose !== "Classic" && anchored) {
+        const left = side < 0;
+        const shoulder = joint.set(left ? -0.077 : 0.23, -0.31, -0.046);
+        direction.subVectors(wrist, shoulder);
+        const reach = direction.length();
+        if (reach > 0.001) {
+          direction.multiplyScalar(1 / reach);
+          pole.subVectors(end, shoulder);
+          pole.x += tuning.elbow * side;
+          pole.y += tuning.bend;
+          pole.addScaledVector(direction, -pole.dot(direction)).normalize();
+          const lower = 0.33 * tuning.length,
+            upper = Math.max(0.34, reach - lower + 0.074);
+          const along = Math.min(reach, (reach * reach + upper * upper - lower * lower) / (2 * reach));
+          end
+            .copy(shoulder)
+            .addScaledVector(direction, along)
+            .addScaledVector(pole, Math.sqrt(Math.max(0, upper * upper - along * along)));
+        }
+      } else {
+        end.x += side * tuning.elbow;
+        end.y += tuning.bend;
+      }
       normal.subVectors(wrist, end);
       normal.normalize();
       matrix.decompose(v, q, unit);
       arm.quaternion.setFromUnitVectors(axis, normal).multiply(q);
-      arm.scale.set(1.04, 1, 1.04);
+      arm.scale.set(1.04 * tuning.width, tuning.length, 1.04 * tuning.width);
+      trace.update(arm, fx, clock, tuning.power);
     }
     return {
       place,
       hide() {
         hand.visible = arm.visible = false;
+        trace.hide();
       },
     };
   }
+  const joint = new T.Vector3(),
+    pole = joint.clone(),
+    direction = joint.clone(),
+    turn = new T.Matrix4();
+  let anchored = false;
   const L = make(-1),
     R = make(1);
   group.visible = false;
@@ -174,6 +225,8 @@ export function createHands(T, view, asset, prepare) {
   const scratch = new T.Matrix4();
   function weapon(left, right, o) {
     const { lh, grip, reload, kick, tool, thrown, pistol } = o;
+    anchored = !tool && !thrown;
+    const tactical = enabled && tuning.pose !== "Classic";
     base.fromArray(right);
     local.copy(tool ? melee : trigger);
     if (tool) local.setPosition(0.026, -0.011, 0.009);
@@ -191,7 +244,24 @@ export function createHands(T, view, asset, prepare) {
       tool ? CLOSED : thrown ? SUPPORT : FIRE,
       kick || 0,
     );
-    if (!left) return;
+    if (!left) {
+      if (tactical && (tool || thrown)) {
+        // Free support hand opens from the lower left, clear of the crosshair.
+        const swing = o.swing || 0;
+        local.copy(knifeL).multiply(scratch.makeRotationY(0.48)).premultiply(turn.makeRotationZ(0.26));
+        local.setPosition(
+          -0.239 - 0.072 * swing,
+          -0.157 + 0.005 * Math.sin(clock * 2.7) - 0.088 * swing,
+          -0.49,
+        );
+        L.place(local, goal.set(-0.48, -0.34, -0.29), RELAX, SPREAD, 0.67 + 0.085 * Math.sin(clock * 2.1));
+      } else if (tactical && pistol) {
+        local.copy(vertical).premultiply(turn.makeRotationZ(0.44)).setPosition(-0.051, -0.095, 0.031);
+        m.multiplyMatrices(base, local);
+        L.place(m, goal.set(-0.23, -0.51, -0.24), SUPPORT, RIFLE, 0.25);
+      }
+      return;
+    }
     base.fromArray(left);
     const mag = reload ? ease(reload / 0.19) * ease((1 - reload) / 0.2) : 0;
     const contact = 1 - mag;
@@ -204,11 +274,14 @@ export function createHands(T, view, asset, prepare) {
     local.premultiply(scratch.makeRotationY(yaw * contact));
     const x = upright ? -0.046 : angled ? -0.041 : -0.065;
     const y = upright || angled ? -0.057 : grip === "beam" ? -0.063 : -0.041;
-    local.setPosition(x * contact - 0.046 * mag, y * contact - 0.058 * mag, lh + 0.015);
+    local.setPosition(x * contact - 0.046 * mag, y * contact - 0.058 * mag, lh + 0.015 + tuning.grip * contact);
     m.multiplyMatrices(base, local);
-    L.place(m, goal.set(-0.285, -0.425, -0.093), upright ? RIFLE : SUPPORT, SUPPORT, mag);
+    if (tactical) goal.set(0.23, -0.61, -0.31);
+    else goal.set(-0.285, -0.425, -0.093);
+    L.place(m, goal, upright ? RIFLE : SUPPORT, SUPPORT, mag);
   }
   function knife(lp, rp, tip, la, time) {
+    anchored = false;
     // Recover finger extension from the author's baked phalanx channel.
     // The source glove stays hidden. All clip times and pivots remain intact.
     v.copy(tip.position).sub(rp.position).applyQuaternion(q.copy(rp.quaternion).invert());
@@ -230,6 +303,7 @@ export function createHands(T, view, asset, prepare) {
     L.place(m, goal, RELAX, SPREAD, 0.2 + 0.07 * Math.sin(time * 2.5));
   }
   function inspect(t, aspect) {
+    anchored = false;
     const up = ease(t / 0.42) * ease((2.9 - t) / 0.43);
     const a = Math.min(1, aspect / (16 / 9));
     const spread =
@@ -261,6 +335,7 @@ export function createHands(T, view, asset, prepare) {
     }
   }
   return {
+    dress,
     setFox,
     weapon,
     knife,

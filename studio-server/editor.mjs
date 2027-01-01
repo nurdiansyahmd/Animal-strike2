@@ -1,3 +1,4 @@
+import { extract66 } from "/training/extract66.mjs";
 import { camera65 } from "/training/camera.mjs";
 import * as T from "three";
 import { TransformControls } from "/training/lib/add.mjs";
@@ -16,7 +17,7 @@ import {
 } from "/training/actors.mjs";
 const clamp = T.MathUtils.clamp,
   copy = structuredClone;
-const tabs = ["Model", "Rig", "Animation", "Physics", "Camera", "Materials", "Hitbox", "Presets"];
+const tabs = ["Model", "Rig", "Animation", "Physics", "Camera", "FPS Arms", "Materials", "Hitbox", "Presets"];
 const trNames = { "@object": "Character", "@gun": "Weapon", "@arms": "FPS arms", "@camera": "FPS camera" };
 const suffix = (id) => trNames[id] || id;
 const clean = (s) =>
@@ -304,7 +305,17 @@ export function init(g, rig) {
       priorRig = showRig;
       showRig = false;
     }
+    g.checkArms = false;
+    if (tab === "FPS Arms" && t !== "FPS Arms" && target === "@arms") target = "@object";
     tab = t;
+    if (tab === "FPS Arms") {
+      g.layout = "FPS";
+      showRig = false;
+      target = "@arms";
+      g.playing = false;
+      mode = "translate";
+      gizmo.setMode(mode);
+    }
     if (tab === "Rig") {
       g.playing = false;
       g.rigMode = true;
@@ -583,8 +594,7 @@ export function init(g, rig) {
     if (mode === "rotate") t.r = [eu.x / rad, eu.y / rad, eu.z / rad];
     if (mode === "translate") t.p = proxy.position.toArray();
     if (mode === "scale")
-      t.s =
-        target === "@object" ? proxy.scale.toArray() : proxy.scale.toArray().map((n) => clamp(n, 0.02, 5));
+      t.s = target === "@object" ? proxy.scale.toArray() : proxy.scale.toArray().map((n) => clamp(n, 0.02, 5));
     write(t);
     syncInputs();
   });
@@ -998,6 +1008,227 @@ export function init(g, rig) {
     const visibility = () =>
       check("Show bones", showRig, (value) => (showRig = value)) +
       check("Show hitboxes", g.showBoxes, (b) => (g.showBoxes = b));
+    if (tab === "FPS Arms") {
+      const F = globalThis.ASFps66,
+        p = c.fps66;
+      const change = (fn) => {
+        push();
+        fn();
+        touched();
+        ui();
+      };
+      const dropdown = (key, label, list) =>
+        sel(label, list, p[key], (v) => {
+          p[key] = v;
+          touched();
+          ui();
+        });
+      const slider = (key, label, step = 0.01) => prop(p, key, label, ...F.ranges[key].slice(0, 2), step);
+      const color = (key, label) =>
+        `<label>${esc(label)}<input type="color" value="${esc(p[key])}" data-set="${id((value) => {
+          p[key] = value;
+          touched();
+        })}"></label>`;
+      const set = (profile) =>
+        change(() => {
+          c.fps66 = F.profile(profile) || F.defaults();
+        });
+      const save = async (all = false, clear = false) => {
+        if (a.imported) throw Error("Select a built-in character. Import a sleeve there or copy this profile.");
+        const body = clear ? null : F.profile(p);
+        if (!clear && !body) throw Error("Check FPS arm limits");
+        if (
+          all &&
+          !confirm("Replace FPS arm profiles for all ten characters? Auto preserves their individual markings.")
+        )
+          return;
+        const result = await api("arms", { character: all ? "*" : a.name, profile: body });
+        const keys = all ? F.animals : [a.name];
+        if (
+          !keys.every((k) =>
+            clear ? !result[k] : JSON.stringify(F.profile(result[k])) === JSON.stringify(body),
+          )
+        )
+          throw Error("Server verification failed");
+        g.fpsProfiles = result;
+        try {
+          localStorage.setItem("as66:published", String(Date.now()));
+        } catch {}
+        if (clear && get() === a) set(null);
+        if (all)
+          for (const other of g.actors) if (!other.imported && other !== a) other.c.fps66 = F.profile(body);
+        note(
+          clear
+            ? "Server profile removed"
+            : all
+              ? "Published and verified for all characters"
+              : "Published and verified for " + a.name,
+        );
+      };
+      const sample = (source) => {
+        const baked = extract66(source);
+        if (get() !== a) return;
+        change(() => {
+          p.sample = baked.sample;
+          p.fingertip = baked.fingertip;
+        });
+        note(`Sleeve captured · ${baked.side} arm, ${baked.coverage}% coverage`);
+      };
+      const importSleeve = () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".glb,.fbx";
+        input.onchange = async () => {
+          if (!input.files[0]) return;
+          try {
+            note("Reading forearm…");
+            const source = await rig.importAsset(input.files[0], g);
+            try {
+              rig.match(source, g);
+              sample(source);
+            } finally {
+              source.model.traverse((o) => {
+                if (o.isMesh) o.geometry.dispose();
+              });
+            }
+          } catch (e) {
+            g.error(e);
+          }
+        };
+        input.click();
+      };
+      const key = "as66:arms:" + a.name;
+      return (
+        section(
+          "FPS Arms · " + a.name,
+          sel("Preview skin", F.skins, c.outfit66, (v) => {
+            c.outfit66 = v;
+            touched();
+            ui();
+          }),
+          dropdown("pose", "Grip preset", F.poses),
+          dropdown("pattern", "Arm pattern", ["Auto", ...F.animals]),
+          row(
+            button(g.checkArms ? "Show weapon" : "Inspect hands", () => {
+              g.checkArms = !g.checkArms;
+              ui();
+            }),
+            button("Reset arms", () => set(null)),
+          ),
+          small(
+            "Auto follows your animal. Equip the outfit in Locker → Character Skins. Use FPS for full width.",
+          ),
+        ) +
+        section(
+          "Use in game",
+          a.imported
+            ? small("Imported actors use Test Play. Copy this profile to a built-in animal to publish it.")
+            : row(
+                button("Apply locally", () => {
+                  localStorage.setItem(key, JSON.stringify(p));
+                  note("Offline profile saved · reload match");
+                }),
+                button("Clear local", () => {
+                  localStorage.removeItem(key);
+                  note("Local override cleared");
+                }),
+              ) +
+                row(
+                  button("Load local", () => {
+                    const l = F.local(a.name);
+                    if (!l) throw Error("No local profile");
+                    set(l);
+                  }),
+                  button("Load server", async () => {
+                    const d = await api("arms");
+                    if (get() === a) set(d[a.name]);
+                  }),
+                ) +
+                row(
+                  button("Publish to game", () => save(), "accent"),
+                  button("Unpublish", () => save(false, true)),
+                ) +
+                button("Publish to all characters", () => save(true), "wide") +
+                small(
+                  "Publishes static FPS settings. Offline overrides take priority. Animation keys stay in presets.",
+                ),
+        ) +
+        detail(
+          "Weapon position · hip fire",
+          slider("x", "Left / right", 0.002) +
+            slider("y", "Height", 0.002) +
+            slider("z", "Depth", 0.002) +
+            slider("pitch", "Pitch", 0.5) +
+            slider("yaw", "Yaw", 0.5) +
+            slider("roll", "Roll", 0.5) +
+            small("ADS returns to the sight. Set Weapon FOV under Camera."),
+        ) +
+        detail(
+          "Arm & wrist",
+          slider("length", "Length") +
+            slider("width", "Thickness") +
+            slider("grip", "Support Z", 0.002) +
+            slider("elbow", "Elbow out", 0.002) +
+            slider("bend", "Elbow lift", 0.002) +
+            slider("wrist", "Left wrist °", 0.5) +
+            slider("right", "Right wrist °", 0.5),
+        ) +
+        detail(
+          "Finger pose",
+          slider("curl", "All fingers") +
+            ["thumb", "index", "middle", "ring", "little"]
+              .map((k) => slider(k, k[0].toUpperCase() + k.slice(1)))
+              .join("") +
+            small("Negative opens. Positive closes."),
+          false,
+        ) +
+        detail(
+          "Glove material & VFX",
+          check("Custom colors", p.custom, (v) => {
+            p.custom = v;
+            touched();
+            ui();
+          }) +
+            (p.custom
+              ? color("cloth", "Cloth") + color("pelt", "Fur / fingers") + color("accent", "Accent")
+              : "") +
+            slider("rough", "Roughness") +
+            slider("metal", "Metallic") +
+            dropdown("fx", "Wrist FX", ["Auto", "Off", "Glow", "Embers", "Frost", "Arc"]) +
+            slider("power", "Intensity"),
+        ) +
+        detail(
+          "Arm transfer",
+          small(
+            "Sample forearm shape, texture and hand color from a rigged model. The FPS glove and animated fingers stay on the shared rig. One side is mirrored.",
+          ) +
+            row(
+              button("Auto extract", () => sample(a)),
+              button("Import FBX / GLB", importSleeve),
+            ) +
+            (p.sample
+              ? row(
+                  small("Captured sleeve active"),
+                  button("Remove", () =>
+                    change(() => {
+                      p.sample = "";
+                    }),
+                  ),
+                )
+              : "") +
+            row(
+              button("Copy profile", () => {
+                g.copy66 = F.profile(p);
+                note("FPS profile copied");
+              }),
+              button("Paste", () => {
+                if (!g.copy66) throw Error("Copy a profile first");
+                set(g.copy66);
+              }),
+            ),
+        )
+      );
+    }
     if (tab === "Model") {
       let size = new T.Box3().setFromObject(a.model, true).getSize(v()),
         numTri = 0;
@@ -1132,6 +1363,7 @@ export function init(g, rig) {
                   await new Promise((r) => setTimeout(r, 60));
                   rig.generate(a, g, a.markers);
                   rig.match(a, g);
+                  bindArms66(a);
                   history = [];
                   future = [];
                   boneMarker = false;
@@ -1685,6 +1917,17 @@ export function init(g, rig) {
     );
   }
 
+  function bindArms66(a) {
+    if (!a.imported || a.c.fps66.sample) return;
+    try {
+      const data = extract66(a);
+      a.c.fps66.sample = data.sample;
+      a.c.fps66.fingertip = data.fingertip;
+      return true;
+    } catch {
+      return false;
+    }
+  }
   async function importModel(file) {
     if (!file || busy) return;
     busy = true;
@@ -1705,11 +1948,17 @@ export function init(g, rig) {
       if (!Object.keys(a.bones).length) switchTab("Rig");
       else {
         rig.match(a, g);
+        bindArms66(a);
         switchTab("Animation");
         g.setClip(a.clips.length ? "File / " + a.clips[0].name : "Idle");
         ui();
       }
-      note(a.cached ? "Fox FBX recognized · using optimized unrigged mesh" : a.name + " imported");
+      note(
+        a.cached
+          ? "Fox FBX recognized · using optimized unrigged mesh"
+          : a.name +
+              (a.c.fps66.sample ? " imported · FPS sleeve captured" : " imported · check the arm mapping"),
+      );
     } finally {
       busy = false;
     }
@@ -1765,7 +2014,11 @@ export function init(g, rig) {
           selectBox(
             g.actors.map((x) => x.name),
             a.name,
-            choose,
+            (name) => {
+              const arms = tab === "FPS Arms";
+              choose(name);
+              if (arms) switchTab("FPS Arms");
+            },
             "Character",
           ) +
           "</div>" +

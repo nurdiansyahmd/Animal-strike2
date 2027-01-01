@@ -232,7 +232,12 @@ export function mount577(T, view, world, clip, prepare) {
       -.138*(1/fit-1)+breath*.0012-Math.abs(Math.cos(vm.bob))*bob*.004+
       vm.swayY*.19+vm.land*.27+crouch*.005-low*.015,0);
     root.position.y-=.36*(o.lower578||0)/fit;
-    root.rotation.z=step*.011*bob;
+    root.rotation.set(0,0,step*.011*bob);
+    if(o.arms66){
+      const p=o.arms66;
+      root.position.x+=p.x;root.position.y+=p.y;root.position.z+=p.z;
+      root.rotation.x=p.pitch*Math.PI/180;root.rotation.y=p.yaw*Math.PI/180;root.rotation.z+=p.roll*Math.PI/180;
+    }
     // Pivot around the player's grip, so swing motion doesn't orbit the camera.
     const heavy=!!a.swingAlt, t=1-Math.min(1,Math.max(0,a.swingT||0));
     const hit=heavy?.66:.24;

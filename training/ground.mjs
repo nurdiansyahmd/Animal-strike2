@@ -7,7 +7,18 @@ import { solver579 } from "/src/render/fox-motion579.mjs";
 import { v, group, parts, gun, arena, label, shadow, rad } from "./art.mjs";
 import { legacyBody } from "./roster.mjs";
 import { cloneRig } from "./lib/clone.mjs";
-import { resetPose, actor, equip, animate, sample579, clips579, values, apply, blend } from "./actors.mjs";
+import {
+  surface,
+  resetPose,
+  actor,
+  equip,
+  animate,
+  sample579,
+  clips579,
+  values,
+  apply,
+  blend,
+} from "./actors.mjs";
 import { physics } from "./dynamics.mjs";
 const $ = (id) => document.getElementById(id),
   clamp = T.MathUtils.clamp,
@@ -181,7 +192,7 @@ function choose(a) {
   g.a = a;
   g.noGun = false;
   setClip(g.clip.startsWith("File / ") ? "Idle" : g.clip);
-  hands.setFox(a.name === "fox");
+  g.checkArms = false;
   for (const other of g.actors) {
     other.root.visible = other === a;
     other.root.rotation.set(0, 0, 0);
@@ -256,22 +267,40 @@ function act(dt = 0) {
   const reload = m.reload || 0,
     roll = Math.sin(reload * Math.PI),
     bounce = Math.sin(m.phase * 2) * 0.012 * Math.hypot(m.forward || 0, m.side || 0);
+  const family66 = m.melee
+    ? "knife"
+    : m.thrown
+      ? "other"
+      : weaponData().type === "secondary"
+        ? "pistol"
+        : "rifle";
+  const [px, py, pz, ry, rx, rz] = globalThis.ASFps66.pose(c.fps66, family66, aim ? 1 : 0);
+  gunVM.position.add(v(px, py, pz));
+  gunVM.rotation.x += rx;
+  gunVM.rotation.y += ry;
+  gunVM.rotation.z += rz;
   gunVM.position.y += bounce - 0.062 * roll + 0.002 * Math.sin(g.time * 4);
   gunVM.position.z += (m.kick || 0) * 0.062;
   gunVM.rotation.x += 0.26 * roll + 0.09 * (m.kick || 0) + 0.88 * (m.swing || 0);
   gunVM.rotation.z -= roll * 0.62;
   apply(gunVM, values(c, g.clip, "@arms", frame), true);
   gunVM.updateMatrix();
-  gunVM.visible = !g.noGun;
+  const check = g.edit && g.checkArms;
+  gunVM.visible = !g.noGun && !check;
   let mag = gunVM.getObjectByName("Magazine");
   if (mag) mag.position.y = -0.17 * roll * roll;
   hands.begin();
-  if (!g.noGun)
+  hands.dress(a.name, c.outfit66, c.fps66, performance.now() / 1000);
+  if (check) {
+    vc.fov = 30;
+    hands.inspect(0.96 + 0.28 * Math.sin(performance.now() * 0.0015), vc.aspect || 1);
+  } else if (!g.noGun)
     hands.weapon(m.lh != null ? gunVM.matrix.elements : null, gunVM.matrix.elements, {
       lh: m.lh ?? -0.2,
       grip: "rifle",
       reload,
       kick: m.kick || 0,
+      swing: m.swing,
       tool: m.melee,
       thrown: m.thrown,
       pistol: weaponData().type === "secondary",
@@ -685,9 +714,7 @@ function move(dt) {
   for (let k of ["x", "z"]) {
     p[k] += d[k];
     if (
-      dyn.walls.some(
-        ([x, z, w, h]) => Math.abs(x - p.x) < w * 0.5 + 0.33 && Math.abs(z - p.z) < h * 0.5 + 0.33,
-      )
+      dyn.walls.some(([x, z, w, h]) => Math.abs(x - p.x) < w * 0.5 + 0.33 && Math.abs(z - p.z) < h * 0.5 + 0.33)
     )
       p[k] -= d[k];
   }
@@ -825,8 +852,7 @@ function bind() {
   const o = $("tpp");
   o.oncontextmenu = (e) => e.preventDefault();
   o.addEventListener("pointerdown", (e) => {
-    if (e.defaultPrevented || g.gizmo?.axis || g.painting || (mode() && e.button === 0 && g.selecting))
-      return;
+    if (e.defaultPrevented || g.gizmo?.axis || g.painting || (mode() && e.button === 0 && g.selecting)) return;
     orbit = [e.clientX, e.clientY, e.shiftKey, e.ctrlKey];
     o.setPointerCapture(e.pointerId);
   });
@@ -912,7 +938,7 @@ function tick(t) {
   n++;
   if (t - measured > 650) {
     $("metrics").textContent =
-      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.5.2`;
+      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.6.0`;
     n = 0;
     measured = t;
   }
@@ -938,8 +964,8 @@ async function init() {
     if (!r.ok) throw Error("Unable to load " + p);
     return r.json();
   };
-  let fox, gloves, published, profiles;
-  [pv, armory, dyn, fox, gloves, published, profiles] = await Promise.all([
+  let fox, gloves, published, profiles, fpsProfiles;
+  [pv, armory, dyn, fox, gloves, published, profiles, fpsProfiles] = await Promise.all([
     read("/editor/preview-data.json"),
     read("armory.json"),
     physics(scene),
@@ -947,10 +973,16 @@ async function init() {
     load.loadAsync("/Assets/models/arms/Emberclaw578.glb"),
     read("/api/studio/published").catch(() => null),
     read("/api/studio/cameras").catch(() => ({})),
+    read("/api/studio/arms").catch(() => ({})),
   ]);
   g.importLabel = label("IMPORT", 5.2, 0.19, -3.9, 1.63, 51, "#102f30", "#ffb25c");
   signs.add(g.importLabel);
   g.cameraProfiles = profiles;
+  g.fpsProfiles = fpsProfiles;
+  let outfits = {};
+  try {
+    outfits = JSON.parse(localStorage.getItem("animalStrike.equipment") || "{}");
+  } catch {}
   g.pv = pv;
   g.dyn = dyn;
   hands = createHands(T, vm, gloves, () => {});
@@ -960,6 +992,10 @@ async function init() {
         ? fox.scene
         : legacyBody(pv.bodies[pv.weapons.ak17.world[name].body].map((j) => pv.bodyParts[j]));
     const a = actor(name, model);
+    const api = globalThis.ASFps66;
+    a.c.fps66 = api.local(name) || api.profile(fpsProfiles[name]) || api.defaults();
+    a.c.outfit66 = api.outfit(outfits, name);
+    if (a.c.outfit66 !== "Standard") surface(a);
     a.c.object.s = camera65.validScale(published?.[name]) ? published[name].slice() : [1, 1, 1];
     Object.assign(a.c, camera65.profile(profiles[name]) || {});
     a.baseScale = published ? [...a.c.object.s] : null;

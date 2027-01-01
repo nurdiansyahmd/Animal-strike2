@@ -56,8 +56,7 @@ try {
   const api = "/api/studio/";
   const preset = { version: 64, character: "fox", config: { eye: 1.57 } };
   const scale = { character: "fox", scale: [1.02, 1.08, 1.02] };
-  for (let path of ["editor.mjs", "rig.mjs", "session", "presets", "presets/Fox"])
-    await query(api + path, 403);
+  for (let path of ["editor.mjs", "rig.mjs", "session", "presets", "presets/Fox"]) await query(api + path, 403);
   await query(api + "presets/Fox", 403, false, preset);
   await query(api + "publish", 403, false, scale);
   assert.deepEqual(await query(api + "published", 200), {});
@@ -92,6 +91,29 @@ try {
   await query(api + "publish", 200, true, scale);
   assert.deepEqual(await query(api + "published", 200), { fox: scale.scale });
   assert.equal((await query(api + "presets", 200, true)).length, 1);
+  const av = { character: "fox", profile: { pose: "Tactical", width: 1.09, fx: "Arc" } };
+  assert.deepEqual(await query(api + "arms", 200), {});
+  await query(api + "arms", 403, false, av);
+  for (const bad of [
+    { width: -1 },
+    { curl: 2 },
+    { sample: "_file" },
+    { fx: "unknown" },
+    { pattern: "<img>" },
+    { cloth: "#abc" },
+  ])
+    await query(api + "arms", 400, true, { character: "cow", profile: bad });
+  await query(api + "arms", 400, true, { ...av, character: "unavailable" });
+  await query(api + "arms", 200, true, av);
+  const allArms = await query(api + "arms", 200);
+  assert.equal(allArms.fox.width, 1.09);
+  assert.equal(allArms.fox.fx, "Arc");
+  const newBatch = await query(api + "arms", 200, true, { ...av, character: "*" });
+  assert.equal(Object.keys(newBatch).length, 10);
+  assert.deepEqual(newBatch.crocodile, allArms.fox);
+  await query(api + "arms", 200, true, { character: "*", profile: null });
+  assert.deepEqual(await query(api + "arms", 200), {});
+  console.log("FPS arms publishing · access, sanitization, single, all, clear OK");
   const profile = {
     mount: lens65.defaults(),
     eye: 1.62,
@@ -117,9 +139,7 @@ try {
   assert.deepEqual(await query(api + "published", 200), { fox: scale.scale });
   const multi = { cat: [2, 1, 1], cow: [0.5, 2, 1], pig: [7, 1, 2] };
   await Promise.all(
-    Object.entries(multi).map(([character, scale]) =>
-      query(api + "publish", 200, true, { character, scale }),
-    ),
+    Object.entries(multi).map(([character, scale]) => query(api + "publish", 200, true, { character, scale })),
   );
   assert.deepEqual(await query(api + "published", 200), { fox: scale.scale, ...multi });
   const handler = createRequire(import.meta.url)("../studio-server/api.cjs")({

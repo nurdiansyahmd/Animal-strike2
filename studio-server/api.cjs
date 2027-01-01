@@ -2,6 +2,7 @@
 const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto");
+const fps66 = require("../src/fps66.js");
 const camera65 = require("../src/camera65.js");
 const names = ["cow", "chicken", "pig", "horse", "sheep", "monkey", "cat", "fox", "panda", "crocodile"];
 const validName = (x) => typeof x === "string" && /^[a-zA-Z0-9 _.-]{1,48}$/.test(x);
@@ -18,8 +19,7 @@ module.exports = ({ cloud, readBody, apiJson, onScale }) => {
             "CREATE TABLE IF NOT EXISTS as_studio64 (name text primary key, payload text not null, editor text not null, stamp bigint not null); ALTER TABLE as_studio64 ENABLE ROW LEVEL SECURITY",
           );
           return {
-            get: async (k) =>
-              (await pool.query("SELECT payload FROM as_studio64 WHERE name=$1", [k])).rows[0],
+            get: async (k) => (await pool.query("SELECT payload FROM as_studio64 WHERE name=$1", [k])).rows[0],
             list: async () =>
               (
                 await pool.query(
@@ -80,7 +80,7 @@ module.exports = ({ cloud, readBody, apiJson, onScale }) => {
     try {
       const name = u.slice("/api/studio/".length),
         get = req.method === "GET";
-      if ((name === "published" || name === "cameras") && get) {
+      if ((name === "published" || name === "arms" || name === "cameras") && get) {
         if (
           !cloud.studioPool &&
           !ready &&
@@ -91,7 +91,10 @@ module.exports = ({ cloud, readBody, apiJson, onScale }) => {
         const d = await store();
         return send(
           200,
-          JSON.parse((await d.get(name === "cameras" ? "@cameras" : "@scale"))?.payload || "{}"),
+          JSON.parse(
+            (await d.get(name === "arms" ? "@arms66" : name === "cameras" ? "@cameras" : "@scale"))?.payload ||
+              "{}",
+          ),
         );
       }
       const auth = req.headers.authorization || "",
@@ -133,6 +136,24 @@ module.exports = ({ cloud, readBody, apiJson, onScale }) => {
           await d.put(k, JSON.stringify(v), editor, Date.now());
           return send(200, { ok: true });
         }
+      }
+      if (name === "arms" && req.method === "PUT") {
+        const { character, profile } = await readBody(req);
+        const clean = fps66.profile(profile);
+        if ((!names.includes(character) && character !== "*") || (profile !== null && !clean))
+          return send(400, { error: "Invalid character or FPS arms profile" });
+        const save = writes.then(async () => {
+          const d = await store();
+          const all = JSON.parse((await d.get("@arms66"))?.payload || "{}");
+          for (const id of character === "*" ? names : [character]) {
+            if (clean) all[id] = clean;
+            else delete all[id];
+          }
+          await d.put("@arms66", JSON.stringify(all), editor, Date.now());
+          return JSON.parse((await d.get("@arms66")).payload);
+        });
+        writes = save.catch(() => {});
+        return send(200, await save);
       }
       if (name === "camera" && req.method === "PUT") {
         const { character, profile } = await readBody(req);

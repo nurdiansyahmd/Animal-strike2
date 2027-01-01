@@ -112,6 +112,9 @@ export async function loadFox579(T, loader) {
       else if (a.team === "CT") c.setRGB(0.78, 0.87, 1);
       else if (a.team === "T") c.setRGB(1, 0.81, 0.7);
       else c.setRGB(0.92, 0.92, 0.94);
+      if(o.outfitTint&&!a.zombie&&!(a.hurtT>0)){
+        const [r,g,b]=o.outfitTint;c.setRGB(c.r*r,c.g*g,c.b*b);
+      }
       for (const k of ["gun", "head", "chest"]) result[k].multiplyMatrices(root.matrix, solve[k]);
       result.armed = m.armed;
       result.kick = m.kick || 0;
