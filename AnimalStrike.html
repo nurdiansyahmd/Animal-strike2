@@ -9,7 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Animal Strike · v6.5.1 · Character scale</title>
+    <title>Animal Strike · v6.5.2 · Weapon FX</title>
     <style>
       * {
         box-sizing: border-box;
@@ -4474,10 +4474,10 @@
     <link rel="stylesheet" href="./src/studio556.css?v=576">
     <script src="./src/armory556.js?v=576"></script>
     <script src="./src/smith556.js?v=576"></script>
-    <script src="./src/arms555.js?v=576"></script>
+    <script src="./src/arms555.js?v=652-576"></script>
     <script src="./src/weapon575.js?v=576"></script>
     <script src="./src/render/advanced559.js?v=559"></script>
-    <script src="./src/render/combat554.js?v=575"></script>
+    <script src="./src/render/combat554.js?v=652-575"></script>
     <script src="./src/camera65.js?v=651"></script>
     <script src="./src/play529.js?v=529"></script>
     <canvas id="game"></canvas>
@@ -6436,7 +6436,7 @@ void main(){
           ch0 = 0;
         // Feedworks uses a separate lit scene, sharing the world camera and depth buffer.
         let syncedWeapons = null, primeId = null, wantKnife577=false;
-        import("./weapon-sync.mjs?v=650")
+        import("./weapon-sync.mjs?v=652")
           .then(m => {
             syncedWeapons = m.makeWeaponRuntime(THREE, Arena533.dress);
             if(S.gloves578!==false)syncedWeapons.gloves578.prime();
@@ -8036,12 +8036,12 @@ void main(){
             return syncedWeapons?.ak565.hold(base,pov,cfg,lod,anim,tacOff);
           },
           beginWeaponVisuals() { syncedWeapons?.begin(); },
-          holdWeaponVisual(batch, matrix, id, ads) {
+          holdWeaponVisual(batch, matrix, id, ads, tip) {
             if (gpuActive() && !syncedWeapons?.visitMeshes) return false;
             if (!syncedWeapons || (batch !== layers.dynamic && batch !== layers.viewmodel)) return false;
             if(id==="knife"&&batch===layers.dynamic&&S.balisong577!=="original"&&
                syncedWeapons.knife577.world(matrix))return true;
-            return syncedWeapons.hold(matrix, id, batch === layers.viewmodel, ads);
+            return syncedWeapons.hold(matrix, id, batch === layers.viewmodel, ads,tip);
           },
           commitStatic() {
             revision++;
@@ -8567,7 +8567,7 @@ void main(){
           S.detail522=["low","medium","ultra"].includes(S.gfx)?S.gfx:"high";
         renderChoice.saved = SAVED_S.renderer || null;
       } catch (e) { renderChoice.storageError = true; }
-      const GAME_VERSION = "6.5.1"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
+      const GAME_VERSION = "6.5.2"; // v5.0: Ghost Mode · v5.5 polish · v5.6 profile & progression · v5.7 locker & cosmetics · v5.8 cloud save · v5.9 accounts · v5.9.1 login improvements · v5.9.2 shooting fixes · v5.9.3 anti-cheat (silent patch) · v5.10 game feel · v5.11 Farm Mart
       const SPAWN_PROT = 3;
       // v3.4 match-length options
       const KILL_OPTS = [40, 60, 80, 100, 200],
@@ -18272,12 +18272,13 @@ void main(){
         h.style.left = ox ? `calc(50% + ${ox.toFixed(1)}px)` : "50%";
         h.style.top = oy ? `calc(50% + ${oy.toFixed(1)}px)` : "50%";
       }
-      function tracer(x0, y0, z0, x1, y1, z1, col, life, w) {
+      function tracer(x0, y0, z0, x1, y1, z1, col, life, w, shooter=null) {
         if(typeof Env522!=="undefined") {
           Env522.trail(x0,y0,z0,x1,y1,z1);
           if(w<=.045 && life<=.071) Combat554.nearMiss(x0,y0,z0,x1,y1,z1);
         }
         const tr = tracerPool.take(80);
+        tr.source652=shooter;tr.weapon652=shooter?.cur;tr.spawn652=shooter?.spawnSeq;
         tr.x0 = x0; tr.y0 = y0; tr.z0 = z0;
         tr.x1 = x1; tr.y1 = y1; tr.z1 = z1;
         tr.col = col || [1, 0.9, 0.5];
@@ -18617,22 +18618,124 @@ void main(){
               : "body";
         return { t: best, head, part };
       }
-      function muzzlePos(a) {
-        const f = dirFrom(a.yaw, a.pitch),
-          rx = Math.cos(a.yaw),
-          rz = -Math.sin(a.yaw);
-        if (a.isPlayer && !G.spectating)
-          return [
-            a.x + f[0] * 0.6 + rx * 0.16,
-            eyeY(a) + f[1] * 0.6 - 0.12,
-            a.z + f[2] * 0.6 + rz * 0.16,
+      // Visual origin only. Keep collision, spread, recoil and network hit validation separate.
+      const Barrel652 = (() => {
+        const records = new WeakMap(),
+          tips = new WeakMap(),
+          matrix = new Float64Array(16);
+        let owner = null,
+          view = null,
+          ratio = 1,
+          serial = 0;
+        const transform = (m, x, y, z) => [0, 1, 2].map((i) => m[12 + i] + x * m[i] + y * m[i + 4] + z * m[i + 8]);
+        function begin(a, camera, vfov, weaponFov) {
+          owner = a;
+          view = camera;
+          serial++;
+          // The gun is drawn with its own projection. Match its normalized screen coordinates.
+          ratio = Math.tan(vfov / 2) / Math.tan(weaponFov / 2);
+          if (a) mTRS(matrix, ...camera, 1, 1, 1);
+        }
+        function original(w) {
+          if (!w) return [0, 0, 0];
+          let result = tips.get(w);
+          if (result) return result;
+          let best = 0;
+          for (const part of w.parts || []) {
+            const [x, y, z, , , depth] = part,
+              p = part[7] || 0;
+            const end = z - 0.5 * (Math.abs(Math.cos(p) * depth) + Math.abs(Math.sin(p) * part[4]));
+            if (end < best && Math.abs(x) < 0.09) {
+              result = [x, y, end];
+              best = end;
+            }
+          }
+          result ??= [
+            0,
+            w.shoulder ? 0.09 : 0.035,
+            w.cls === "sniper"
+              ? -1
+              : w.shoulder
+                ? -0.7
+                : w.cls === "shotgun"
+                  ? -0.85
+                  : ["smg", "pistol"].includes(w.cls)
+                    ? -0.45
+                    : -0.78,
           ];
-        return [
-          a.x + f[0] * 0.9 + rx * 0.16,
-          a.y + 1.3 + f[1] * 0.9,
-          a.z + f[2] * 0.9 + rz * 0.16,
-        ];
+          tips.set(w, result);
+          return result;
+        }
+        function capture(a, base, tip, first) {
+          if (!a.alive || a.ghost || (first && (!view || owner !== a))) return;
+          let [x, y, z] = transform(base, ...tip);
+          const pos = first ? transform(matrix, x * ratio, y * ratio, z) : [x, y, z];
+          if (!pos.every(Number.isFinite)) return;
+          records.set(a, {
+            id: a.cur,
+            spawn: a.spawnSeq,
+            animal: a.animal,
+            first,
+            stamp: G.time,
+            serial,
+            x: pos[0] - a.x,
+            y: pos[1] - a.y,
+            z: pos[2] - a.z,
+          });
+        }
+        function position(a) {
+          const own = a === G.player && a.isPlayer && !G.spectating;
+          const rec = records.get(a);
+          if (
+            rec &&
+            rec.serial === serial &&
+            rec.first === !!own &&
+            rec.id === a.cur &&
+            rec.spawn === a.spawnSeq &&
+            rec.animal === a.animal &&
+            a.alive &&
+            G.time >= rec.stamp &&
+            G.time - rec.stamp <= 0.25
+          )
+            return [a.x + rec.x, a.y + rec.y, a.z + rec.z];
+          // A first shot can precede the first visible frame. Fullscreen scopes may hide the weapon.
+          if (own) {
+            const cam = PlayerCamera65.shot(a),
+              origin = cam?.origin || [a.x, eyeY(a), a.z];
+            const ads = clamp(a.adsK || 0, 0, 1);
+            const basis = mTRS(new Float64Array(16), ...origin, cam?.yaw ?? a.yaw, cam?.pitch ?? a.pitch, 0, 1, 1, 1);
+            return transform(basis, 0.16 * (1 - ads), -0.12 * (1 - ads), -0.6);
+          }
+          const s = published64[a.animal] || defaultSize651,
+            cr = 1 - 0.18 * (a.crK ?? (a.crouch ? 1 : 0));
+          const m = mTRS(new Float64Array(16), a.x, a.y, a.z, a.yaw, 0, 0, s[0], s[1] * cr, s[2]);
+          const [x, y, z] = original(WEAPONS[a.cur]),
+            p = a.pitch || 0;
+          return transform(
+            m,
+            0.2 + x,
+            1.3 + y * Math.cos(p) - z * Math.sin(p),
+            -0.38 + y * Math.sin(p) + z * Math.cos(p),
+          );
+        }
+        function equipped(batch, base, a, pov, ads, skin) {
+          const tip = [...original(WEAPONS[a.cur])];
+          if (!Arms555.draw(batch, base, a, pov, tip) && !Renderer.holdWeaponVisual?.(batch, base, a.cur, ads, tip))
+            drawWeaponParts(batch, base, a.cur, undefined, skin);
+          if (!meleeLike(WEAPONS[a.cur])) capture(a, base, tip, pov);
+          return tip;
+        }
+        function worldGun(batch, base, a, skin) {
+          const tip = equipped(batch, base, a, false, 0, skin);
+          if (!S.vfx533 && a.flashT > 0 && !meleeLike(WEAPONS[a.cur]))
+            part(batch, base, 0, 0, 0, 0, ...tip, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
+        }
+        return { begin, position, equipped, worldGun, original };
+      })();
+      function muzzlePos(a) {
+        return Barrel652.position(a);
       }
+
       function spreadDir(yaw, pitch, spread) {
         const d = dirFrom(yaw, pitch);
         if (spread <= 0) return d;
@@ -18842,7 +18945,7 @@ void main(){
             r.end[2],
             [1, 0.88, 0.5],
             pellet ? 0.05 : 0.07,
-            w.st && w.st.type === "sniper" ? 0.04 : 0.022,
+            w.st && w.st.type === "sniper" ? 0.04 : 0.022, a,
           );
         return r.end;
       }
@@ -18868,6 +18971,7 @@ void main(){
         const sx = b.mx !== undefined ? b.mx : b.x,
           sy = b.mx !== undefined ? b.my : b.y,
           sz = b.mx !== undefined ? b.mz : b.z;
+        const source652=b.mx!==undefined?b.a:null;
         b.mx = undefined;
         tracer(
           sx,
@@ -18878,7 +18982,7 @@ void main(){
           r.end[2],
           [1, 0.9, 0.55],
           0.045,
-          b.w.st.type === "sniper" ? 0.045 : 0.026,
+          b.w.st.type === "sniper" ? 0.045 : 0.026, source652,
         );
         b.x = r.end[0];
         b.y = r.end[1];
@@ -18933,12 +19037,12 @@ void main(){
           ey = oy + dy * tw,
           ez = oz + dz * tw;
         const m = muzzlePos(a);
-        laserFx(m[0], m[1], m[2], ex, ey, ez);
+        laserFx(m[0], m[1], m[2], ex, ey, ez, a);
         return [ex, ey, ez];
       }
-      function laserFx(x0, y0, z0, x1, y1, z1) {
-        tracer(x0, y0, z0, x1, y1, z1, [0.35, 1, 1], 0.16, 0.07);
-        tracer(x0, y0, z0, x1, y1, z1, [0.9, 1, 1], 0.08, 0.025);
+      function laserFx(x0, y0, z0, x1, y1, z1, shooter) {
+        tracer(x0, y0, z0, x1, y1, z1, [0.35, 1, 1], 0.16, 0.07, shooter);
+        tracer(x0, y0, z0, x1, y1, z1, [0.9, 1, 1], 0.08, 0.025, shooter);
         burst(x1, y1, z1, 8, [0.4, 1, 1], 2.5, 0.06, 1, 4, 0.35);
       }
       function applyHit(t, dmg, a, wkey, head, dx, dz, alt, part,ray528) {
@@ -18993,9 +19097,10 @@ void main(){
       function fireRocket(a, yaw, pitch, spread,lensOrigin) {
         const d = spreadDir(yaw, pitch, spread),
           m = muzzlePos(a);
-        const ox = lensOrigin?.[0]??(a.isPlayer ? a.x + d[0] * 0.5 : m[0]),
-          oy = lensOrigin?.[1]??(a.isPlayer ? eyeY(a) - 0.05 + d[1] * 0.5 : m[1]),
-          oz = lensOrigin?.[2]??(a.isPlayer ? a.z + d[2] * 0.5 : m[2]);
+        const f=dirFrom(a.yaw,a.pitch);
+        const ox = lensOrigin?.[0]??(a.isPlayer ? a.x + d[0] * 0.5 : a.x+f[0]*.9+Math.cos(a.yaw)*.16),
+          oy = lensOrigin?.[1]??(a.isPlayer ? eyeY(a) - 0.05 + d[1] * 0.5 : a.y+1.3+f[1]*.9),
+          oz = lensOrigin?.[2]??(a.isPlayer ? a.z + d[2] * 0.5 : a.z+f[2]*.9-Math.sin(a.yaw)*.16);
         if (Net.client) {
           if (a.isPlayer)
             Net.relay("host", {
@@ -22461,9 +22566,7 @@ void main(){
           if (armed) {
             mTRS(_L, 0.2, 1.3, -0.38, 0, pitch, 0, 1, 1, 1);
             mMul(_G, body, _L);
-            if (!Arms555.draw(batch,_G,a,false)&&!Renderer.holdWeaponVisual?.(batch, _G, a.cur, 0))
-              drawWeaponParts(batch, _G, a.cur, undefined, a.eq?.skin);
-            if (!S.vfx533 && a.flashT > 0 && !melee) part(batch, _G, 0, 0, 0, 0, 0, 0.03, -0.95, 0.16, 0.16, 0.2, [1, 0.85, 0.4], 1);
+            Barrel652.worldGun(batch,_G,a,a.eq?.skin);
           }
         }
         function markers() {
@@ -22566,9 +22669,7 @@ void main(){
             }
           }else if(armed){
             _G.set(f.gun.elements);
-            if(!Arms555.draw(b,_G,a,false)&&!Renderer.holdWeaponVisual?.(b,_G,a.cur,0))
-              drawWeaponParts(b,_G,a.cur,undefined,a.eq?.skin);
-            if(!S.vfx533&&a.flashT>0&&!meleeLike(w))part(b,_G,0,0,0,0,0,.03,-.95,.16,.16,.2,[1,.85,.4],1);
+            Barrel652.worldGun(b,_G,a,a.eq?.skin);
           }
           // Headgear follows the new head bone, scaled for Fox's narrower face.
           if(a.eq?.acc&&a.eq.acc!=="none"||(!view&&a.helmet)){
@@ -23136,25 +23237,7 @@ void main(){
             : a.pitch;
           mTRS(_L, 0.2, 1.3, -0.38, 0, pitchW, 0, 1, 1, 1);
           mMul(_G, _B, _L);
-          if (!Arms555.draw(b,_G,a,false)&&!Renderer.holdWeaponVisual?.(b, _G, a.cur, 0))
-            drawWeaponParts(b, _G, a.cur, undefined, a.eq && a.eq.skin);
-          if (!S.vfx533 && a.flashT > 0 && !meleeLike(WEAPONS[a.cur]))
-            part(
-              b,
-              _G,
-              0,
-              0,
-              0,
-              0,
-              0,
-              0.03,
-              -0.95,
-              0.16,
-              0.16,
-              0.2,
-              [1, 0.85, 0.4],
-              1,
-            );
+          Barrel652.worldGun(b,_G,a,a.eq?.skin);
         }
         const flh = gfFlinchK(a), // v5.10
           hp = a.alive ? a.pitch * 0.5 + (flh ? flh[2] : 0) : 0;
@@ -23525,13 +23608,13 @@ void main(){
         }
         y-=.49*lower578;
         if(!Arms555.pose(a,w,ak,dt,x,y,z,yaw,pitch,roll))mTRS(_B, x, y, z, yaw, pitch, roll, 1, 1, 1);
+        let tip652;
         if (
           w.type !== "throw" ||
           (a.inv[a.cur] && a.inv[a.cur].mag > 0) ||
           a.throwT > 0.6
         )
-          if (!Arms555.draw(b,_B,a,true)&&!Renderer.holdWeaponVisual?.(b, _B, a.cur, ak))
-            drawWeaponParts(b, _B, a.cur, undefined, a.eq && a.eq.skin);
+          tip652=Barrel652.equipped(b,_B,a,true,ak,a.eq?.skin);
         if (
           WEAPONS[a.cur].shoulder &&
           a.inv[a.cur] &&
@@ -23638,26 +23721,15 @@ void main(){
         }
         Weapon575.view(b,_B,a,w,ak);
         if (a.flashT > 0 && !meleeLike(w)) {
-          const mz = Arms555.enabled(a,w)?-Arms555.modelOf(a).muzzle:
-              WEAPONS[a.cur].cls === "sniper"
-                ? -1.0
-                : WEAPONS[a.cur].shoulder
-                  ? -0.7
-                  : WEAPONS[a.cur].cls === "shotgun"
-                    ? -0.85
-                    : WEAPONS[a.cur].cls === "smg" ||
-                        WEAPONS[a.cur].cls === "pistol"
-                      ? -0.45
-                      : -0.78,
-            my = a.cur==="ak17mk2"&&Renderer.readyAK565?.() ? .002 : WEAPONS[a.cur].shoulder ? 0.09 : 0.035;
+          const [mx,my,mz]=tip652;
           if(S.vfx533){
             const fade=clamp(a.flashT/.06,0,1), power=Combat554.scale(w,a.cur)*Arms555.power(a);
             const size=.237*power*(.46+.54*fade)*(1-.54*ak);
             const col=w.laser?[.25,.88,1]:Weapon575.color(a,[1,.67,.16]);
-            part(b,_B,0,0,0,0,0,my,mz,size,size*.94,.005,col,-24-.94*fade,G.time*14);
-            part(b,_B,0,0,0,0,0,my,mz-.056,size*.157,size*.16,.136*power*fade,[1,.95,.68],4,G.time*17);
+            part(b,_B,0,0,0,0,mx,my,mz,size,size*.94,.005,col,-24-.94*fade,G.time*14);
+            part(b,_B,0,0,0,0,mx,my,mz-.056,size*.157,size*.16,.136*power*fade,[1,.95,.68],4,G.time*17);
             if(Combat554.quality()>0)
-              part(b,_B,0,0,0,0,0,my,mz-.04,size*1.65,size*.82,.003,col,-24-.46*fade,G.time*19+.847);
+              part(b,_B,0,0,0,0,mx,my,mz-.04,size*1.65,size*.82,.003,col,-24-.46*fade,G.time*19+.847);
             return;
           }
           part(
@@ -23667,7 +23739,7 @@ void main(){
             0,
             0,
             0,
-            0,
+            mx,
             my,
             mz,
             0.12,
@@ -23684,7 +23756,7 @@ void main(){
             0,
             0,
             0,
-            0,
+            mx,
             my,
             mz,
             0.2,
@@ -27289,11 +27361,9 @@ void main(){
               meleeLike(WEAPONS[a.cur])
             )
               continue;
-            const f = dirFrom(a.yaw, 0);
+            const muzzle = muzzlePos(a);
             add(
-              a.x + f[0] * 0.8,
-              eyeY(a) - 0.15,
-              a.z + f[2] * 0.8,
+              ...muzzle,
               Weapon575.color(a,[1, 0.75, 0.42]),
               S.vfx533 ? 3.24*Combat554.scale(WEAPONS[a.cur],a.cur)*Arms555.power(a)*clamp(a.flashT/.05,0,1) : 2.2,
               6,
@@ -27837,10 +27907,11 @@ void main(){
               meleeLike(WEAPONS[a.cur]) ||
               (G.mode === "prophunt" && a.prop >= 0) ||
               (G.mode === "ghost" && a.team === "T") ||
-              !View527.visible(a.x, a.y + 1, a.z, 2)
+              !a.cur
             )
               continue;
             const m = muzzlePos(a);
+            if (!View527.visible(...m, 2)) continue;
             const power=Combat554.scale(WEAPONS[a.cur],a.cur)*Arms555.power(a),radius=.74*power;
             sprite(24,...m,radius,radius,Weapon575.color(a,alloy533),Math.min(.98,a.flashT*21),cam[3],cam[4],a.flashT*28+t*9);
             star(
@@ -28730,6 +28801,17 @@ void main(){
         Env522.prepare(cam,asp);
         b.reset();
         View527.begin(cam,asp,vf);
+        const weaponFov652=(cameraProfile65?.weaponFov??68)*Math.PI/180;
+        Barrel652.begin(G.state==="play"?G.player:null,cam,vf,weaponFov652);
+        const vmOn = G.state === "play" && G.player && G.player.alive &&
+          !(G.mode==="bomb"&&G.player.carrying&&G.player.planting>0);
+        if(!vmOn)inspectHands578=null;
+        let knifeVM577=false;
+        if (vmOn) {
+          const vb = Renderer.layers.viewmodel;
+          vb.reset();
+          knifeVM577=drawViewModel(vb,G.player,dt,asp)===true;
+        }
         if(Rise524.active())Rise524.draw(b,cam);
         if(W.terrain550===Mirage557) Mirage557.spray(b,cam,Env522.climate[0],Math.floor(Env522.field[0]));
         Cull539.begin(cam,asp,vf,VD.far,th.sunDir,vp.height);
@@ -28763,15 +28845,6 @@ void main(){
           drawWorldDynamic(b, dt, cam);
         }
         Env522.draw(b,cam,dt);
-        const vmOn = G.state === "play" && G.player && G.player.alive &&
-          !(G.mode==="bomb"&&G.player.carrying&&G.player.planting>0);
-        if(!vmOn)inspectHands578=null;
-        let knifeVM577=false;
-        if (vmOn) {
-          const vb = Renderer.layers.viewmodel;
-          vb.reset();
-          knifeVM577=drawViewModel(vb,G.player,dt,asp)===true;
-        }
         const scFx = scopeLensFx(dt); // v5.14
         const sd = th.sunDir,
           sl = Math.hypot(...sd);
@@ -28802,7 +28875,7 @@ void main(){
           flash: FX.flash * 0.6,
           brightness: S.brightness || 1,
           viewmodel: vmOn
-            ? { vfov: knifeVM577 ? 2*Math.atan(10.125/44*Math.max(1,(16/9)/asp)) : ((cameraProfile65?.weaponFov??68) * Math.PI) / 180, lightDir: [0.35, 0.75, 0.55] }
+            ? { vfov: knifeVM577 ? 2*Math.atan(10.125/44*Math.max(1,(16/9)/asp)) : weaponFov652, lightDir: [0.35, 0.75, 0.55] }
             : null,
           // Fase 3 extras (ignored by the Classic renderer)
           quality: {
@@ -28932,12 +29005,22 @@ void main(){
           );
         }
         for (const tr of FX.tracers) {
+          // Resolve only the first rendered segment after recoil/ADS. A travelling
+          // round must never drag its path along with the gun on subsequent frames.
+          const fresh652 = !!tr.source652;
+          if(fresh652){
+            const a=tr.source652;
+            if(a.alive&&a.cur===tr.weapon652&&a.spawnSeq===tr.spawn652)
+              [tr.x0,tr.y0,tr.z0]=muzzlePos(a);
+            tr.source652=null;
+          }
           const dx = tr.x1 - tr.x0,
             dy = tr.y1 - tr.y0,
             dz = tr.z1 - tr.z0,
             len = Math.hypot(dx, dy, dz);
           if (len < 0.3) continue;
-          const k = 1 - tr.life / tr.max,
+          // Even after several simulation ticks, show the first segment from the tip.
+          const k = fresh652 ? 0 : 1 - tr.life / tr.max,
             seg = Math.min(len, 6),
             st = clamp(k * len, 0, len - seg) / len;
           const mx = tr.x0 + dx * (st + seg / len / 2),
@@ -33814,9 +33897,9 @@ void main(){
                     e[2],
                     [1, 0.88, 0.5],
                     0.07,
-                    WEAPONS[d.w] && WEAPONS[d.w].type === "bolt" ? 0.04 : 0.022,
+                    WEAPONS[d.w] && WEAPONS[d.w].type === "bolt" ? 0.04 : 0.022, a,
                   );
-                  if (w.laser) laserFx(mz[0], mz[1], mz[2], e[0], e[1], e[2]);
+                  if (w.laser) laserFx(mz[0], mz[1], mz[2], e[0], e[1], e[2], a);
                   else gfImpactEnd(mz[0], mz[1], mz[2], e[0], e[1], e[2]); // v5.10
                 }
                 G.noise(a);
@@ -34373,10 +34456,10 @@ void main(){
                     ev[5],
                     [1, 0.88, 0.5],
                     0.07,
-                    WEAPONS[wk] && WEAPONS[wk].type === "bolt" ? 0.04 : 0.022,
+                    WEAPONS[wk] && WEAPONS[wk].type === "bolt" ? 0.04 : 0.022, a,
                   );
                   if (WEAPONS[wk] && WEAPONS[wk].laser)
-                    laserFx(m[0], m[1], m[2], ev[3], ev[4], ev[5]);
+                    laserFx(m[0], m[1], m[2], ev[3], ev[4], ev[5], a);
                   else gfImpactEnd(m[0], m[1], m[2], ev[3], ev[4], ev[5]); // v5.10
                 }
               }
@@ -41305,6 +41388,7 @@ void main(){
            (the same entries are kept in CHANGELOG.md in the project folder)
          ===================================================================== */
       const CHANGELOG = [
+        {v:"6.5.2",title:"Weapon effects follow the barrel",date:"2027-01-01",items:["Align muzzle flashes, tracer starts, smoke and tactical beams with the weapon pose across character sizes and camera settings.","Check the same shot in FPS and TPP at the range."]},
         {v:"6.5.1",title:"Publish character size",date:"2026-12-30",items:["Publish the visible XYZ scale from Model or Presets and verify it against the server.","See character scale in the lobby, Inspect 3D and live matches. Hitboxes are unchanged."]},
         {v:"6.5",title:"Per-character FPS cameras",date:"2026-12-30",items:["Position a live camera in Character Studio with Auto Eye, Head Bone or Manual. Fine-tune the view while the character moves.","Apply a camera locally to offline games or publish a built-in character camera as an admin."]},
         {v:"6.4",title:"Training Ground & Character Studio",date:"2026-12-30",items:["Open Training Ground from the lobby. Compare the roster, try the range and test dynamic props.","Developer and admin tools include synced cameras, rigging, animation, physics and saved presets."]},
@@ -43834,11 +43918,10 @@ void main(){
           if (G.state === "menu") return;
           for (const a of G.actors) {
             if (!this.visible(a) || isInvis(a)) continue;
+            const eye=PlayerCamera65.shot(a);
             const t = this.of(a),
-              d = dirFrom(a.yaw, a.pitch),
-              ex = a.x,
-              ey = eyeY(a),
-              ez = a.z,
+              d = dirFrom(eye?.yaw??a.yaw,eye?.pitch??a.pitch),
+              [ex,ey,ez]=eye?.origin||[a.x,eyeY(a),a.z],
               R = t === "laser" ? 120 : Arms555.mod(a)?.light==="tac"?34:26;
             let hit = rayWorld(ex, ey, ez, d[0], d[1], d[2], R);
             const n = [RH.nx, RH.ny, RH.nz];
@@ -43874,26 +43957,7 @@ void main(){
               this.list.push({...beam,t:"flashlight"});
           }
         },
-        // v5.3: beam origin follows the weapon model — centred under the sight when aiming down sights
-        origin(a) {
-          if (!(a.isPlayer && !G.spectating)) return muzzlePos(a);
-          const f = dirFrom(a.yaw, a.pitch),
-            k = clamp(a.adsK || 0, 0, 1),
-            rx = Math.cos(a.yaw),
-            rz = -Math.sin(a.yaw),
-            up = [
-              Math.sin(a.yaw) * Math.sin(a.pitch),
-              Math.cos(a.pitch),
-              Math.cos(a.yaw) * Math.sin(a.pitch),
-            ],
-            side = 0.16 * (1 - k),
-            down = 0.13 - 0.06 * k;
-          return [
-            a.x + f[0] * 0.6 + rx * side - up[0] * down,
-            eyeY(a) + f[1] * 0.6 - up[1] * down,
-            a.z + f[2] * 0.6 + rz * side - up[2] * down,
-          ];
-        },
+        origin(a) {return muzzlePos(a);},
         draw(b) {
           const P = G.player,
             classic = /classic/.test(Renderer.backend || "");
@@ -45602,7 +45666,7 @@ void main(){
         panel.querySelector('#as-dev-save').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(Diag5161.report(), null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob), a = document.createElement('a');
-          a.href = url; a.download = 'AnimalStrike-v6.5.1-diagnostics.json'; a.click();
+          a.href = url; a.download = 'AnimalStrike-v6.5.2-diagnostics.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
         });
         window.addEventListener('keydown', e => {
@@ -45662,7 +45726,7 @@ void main(){
           if (type === 'freeze') freezes++;
           if (type === 'frame-spike') spikes++;
           if (performance.now() - lastWarn > 5000) {
-            console.warn('[AnimalStrike v6.5.1]', type, e);
+            console.warn('[AnimalStrike v6.5.2]', type, e);
             lastWarn = performance.now();
           }
         }

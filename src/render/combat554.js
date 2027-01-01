@@ -148,11 +148,9 @@ const Combat554 = (() => {
       f = dirFrom(a.yaw, a.pitch),
       rx = Math.cos(a.yaw),
       rz = -Math.sin(a.yaw);
-    const k = scale(w, key),
-      aim = own ? unit(a.adsK || 0) : 0;
-    const x = m[0] - 0.16 * aim * rx,
-      y = m[1] + 0.06 * aim,
-      z = m[2] - 0.16 * aim * rz;
+    // ADS is already applied to the rendered muzzle transform.
+    const k = scale(w, key);
+    const [x,y,z]=m;
     flashes++;
     if (level > 0 && !(own && a.scoped)) {
       const wisp = emit(

@@ -3,6 +3,13 @@
 All notable changes to the game. The newest version is on top.
 The in-game **📰 News** popup shows the same list.
 
+## v6.5.2 — Weapon effects follow the barrel (2027-01-01)
+
+- Align the first visible tracer segment with the animated muzzle in FPS and third person. Account for separate world and weapon fields of view, recoil, crouch, and character scale.
+- Keep the remaining path independent of weapon movement. Preserve shot targets, hitboxes and the existing multiplayer camera limits.
+- Preview flashes and tracers in both views of the Shoot clip in Character Studio. Test live fire at the range.
+- See PANDUAN-v6.5.2.md for installation and camera settings.
+
 ## v6.5.1 — Publish character size (2026-12-30)
 
 - Publish the visible character scale from Model or Presets. Show current and server XYZ, verify the saved values and report failures in the panel.

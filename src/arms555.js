@@ -775,7 +775,7 @@ const Arms555 = (() => {
       !!(digitBits[part.digit ? value % 10 : Math.floor(value / 10)] & (1 << part.bar))
     );
   }
-  function draw(b, base, a, pov) {
+  function draw(b, base, a, pov, tip) {
     const k = a.cur,
       w = WEAPONS[k];
     if (!enabled(a, w)) return false;
@@ -798,6 +798,11 @@ const Arms555 = (() => {
       (pov || (d < 16 && quality() > 0)) &&
       Renderer.holdAK565?.(b, base, pov, c, pov && lod === 2 ? 2 : 1, anim, a.tacOff);
     const model = glb ? basic.forge : basic;
+    if(tip){
+      tip[0]=model.sockets.muzzle[0];
+      tip[1]=model.sockets.muzzle[1];
+      tip[2]=-model.muzzle;
+    }
     const skin = a.eq?.skin,
       sk = skin && skin !== "none" && c.cosmetic !== "gold" && c.cosmetic !== "polar";
     const t = G.time;

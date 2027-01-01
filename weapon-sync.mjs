@@ -332,7 +332,7 @@ export function makeWeaponRuntime(T,finish){
   prime,ak565,knife577,gloves578,fox579,
   stats(){return {fox579:fox579.state(),hands578:hands578?.active()?"active":hands578?"ready":loading578?"loading":"fallback",balisong:knife577.info(),ak17:akRuntime?.status()||"idle",loaded:completed,queued:queue.length,inFlight:current?1:0,failed};},
   begin(){fox579.begin();hands578?.begin();rig577?.begin();akRuntime?.begin();for(let k=0;k<2;k++){for(let i=0;i<used[k];i++)pool[k][i].root.visible=false;used[k]=0;}},
-  hold(base,id,isPOV,ads){
+  hold(base,id,isPOV,ads,tip){
    if(!Object.hasOwn(config.items,id))return false;
    const e=config.items[id], pose=isPOV?e.poses.pov:e.poses.world;
    if(!pose)return false;
@@ -358,7 +358,17 @@ export function makeWeaponRuntime(T,finish){
    finish?.(a,true);
    let p=pose;
    if(isPOV&&e.poses.ads&&ads>0){const t=Math.min(1,ads),b=e.poses.ads,lerp=(x,y)=>x+(y-x)*t;p={position:p.position.map((n,j)=>lerp(n,b.position[j])),rotation:p.rotation.map((n,j)=>n+(((b.rotation[j]-n+540)%360+360)%360-180)*t),scale:lerp(p.scale,b.scale)};}
-   applyPose(T,slot.model,e,p);slot.root.matrix.fromArray(base);slot.root.matrixWorldNeedsUpdate=true;slot.root.visible=true;used[k]++;return true;
+   applyPose(T,slot.model,e,p);
+   if(tip&&e.markers?.muzzle){
+     // The editor places the marker under normalized. Resolve it in grip space.
+     const {normalized,facing}=slot.model.userData;
+     const point=new T.Vector3().fromArray(e.markers.muzzle);
+     for(const node of [normalized,facing,slot.model]){
+       node.updateMatrix();point.applyMatrix4(node.matrix);
+     }
+     point.toArray(tip);
+   }
+   slot.root.matrix.fromArray(base);slot.root.matrixWorldNeedsUpdate=true;slot.root.visible=true;used[k]++;return true;
   },
   /* Opsional: ikuti lampu map. light = frame.light dari game { dir, color, ambient, ground }.
      Tanpa dipanggil, senjata memakai lampu netral siang hari.                                  */

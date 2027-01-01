@@ -1,3 +1,4 @@
+import { rangeFX } from "./muzzle.mjs";
 import { camera65, driveCamera } from "./camera.mjs";
 import * as T from "three";
 import { GLTFLoader } from "/vendor/feedworks/GLTFLoader.js";
@@ -98,6 +99,7 @@ const keys = new Set(),
   signs = group(),
   fxLayer = group();
 scene.add(boardLayer, hitLayer, signs, fxLayer);
+const barrelFX = rangeFX(fxLayer);
 let landTime = 0;
 let yaw = 0,
   pitch = 0,
@@ -163,6 +165,7 @@ function setClip(clip, play = true) {
 }
 function arm(id) {
   if (!Object.hasOwn(pv.weapons, id)) return;
+  barrelFX.clear();
   g.weapon = id;
   guns[id] ??= gun(id, pv, armory);
   for (let a of g.actors) equip(a, id, guns[id]);
@@ -323,6 +326,7 @@ function draw() {
     const decor = g.overlay?.visible;
     if (hidden) g.a.root.visible = false;
     if (g.overlay && cam === fps) g.overlay.visible = false;
+    barrelFX.draw(g, cam, gunVM, vc);
     renderer.render(scene, cam);
     if (hidden) g.a.root.visible = true;
     if (g.overlay) g.overlay.visible = decor;
@@ -496,6 +500,7 @@ function shoot() {
     if (currentHP > 0) list.push(hitLayer);
   }
   const hit = ray.intersectObjects(list, true)[0];
+  barrelFX.fire(g.weapon, ray.ray, hit);
   if (hit) {
     let obj = hit.object,
       txt = "";
@@ -522,6 +527,7 @@ function shoot() {
   stats();
 }
 function setPage(page) {
+  barrelFX.clear();
   g.page = page;
   aim = trigger = false;
   reloading = kick = wait = 0;
@@ -874,6 +880,7 @@ function tick(t) {
   let dt = Math.min(0.075, Math.max(0, (t - then) * 0.001));
   then = t;
   playTime += dt;
+  barrelFX.tick(dt);
   wait -= dt;
   kick = Math.max(0, kick - dt * 7);
   if (marker > 0 && (marker -= dt) <= 0) $("hit").textContent = "";
@@ -905,7 +912,7 @@ function tick(t) {
   n++;
   if (t - measured > 650) {
     $("metrics").textContent =
-      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.5.1`;
+      `${Math.round((n * 1000) / (t - measured))} fps   ·   ${renderer.info.render.calls} calls   ·   ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris   ·   v6.5.2`;
     n = 0;
     measured = t;
   }

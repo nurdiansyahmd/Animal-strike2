@@ -1071,7 +1071,7 @@ function handle(c, m) {
       );
       if (!t) return send(c, { t: "error", msg: "Room not found" });
       if (!!c.v518 !== !!t.v518)
-        return send(c,{t:"error",msg:"Different versions. Refresh all players to v6.5.1."});
+        return send(c,{t:"error",msg:"Different versions. Refresh all players to v6.5.2."});
       if (t.ended || t.launching) return send(c,{t:"error",msg:"Match is changing. Try again shortly."});
       if (t.players.size >= MAX_PLAYERS)
         return send(c, { t: "error", msg: "Room is full" });
@@ -1382,7 +1382,7 @@ setInterval(() => {
 const localStudio=process.env.AS_STUDIO_LOCAL==='1';
 server.listen(PORT, localStudio?'127.0.0.1':undefined, () => {
   if(localStudio) {
-    console.log("  Animal Strike • Studio v6.5.1    http://127.0.0.1:"+PORT);
+    console.log("  Animal Strike • Studio v6.5.2    http://127.0.0.1:"+PORT);
     console.log("  Training Ground → Character Studio");
     console.log("  Developer key (this session only)  "+process.env.STUDIO_KEY);
     console.log("  Loopback only • Ctrl+C to stop");
